@@ -5,3 +5,4 @@ tests/fixtures/*/Cargo.lock
 node_modules/
 .output/
 dist/
+.local-ci/
