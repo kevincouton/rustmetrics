@@ -1,5 +1,5 @@
 use crate::config::{DiffMode, DEFAULT_TIMEOUT_SECS};
-use crate::model::DiffCoverage;
+use crate::model::{relative_posix_path, DiffCoverage};
 pub use crate::providers::coverage::LineHitMap;
 use crate::providers::exec::{
     push_extra_args, push_unique_flag, run_command_with_timeout, CargoOptions,
@@ -182,11 +182,18 @@ pub fn parse_lcov(lcov: &str) -> BTreeMap<PathBuf, BTreeMap<u64, u64>> {
 }
 
 fn find_line_hits<'a>(map: &'a LineHitMap, relative: &Path) -> Option<&'a BTreeMap<u64, u64>> {
-    map.get(relative).or_else(|| {
-        map.iter()
-            .find(|(k, _)| k.ends_with(relative))
-            .map(|(_, v)| v)
-    })
+    if let Some(hits) = map.get(relative) {
+        return Some(hits);
+    }
+    // Defensive fallback ONLY for an unambiguous (unique) suffix match — never bridge bases arbitrarily.
+    let mut matches = map.iter().filter(|(k, _)| {
+        k.components().count() > relative.components().count() && k.ends_with(relative)
+    });
+    let (_, first) = matches.next()?;
+    if matches.next().is_some() {
+        return None;
+    }
+    Some(first)
 }
 
 fn compute_from_added(
@@ -349,14 +356,63 @@ fn diff_target_commit(crate_root: &Path, base_ref: &str, mode: DiffMode) -> Resu
     Ok(sha)
 }
 
-fn untracked_added_lines(crate_root: &Path) -> Result<BTreeMap<PathBuf, BTreeSet<u64>>> {
+/// Validate the diff base ref (and merge-base with `HEAD` in merge-base mode) without
+/// running `git diff` or spawning any coverage command. Returns target sha on success.
+pub fn preflight_diff_base(crate_root: &Path, base_ref: &str, mode: DiffMode) -> Result<String> {
+    diff_target_commit(crate_root, base_ref, mode)
+}
+
+/// Git worktree prefix of `crate_root` relative to `git rev-parse --show-toplevel`
+/// (e.g. `"sub/"` for a subdirectory crate root, `""` at the git top level).
+fn git_prefix_for_root(crate_root: &Path) -> Result<String> {
+    let out = git_command(
+        crate_root,
+        &["-c", "core.quotePath=false", "rev-parse", "--show-prefix"],
+    )
+    .output()
+    .context("failed to run git rev-parse --show-prefix for diff coverage")?;
+    if !out.status.success() {
+        anyhow::bail!(
+            "git rev-parse --show-prefix failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+    }
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .trim_end_matches(['\r', '\n'])
+        .to_string())
+}
+
+/// Convert a git-top-level-relative path into a canonical `crate_root`-relative
+/// `PathBuf` key (POSIX `/` components, no `.`/`..`). Paths outside `crate_root`
+/// (not starting with `prefix`) or escaping via `..` return `None`.
+fn crate_relative_key(repo_rel: &str, prefix: &str) -> Option<PathBuf> {
+    let rel = repo_rel.strip_prefix(prefix)?;
+    let mut out = PathBuf::new();
+    for part in rel.split('/') {
+        match part {
+            "" | "." => continue,
+            ".." => return None,
+            other => out.push(other),
+        }
+    }
+    (!out.as_os_str().is_empty()).then_some(out)
+}
+
+fn untracked_added_lines(
+    crate_root: &Path,
+    prefix: &str,
+) -> Result<BTreeMap<PathBuf, BTreeSet<u64>>> {
+    // `--full-name` makes git ls-files paths git-top-level-relative (same base as git diff).
     let out = git_command(
         crate_root,
         &[
+            "-c",
+            "core.quotePath=false",
             "ls-files",
             "--others",
             "--exclude-standard",
             "-z",
+            "--full-name",
             "--",
             "*.rs",
         ],
@@ -371,7 +427,9 @@ fn untracked_added_lines(crate_root: &Path) -> Result<BTreeMap<PathBuf, BTreeSet
     }
     let mut out_map: BTreeMap<PathBuf, BTreeSet<u64>> = BTreeMap::new();
     for raw_path in out.stdout.split(|b| *b == 0).filter(|s| !s.is_empty()) {
-        let rel = PathBuf::from(String::from_utf8_lossy(raw_path).into_owned());
+        let Some(rel) = crate_relative_key(&String::from_utf8_lossy(raw_path), prefix) else {
+            continue;
+        };
         let Ok(bytes) = std::fs::read(crate_root.join(&rel)) else {
             continue;
         };
@@ -381,6 +439,27 @@ fn untracked_added_lines(crate_root: &Path) -> Result<BTreeMap<PathBuf, BTreeSet
         }
     }
     Ok(out_map)
+}
+
+/// Normalize LCOV `SF:` keys into `crate_root`-relative keys, dropping files outside
+/// `crate_root` so standalone LCOV shares the exact key space of `collect_added_lines`
+/// and `line_hits` (never relying on suffix matching between sibling crates).
+fn lcov_hits_for_root(crate_root: &Path, lcov: LineHitMap) -> LineHitMap {
+    let root = std::path::absolute(crate_root).unwrap_or_else(|_| crate_root.to_path_buf());
+    let mut out = LineHitMap::new();
+    for (path, hits) in lcov {
+        let candidate = if path.is_absolute() {
+            path
+        } else {
+            root.join(&path)
+        };
+        if let Some(rel) = relative_posix_path(&candidate, &root) {
+            if !rel.is_empty() && rel != ".." && !rel.starts_with("../") {
+                out.insert(PathBuf::from(rel), hits);
+            }
+        }
+    }
+    out
 }
 
 fn file_line_count(bytes: &[u8]) -> u64 {
@@ -423,9 +502,16 @@ pub fn collect_added_lines(
             String::from_utf8_lossy(&diff_out.stderr).trim()
         );
     }
-    let mut added = parse_added_lines(&String::from_utf8_lossy(&diff_out.stdout));
+    // Single path-boundary normalization: every returned key is `crate_root`-relative.
+    let prefix = git_prefix_for_root(crate_root)?;
+    let mut added: BTreeMap<PathBuf, BTreeSet<u64>> = BTreeMap::new();
+    for (file, lines) in parse_added_lines(&String::from_utf8_lossy(&diff_out.stdout)) {
+        if let Some(key) = crate_relative_key(&file.to_string_lossy(), &prefix) {
+            added.entry(key).or_default().extend(lines);
+        }
+    }
     if options.include_untracked {
-        for (file, lines) in untracked_added_lines(crate_root)? {
+        for (file, lines) in untracked_added_lines(crate_root, &prefix)? {
             added.entry(file).or_default().extend(lines);
         }
     }
@@ -503,7 +589,10 @@ pub fn collect_with_options(
                 .collect::<String>()
         );
     }
-    let lcov_map = parse_lcov(&String::from_utf8_lossy(&cov_out.stdout));
+    let lcov_map = lcov_hits_for_root(
+        crate_root,
+        parse_lcov(&String::from_utf8_lossy(&cov_out.stdout)),
+    );
     let result = compute_from_added(base_ref, &added, &lcov_map);
     emit_diff_progress(&result, options.quiet);
     Ok(result)

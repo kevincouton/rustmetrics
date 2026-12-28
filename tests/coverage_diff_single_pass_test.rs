@@ -378,6 +378,9 @@ fn coverage_report_summary_only_missing_invalid_and_custom_command_conflicts() {
         r#"{"data":[{"totals":{"lines":{"count":10,"covered":9,"percent":90.0}}}]}"#,
     );
     let summary_str = summary.to_str().unwrap();
+    // Diff ref `HEAD` below must pass M-2 preflight (valid git commit).
+    plain_git_repo(root);
+    write_plain_and_commit(root, "tracked.txt", "base\n", "base");
 
     let ok_out = bin_in(root)
         .args([

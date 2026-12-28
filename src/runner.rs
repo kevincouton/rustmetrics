@@ -72,6 +72,7 @@ impl Runner {
     }
 
     pub fn run(&self) -> Result<Report> {
+        self.preflight_diff_base()?;
         let mut report = Report::new(self.crate_root.clone());
         self.init_meta(&mut report);
         let mut unevaluated = BTreeSet::new();
@@ -197,6 +198,20 @@ impl Runner {
         self.diff_base_override.is_some()
             || self.config.diff_base.is_some()
             || self.config.thresholds.min_diff_coverage.is_some()
+    }
+
+    /// Validate diff base ref (and merge-base with `HEAD` in merge-base mode) BEFORE
+    /// running providers or spawning live coverage. Placed inside `Runner::run` so
+    /// early-exit and `--update-baseline` paths in `lib.rs` never trigger git. Never
+    /// routed through partial-on-error so bad refs are never swallowed by fail-open.
+    fn preflight_diff_base(&self) -> Result<()> {
+        if !self.want_diff() {
+            return Ok(());
+        }
+        let base = crate::diff::resolve_base_ref(&self.crate_root, self.configured_diff_base());
+        crate::diff::preflight_diff_base(&self.crate_root, &base, self.diff_options.diff_mode)
+            .map(|_| ())
+            .map_err(|e| diff_error_exit(&e, self.exit_mode).into())
     }
 
     fn shared_line_hits(
