@@ -1,5 +1,6 @@
 use crate::cli::Args;
-use crate::config::Config;
+use crate::config::{Config, ExitCodeMode};
+use crate::errors::{remediation_for_provider, ExitError, DIFF_REMEDIATION};
 use crate::model::{Report, ThresholdViolation};
 use crate::providers::{
     coverage::CoverageProvider, dead_code::DeadCodeProvider, function_size::FunctionSizeProvider,
@@ -14,15 +15,18 @@ pub struct Runner {
     crate_root: std::path::PathBuf,
     format: String,
     diff_base_override: Option<String>,
+    exit_mode: ExitCodeMode,
 }
 
 impl Runner {
     pub fn new(config: Config, args: Args) -> Self {
+        let exit_mode = args.exit_code_mode.unwrap_or(config.exit_codes.mode);
         let mut providers: Vec<Arc<dyn MetricProvider>> = Vec::new();
 
         if config.providers.coverage.enabled && !args.no_coverage {
-            providers.push(Arc::new(CoverageProvider::new(
+            providers.push(Arc::new(CoverageProvider::with_branch(
                 config.providers.coverage.command.clone(),
+                config.providers.coverage.branch,
             )));
         }
 
@@ -48,6 +52,7 @@ impl Runner {
             crate_root: args.crate_root,
             format: args.format,
             diff_base_override: args.diff_base,
+            exit_mode,
         }
     }
 
@@ -65,7 +70,13 @@ impl Runner {
                 Ok(ProviderOutput::FunctionSizes(metrics)) => report.function_sizes.extend(metrics),
                 Ok(ProviderOutput::UnusedDeps(items)) => report.unused_deps.extend(items),
                 Err(e) => {
-                    anyhow::bail!("provider {} failed: {}", provider.name(), e);
+                    let hint = remediation_for_provider(provider.name());
+                    return Err(ExitError::tool(
+                        format!("provider {} failed: {e}", provider.name()),
+                        hint,
+                    )
+                    .with_mode(self.exit_mode)
+                    .into());
                 }
             }
         }
@@ -99,7 +110,11 @@ impl Runner {
                 .or(self.config.diff_base.as_deref());
             let base = crate::diff::resolve_base_ref(&self.crate_root, configured);
             let cov_cmd = &self.config.providers.coverage.command;
-            report.diff_coverage = Some(crate::diff::collect(&self.crate_root, &base, cov_cmd)?);
+            report.diff_coverage = Some(
+                crate::diff::collect(&self.crate_root, &base, cov_cmd).map_err(|e| {
+                    ExitError::tool(format!("{e:#}"), DIFF_REMEDIATION).with_mode(self.exit_mode)
+                })?,
+            );
         }
         Ok(())
     }
@@ -143,6 +158,8 @@ fn push_violation(
         actual,
         limit,
         detail,
+        file: None,
+        line: None,
     });
 }
 

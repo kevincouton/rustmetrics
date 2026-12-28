@@ -270,6 +270,14 @@ tar -xzf rustmetrics-__VERSION__-x86_64-unknown-linux-musl.tar.gz</code></pre></
         </tbody>
       </table>
     </div>
+
+    <h3 style="margin-top:22px">Config validation and editor schema flags</h3>
+    <ul class="clean muted" style="font-size:13.5px">
+      <li><code>--check-config [--config path]</code> validates config with zero subprocesses, prints the resolved config source path, and exits <code>0</code> (or <code>2</code> on config errors).</li>
+      <li><code>--print-effective-config</code> prints the fully resolved config as canonical TOML with sorted keys and exits <code>0</code>; output round-trips through TOML parsing.</li>
+      <li><code>--config-schema</code> prints the JSON Schema for <code>rustmetrics.toml</code> to stdout for editor autocomplete and inline key validation.</li>
+      <li><code>--strict-config</code> is on by default: unknown keys fail with closest-key suggestions, and top-level keys such as <code>diff_base</code> nested inside a table fail with a hint to move them above the table. <code>strict_config = false</code> (or <code>--strict-config=false</code>) temporarily opts out with a stderr deprecation warning.</li>
+    </ul>
   </section>
 
   <section id="ci">
@@ -295,11 +303,12 @@ tar -xzf rustmetrics-__VERSION__-x86_64-unknown-linux-musl.tar.gz</code></pre></
     </div>
 
     <h3 style="margin-top:22px">Threshold and provider configuration (rustmetrics.toml)</h3>
-    <p class="muted" style="font-size:13.5px">Lookup order: <code>--config</code> path → <code>.rustmetrics.toml</code> in crate root → <code>rustmetrics.toml</code> in crate root → CWD fallback → built-in defaults. Top-level keys like <code>diff_base</code> must appear before any <code>[table]</code> header in TOML.</p>
-    <div class="code-wrap"><pre><code>diff_base = "origin/main"  # optional default base for diff coverage
+    <p class="muted" style="font-size:13.5px">Lookup order: <code>--config</code> path → <code>.rustmetrics.toml</code> in crate root → <code>rustmetrics.toml</code> in crate root → CWD fallback → built-in defaults. Top-level keys like <code>diff_base</code> and <code>strict_config</code> must appear before any <code>[table]</code> header in TOML (misplaced keys and typos are rejected with targeted hints). Coverage <code>branch</code> defaults to <code>true</code> (passes <code>--branch</code> to llvm-cov; llvm-cov requires nightly for branch instrumentation, so on stable rustmetrics warns and retries line-only rather than failing or reporting fake 0.0%); <code>branch_rate: null</code> means not measured (rendered <code>n/a</code>, never 0.0%), and <code>min_branch_coverage</code> requires <code>branch = true</code> plus nightly branch counters.</p>
+    <div class="code-wrap"><pre><code># strict_config = true  # default: reject unknown keys
+diff_base = "origin/main"  # optional default base for diff coverage
 
 [providers]
-coverage = { enabled = true, command = "cargo-llvm-cov" }
+coverage = { enabled = true, command = "cargo-llvm-cov", branch = true }
 dead_code = { enabled = true, rustflags = "-W dead_code" }
 function_size = { enabled = true }
 # Optional (default disabled; requires cargo-machete on PATH):
@@ -312,7 +321,7 @@ min_line_coverage = 0.80
 max_function_lines = 100
 max_dead_code_items = 0
 # Optional gates — disabled (None) unless explicitly set:
-min_branch_coverage = 0.60
+# min_branch_coverage = 0.60  # requires branch = true and nightly Rust for llvm-cov
 min_function_coverage = 0.85
 max_function_statements = 50
 min_diff_coverage = 0.80

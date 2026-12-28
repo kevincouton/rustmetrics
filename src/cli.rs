@@ -1,3 +1,4 @@
+use crate::config::ExitCodeMode;
 use clap::Parser;
 use std::path::PathBuf;
 
@@ -46,6 +47,33 @@ pub struct Args {
     /// Compute line coverage on lines changed against this git ref.
     #[arg(long, value_name = "REF")]
     pub diff_base: Option<String>,
+
+    /// Reject unknown TOML keys (defaults to true; --strict-config=false opts out).
+    #[arg(long, num_args = 0..=1, default_missing_value = "true", value_name = "BOOL")]
+    pub strict_config: Option<bool>,
+
+    /// Validate and load config only, print its source path, and exit (exit 2 on error).
+    #[arg(long, conflicts_with_all = ["print_effective_config", "config_schema"])]
+    pub check_config: bool,
+
+    /// Print the fully resolved config as canonical sorted TOML and exit.
+    #[arg(long, conflicts_with = "config_schema")]
+    pub print_effective_config: bool,
+
+    /// Print the JSON Schema for rustmetrics.toml to stdout and exit.
+    #[arg(long)]
+    pub config_schema: bool,
+
+    /// Exit-code taxonomy: standard (0/1/2/3/4) or legacy (all non-zero failures = 1).
+    #[arg(long, value_enum, value_name = "MODE")]
+    pub exit_code_mode: Option<ExitCodeMode>,
+
+    /// Print single-line JSON build metadata to stdout and exit.
+    #[arg(
+        long,
+        conflicts_with_all = ["config_schema", "check_config", "print_effective_config"]
+    )]
+    pub version_json: bool,
 }
 
 impl Args {

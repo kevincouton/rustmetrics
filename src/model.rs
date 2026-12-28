@@ -43,6 +43,20 @@ pub struct ThresholdViolation {
     pub actual: f64,
     pub limit: f64,
     pub detail: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProviderErrorInfo {
+    pub provider: String,
+    pub kind: String,
+    pub tool: String,
+    pub message: String,
+    pub remediation: String,
+    pub affected_thresholds: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -71,6 +85,8 @@ pub struct Report {
     pub diff_coverage: Option<DiffCoverage>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unused_deps: Vec<UnusedDependency>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub errors: Vec<ProviderErrorInfo>,
 }
 
 impl Report {
@@ -83,6 +99,7 @@ impl Report {
             threshold_violations: Vec::new(),
             diff_coverage: None,
             unused_deps: Vec::new(),
+            errors: Vec::new(),
         }
     }
 }
@@ -201,6 +218,8 @@ mod tests {
             actual: 120.0,
             limit: 100.0,
             detail: "function foo is too large".into(),
+            file: None,
+            line: None,
         };
 
         let json = serde_json::to_string(&violation).unwrap();

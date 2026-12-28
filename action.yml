@@ -39,13 +39,17 @@ inputs:
     required: false
     default: "rustmetrics.sarif"
   fail-on-violation:
-    description: "Fail the job when thresholds are violated (set false for informational-only runs)."
+    description: "Fail the job on threshold violations (exit code 1). Set 'false' for informational-only threshold gating: ONLY exit code 1 is swallowed, while config/CLI (2), provider/tool/git (3), and timeout (4) errors still fail the job unless continue-on-tool-error is 'true'."
     required: false
     default: "true"
+  continue-on-tool-error:
+    description: "Also tolerate non-violation exit codes 2 (config/CLI error), 3 (provider/tool/git failure), 4 (timeout), and unexpected non-zero codes. Default 'false' keeps config and environment failures blocking even when fail-on-violation is 'false'."
+    required: false
+    default: "false"
 
 outputs:
   exit-code:
-    description: "Exit code returned by rustmetrics (0 = pass, 1 = violations or error)."
+    description: "Exit code returned by rustmetrics (0 = pass, 1 = threshold violations, 2 = CLI/config error, 3 = provider/tool/git failure, 4 = timeout; with legacy exit-code mode non-zero failures return 1)."
     value: ${{ steps.run-metrics.outputs.exit-code }}
 
 runs:
@@ -188,8 +192,8 @@ runs:
         if [ -n "$RM_DIFF_BASE" ]; then
           ARGS+=("--diff-base" "$RM_DIFF_BASE")
         fi
-        "$BIN" "${ARGS[@]}"
-        RC=$?
+        RC=0
+        "$BIN" "${ARGS[@]}" || RC=$?
         echo "exit-code=$RC" >> "$GITHUB_OUTPUT"
         if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "$RUNNER_TEMP/rustmetrics-summary.md" ]; then
           cat "$RUNNER_TEMP/rustmetrics-summary.md" >> "$GITHUB_STEP_SUMMARY"
@@ -230,9 +234,39 @@ runs:
       shell: bash
       env:
         FAIL_ON_VIOLATION: ${{ inputs.fail-on-violation }}
+        CONTINUE_ON_TOOL_ERROR: ${{ inputs.continue-on-tool-error }}
         RM_RC: ${{ steps.run-metrics.outputs.exit-code }}
       run: |
-        if [ "$FAIL_ON_VIOLATION" = "true" ] && [ "${RM_RC:-0}" -ne 0 ]; then
-          echo "::error::rustmetrics failed (exit code ${RM_RC:-0}); see Job Summary for details."
-          exit "$RM_RC"
+        set -uo pipefail
+        if [ -z "${RM_RC:-}" ]; then
+          echo "::error::run-metrics produced no exit code (step failed or skipped); failing closed." >&2
+          exit 1
         fi
+        RC="$RM_RC"
+        case "$RC" in
+          *[!0-9]*|0[0-9]*)
+            echo "::error::invalid rustmetrics exit code '$RC' (expected integer 0..255)." >&2
+            exit 1
+            ;;
+        esac
+        if [ "${#RC}" -gt 3 ] || [ "$RC" -gt 255 ]; then
+          echo "::error::rustmetrics exit code '$RC' out of range (expected integer 0..255)." >&2
+          exit 1
+        fi
+        if [ "$RC" = "0" ]; then
+          exit 0
+        fi
+        if [ "$RC" = "1" ]; then
+          if [ "$FAIL_ON_VIOLATION" = "true" ]; then
+            echo "::error::rustmetrics threshold violations (exit code 1); see Job Summary for details."
+            exit 1
+          fi
+          echo "::notice::rustmetrics threshold violations (exit code 1) tolerated because fail-on-violation is 'false'."
+          exit 0
+        fi
+        if [ "$CONTINUE_ON_TOOL_ERROR" = "true" ]; then
+          echo "::warning::rustmetrics failed with exit code $RC; tolerated by continue-on-tool-error."
+          exit 0
+        fi
+        echo "::error::rustmetrics failed with non-violation exit code $RC (2=config/CLI, 3=tool/provider/git, 4=timeout); failing job (set continue-on-tool-error to 'true' to tolerate)."
+        exit "$RC"

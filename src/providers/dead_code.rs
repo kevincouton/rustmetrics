@@ -164,21 +164,21 @@ impl MetricProvider for DeadCodeProvider {
     }
 
     fn collect(&self, crate_root: &Path) -> Result<ProviderOutput, MetricError> {
-        let output = Command::new("cargo")
-            .args([
-                "check",
-                "--workspace",
-                "--all-targets",
-                "--message-format=json",
-            ])
-            .current_dir(crate_root)
-            .env("RUSTFLAGS", self.rustflags_env())
-            .env("CARGO_TARGET_DIR", dead_code_target_dir(crate_root))
-            .output()
-            .map_err(|e| MetricError::CommandFailed {
-                command: "cargo check".to_string(),
-                source: e,
-            })?;
+        let mut cmd = Command::new("cargo");
+        cmd.args([
+            "check",
+            "--workspace",
+            "--all-targets",
+            "--message-format=json",
+        ])
+        .current_dir(crate_root)
+        .env("RUSTFLAGS", self.rustflags_env())
+        .env("CARGO_TARGET_DIR", dead_code_target_dir(crate_root));
+        crate::providers::sanitize_nested_coverage_env(&mut cmd);
+        let output = cmd.output().map_err(|e| MetricError::CommandFailed {
+            command: "cargo check".to_string(),
+            source: e,
+        })?;
 
         let stdout = String::from_utf8_lossy(&output.stdout);
         let (items, has_error) = self.parse_output(&stdout, crate_root.to_path_buf());

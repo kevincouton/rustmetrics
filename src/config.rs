@@ -1,34 +1,75 @@
-use anyhow::{Context, Result};
+mod strict;
+
+use anyhow::Result;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use thiserror::Error;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Error)]
+#[error("{0}")]
+pub struct ConfigError(pub String);
+
+pub fn is_config_error(err: &anyhow::Error) -> bool {
+    err.downcast_ref::<ConfigError>().is_some()
+}
+
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema, clap::ValueEnum,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum ExitCodeMode {
+    /// New taxonomy: 0 pass, 1 violations, 2 config/CLI, 3 tool, 4 timeout.
+    #[default]
+    #[value(name = "standard")]
+    Standard,
+    /// Legacy compatibility: every non-zero run failure exits 1.
+    #[value(name = "legacy")]
+    Legacy,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+#[schemars(deny_unknown_fields)]
+pub struct ExitCodesConfig {
+    pub mode: ExitCodeMode,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct CoverageProviderConfig {
     pub enabled: bool,
     #[serde(default = "default_coverage_command")]
     pub command: String,
+    /// Measure branch coverage via `cargo llvm-cov --branch` (default: true).
+    #[serde(default = "default_branch")]
+    pub branch: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct DeadCodeProviderConfig {
     pub enabled: bool,
     #[serde(default = "default_dead_code_rustflags")]
     pub rustflags: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct FunctionSizeProviderConfig {
     pub enabled: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct UnusedDepsProviderConfig {
     pub enabled: bool,
     #[serde(default = "default_machete_command")]
     pub command: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct ProvidersConfig {
     #[serde(default = "default_coverage")]
     pub coverage: CoverageProviderConfig,
@@ -44,6 +85,14 @@ fn default_coverage_command() -> String {
     "cargo-llvm-cov".to_string()
 }
 
+fn default_branch() -> bool {
+    true
+}
+
+fn default_strict_config() -> bool {
+    true
+}
+
 fn default_dead_code_rustflags() -> String {
     "-W dead_code".to_string()
 }
@@ -52,6 +101,7 @@ fn default_coverage() -> CoverageProviderConfig {
     CoverageProviderConfig {
         enabled: true,
         command: default_coverage_command(),
+        branch: default_branch(),
     }
 }
 
@@ -88,8 +138,9 @@ impl Default for ProvidersConfig {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
+#[schemars(deny_unknown_fields)]
 pub struct Thresholds {
     pub min_line_coverage: Option<f64>,
     pub max_function_lines: Option<usize>,
@@ -116,45 +167,200 @@ impl Default for Thresholds {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+#[schemars(deny_unknown_fields)]
 pub struct Config {
-    #[serde(default)]
+    /// Reject unknown TOML keys (default: true). Setting false is deprecated.
+    #[serde(default = "default_strict_config")]
+    pub strict_config: bool,
     pub diff_base: Option<String>,
-    #[serde(default)]
     pub providers: ProvidersConfig,
-    #[serde(default)]
     pub thresholds: Thresholds,
+    pub exit_codes: ExitCodesConfig,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            strict_config: true,
+            diff_base: None,
+            providers: ProvidersConfig::default(),
+            thresholds: Thresholds::default(),
+            exit_codes: ExitCodesConfig::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct LoadedConfig {
+    pub config: Config,
+    pub source: Option<PathBuf>,
 }
 
 impl Config {
     pub fn load(path: Option<&Path>) -> Result<Self> {
-        Self::load_for_root(path, Path::new("."))
+        Ok(Self::load_for_root_with_strict(path, Path::new("."), None)?.config)
     }
 
     pub fn load_for_root(path: Option<&Path>, crate_root: &Path) -> Result<Self> {
+        Ok(Self::load_for_root_with_strict(path, crate_root, None)?.config)
+    }
+
+    pub fn load_for_root_with_strict(
+        path: Option<&Path>,
+        crate_root: &Path,
+        strict_override: Option<bool>,
+    ) -> Result<LoadedConfig> {
         if let Some(path) = path {
-            return Self::from_file(path);
+            return Self::from_file(path, strict_override)
+                .map(|(config, source)| LoadedConfig {
+                    config,
+                    source: Some(source),
+                })
+                .map_err(anyhow::Error::new);
         }
 
-        let candidates = [
-            crate_root.join(".rustmetrics.toml"),
-            crate_root.join("rustmetrics.toml"),
-            PathBuf::from(".rustmetrics.toml"),
-            PathBuf::from("rustmetrics.toml"),
-        ];
-        for candidate in &candidates {
+        for candidate in default_config_candidates(crate_root) {
             if candidate.is_file() {
-                return Self::from_file(candidate);
+                return Self::from_file(&candidate, strict_override)
+                    .map(|(config, source)| LoadedConfig {
+                        config,
+                        source: Some(source),
+                    })
+                    .map_err(anyhow::Error::new);
             }
         }
 
-        Ok(Config::default())
+        Ok(LoadedConfig {
+            config: Config::default(),
+            source: None,
+        })
     }
 
-    fn from_file(path: &Path) -> Result<Self> {
-        let content = std::fs::read_to_string(path)
-            .with_context(|| format!("failed to read config from {}", path.display()))?;
-        toml::from_str(&content)
-            .with_context(|| format!("failed to parse config from {}", path.display()))
+    pub fn from_toml_str(text: &str) -> Result<Self> {
+        Self::from_toml_str_with_strict(text, None)
     }
+
+    pub fn from_toml_str_with_strict(text: &str, strict_override: Option<bool>) -> Result<Self> {
+        parse_str(text, "<inline config>", strict_override).map_err(anyhow::Error::new)
+    }
+
+    pub fn validate(&self) -> std::result::Result<(), ConfigError> {
+        if self.thresholds.min_branch_coverage.is_some() && !self.providers.coverage.branch {
+            return Err(ConfigError(
+                "`min_branch_coverage` is set but `[providers.coverage].branch` is disabled — enable `branch = true`".to_string(),
+            ));
+        }
+        if self.diff_base.is_some() && !self.providers.coverage.enabled {
+            return Err(ConfigError(
+                "`diff_base` is set but `[providers.coverage].enabled` is false — enable coverage or unset `diff_base`".to_string(),
+            ));
+        }
+        for (key, value) in [
+            ("min_line_coverage", self.thresholds.min_line_coverage),
+            ("min_branch_coverage", self.thresholds.min_branch_coverage),
+            (
+                "min_function_coverage",
+                self.thresholds.min_function_coverage,
+            ),
+            ("min_diff_coverage", self.thresholds.min_diff_coverage),
+        ] {
+            if let Some(rate) = value {
+                if !(0.0..=1.0).contains(&rate) {
+                    return Err(ConfigError(format!(
+                        "threshold `{key}` must be between 0.0 and 1.0 inclusive, got {rate}"
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn to_canonical_toml(&self) -> std::result::Result<String, toml::ser::Error> {
+        let value = toml::Value::try_from(self)?;
+        toml::to_string(&value)
+    }
+
+    fn from_file(
+        path: &Path,
+        strict_override: Option<bool>,
+    ) -> std::result::Result<(Self, PathBuf), ConfigError> {
+        let content = std::fs::read_to_string(path).map_err(|e| {
+            ConfigError(format!(
+                "failed to read config from {}: {e}",
+                path.display()
+            ))
+        })?;
+        let config = parse_str(&content, &path.display().to_string(), strict_override)?;
+        let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        Ok((config, resolved))
+    }
+}
+
+fn parse_str(
+    text: &str,
+    label: &str,
+    strict_override: Option<bool>,
+) -> std::result::Result<Config, ConfigError> {
+    let value: toml::Value = toml::from_str(text)
+        .map_err(|e| ConfigError(format!("failed to parse config from {label}: {e}")))?;
+    let file_strict = value
+        .get("strict_config")
+        .and_then(toml::Value::as_bool)
+        .unwrap_or(true);
+    let strict = strict_override.unwrap_or(file_strict);
+    strict::check_tables(&value, strict)
+        .map_err(|msg| ConfigError(format!("failed to parse config from {label}: {msg}")))?;
+
+    let mut config: Config = value
+        .try_into()
+        .map_err(|e| ConfigError(format!("failed to parse config from {label}: {e}")))?;
+    if strict_override.is_some() {
+        config.strict_config = strict;
+    }
+    config
+        .validate()
+        .map_err(|e| ConfigError(format!("config validation failed for {label}: {}", e.0)))?;
+    if !config.strict_config {
+        eprintln!(
+            "warning: strict_config = false is deprecated (supported for one minor cycle); remove it to enable strict unknown-key validation"
+        );
+    }
+    Ok(config)
+}
+
+fn default_config_candidates(crate_root: &Path) -> [PathBuf; 4] {
+    [
+        crate_root.join(".rustmetrics.toml"),
+        crate_root.join("rustmetrics.toml"),
+        PathBuf::from(".rustmetrics.toml"),
+        PathBuf::from("rustmetrics.toml"),
+    ]
+}
+
+/// Best-effort read of `[exit_codes].mode` from a readable, syntactically valid TOML
+/// file before strict-key/serde/validation checks may fail. Returns `None` when the
+/// file cannot be read, TOML syntax is invalid, or `mode` is absent/not standard|legacy.
+pub(crate) fn preparse_exit_code_mode(
+    path: Option<&Path>,
+    crate_root: &Path,
+) -> Option<ExitCodeMode> {
+    let candidate = match path {
+        Some(p) => p.to_path_buf(),
+        None => default_config_candidates(crate_root)
+            .into_iter()
+            .find(|c| c.is_file())?,
+    };
+    let text = std::fs::read_to_string(candidate).ok()?;
+    let value: toml::Value = toml::from_str(&text).ok()?;
+    match value.get("exit_codes")?.get("mode")?.as_str()? {
+        "standard" => Some(ExitCodeMode::Standard),
+        "legacy" => Some(ExitCodeMode::Legacy),
+        _ => None,
+    }
+}
+
+pub fn config_schema_json() -> std::result::Result<String, serde_json::Error> {
+    serde_json::to_string_pretty(&schemars::schema_for!(Config))
 }
