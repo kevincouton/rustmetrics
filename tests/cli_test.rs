@@ -8,6 +8,9 @@ fn test_parse_defaults() {
     assert_eq!(args.format, "human");
     assert!(args.config.is_none());
     assert!(!args.no_coverage);
+    assert!(!args.unused_deps);
+    assert!(!args.no_unused_deps);
+    assert!(args.diff_base.is_none());
 }
 
 #[test]
@@ -37,4 +40,20 @@ fn test_crate_root_accessor() {
 fn test_parse_output_flag() {
     let args = Args::parse_from(["rustmetrics", "--output", "report.html", "--format", "html"]);
     assert_eq!(args.output, Some(std::path::PathBuf::from("report.html")));
+}
+
+#[test]
+fn test_parse_unused_deps_and_diff_flags() {
+    let args = Args::parse_from([
+        "rustmetrics",
+        "--unused-deps",
+        "--diff-base",
+        "origin/develop",
+    ]);
+    assert!(args.unused_deps);
+    assert!(!args.no_unused_deps);
+    assert_eq!(args.diff_base.as_deref(), Some("origin/develop"));
+
+    let args2 = Args::parse_from(["rustmetrics", "--no-unused-deps"]);
+    assert!(args2.no_unused_deps);
 }

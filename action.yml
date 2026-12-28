@@ -1,8 +1,6 @@
 # Composite action: run rustmetrics, write a GitHub Job Summary, and optionally upload SARIF.
-# Repo note: GitHub Actions are disabled on kevincouton/rustmetrics itself (local CI is used);
-# this action is for other repositories that want to adopt rustmetrics.
 name: "rustmetrics report"
-description: "Run coverage, dead-code, and function-size gates; publish a Job Summary and optional SARIF."
+description: "Gate Rust PRs on line/diff coverage, dead code, function size, and unused dependencies; publish a Job Summary and optional SARIF."
 branding:
   icon: "activity"
   color: "orange"
@@ -17,9 +15,21 @@ inputs:
     required: false
     default: ""
   version:
-    description: "Release tag to download (e.g. v0.1.0). Falls back to building from git on failure."
+    description: "Release tag to download (e.g. v0.2.0), or 'source' to build from github.action_path (useful for testing local action changes)."
     required: false
-    default: "v0.1.0"
+    default: "v0.2.0"
+  install-llvm-cov:
+    description: "On Linux x86_64, install prebuilt cargo-llvm-cov and llvm-tools-preview if missing."
+    required: false
+    default: "true"
+  install-machete:
+    description: "On Linux x86_64, install prebuilt cargo-machete so the unused_deps provider can run."
+    required: false
+    default: "false"
+  diff-base:
+    description: "Git ref to diff against for changed-line coverage (e.g. origin/main). Passed as --diff-base."
+    required: false
+    default: ""
   upload-sarif:
     description: "Upload results to GitHub Code Scanning (requires security-events: write)."
     required: false
@@ -41,10 +51,12 @@ outputs:
 runs:
   using: "composite"
   steps:
-    - name: Install rustmetrics
+    - name: Install rustmetrics and optional helpers
       shell: bash
       env:
         RM_VERSION: ${{ inputs.version }}
+        RM_INSTALL_LLVM_COV: ${{ inputs.install-llvm-cov }}
+        RM_INSTALL_MACHETE: ${{ inputs.install-machete }}
       run: |
         set -euo pipefail
         BIN_DIR="$RUNNER_TEMP/rustmetrics-tool/bin"
@@ -52,23 +64,54 @@ runs:
         VERSION_NUM="${RM_VERSION#v}"
         ARCH="$(uname -m)"
         OS="$(uname -s)"
-        ASSET="rustmetrics-${VERSION_NUM}-x86_64-unknown-linux-musl.tar.gz"
-        INSTALLED=0
-        if [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
-          URL="https://github.com/kevincouton/rustmetrics/releases/download/${RM_VERSION}/${ASSET}"
-          if curl -fsSL "$URL" -o "$RUNNER_TEMP/$ASSET"; then
-            if curl -fsSL "${URL}.sha256" -o "$RUNNER_TEMP/${ASSET}.sha256" 2>/dev/null; then
-              (cd "$RUNNER_TEMP" && sha256sum -c "${ASSET}.sha256")
+
+        if [ "$RM_VERSION" = "source" ]; then
+          echo "Building rustmetrics from source in $GITHUB_ACTION_PATH..."
+          CARGO_TARGET_DIR="$GITHUB_ACTION_PATH/target" cargo build --release --locked --manifest-path "$GITHUB_ACTION_PATH/Cargo.toml"
+          cp "$GITHUB_ACTION_PATH/target/release/rustmetrics" "$BIN_DIR/rustmetrics"
+          chmod +x "$BIN_DIR/rustmetrics"
+        else
+          ASSET="rustmetrics-${VERSION_NUM}-x86_64-unknown-linux-musl.tar.gz"
+          INSTALLED=0
+          if [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
+            URL="https://github.com/kevincouton/rustmetrics/releases/download/${RM_VERSION}/${ASSET}"
+            if curl -fsSL "$URL" -o "$RUNNER_TEMP/$ASSET"; then
+              if curl -fsSL "${URL}.sha256" -o "$RUNNER_TEMP/${ASSET}.sha256" 2>/dev/null; then
+                (cd "$RUNNER_TEMP" && sha256sum -c "${ASSET}.sha256")
+              fi
+              tar -xzf "$RUNNER_TEMP/$ASSET" -C "$BIN_DIR" rustmetrics
+              chmod +x "$BIN_DIR/rustmetrics"
+              INSTALLED=1
             fi
-            tar -xzf "$RUNNER_TEMP/$ASSET" -C "$BIN_DIR" rustmetrics
-            chmod +x "$BIN_DIR/rustmetrics"
-            INSTALLED=1
+          fi
+          if [ "$INSTALLED" -ne 1 ]; then
+            echo "Prebuilt binary unavailable for $OS/$ARCH at $RM_VERSION; building with cargo install..."
+            cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag "$RM_VERSION" --root "$RUNNER_TEMP/rustmetrics-tool"
           fi
         fi
-        if [ "$INSTALLED" -ne 1 ]; then
-          echo "Prebuilt binary unavailable for $OS/$ARCH at $RM_VERSION; building with cargo install..."
-          cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag "$RM_VERSION" --root "$RUNNER_TEMP/rustmetrics-tool"
+
+        if [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
+          if [ "$RM_INSTALL_LLVM_COV" = "true" ]; then
+            if command -v rustup >/dev/null 2>&1; then
+              rustup component add llvm-tools-preview || true
+            fi
+            if ! command -v cargo-llvm-cov >/dev/null 2>&1; then
+              echo "Installing cargo-llvm-cov prebuilt musl binary..."
+              curl -fsSL https://github.com/taiki-e/cargo-llvm-cov/releases/latest/download/cargo-llvm-cov-x86_64-unknown-linux-musl.tar.gz -o "$RUNNER_TEMP/cargo-llvm-cov.tar.gz"
+              tar -xzf "$RUNNER_TEMP/cargo-llvm-cov.tar.gz" -C "$BIN_DIR" cargo-llvm-cov
+              chmod +x "$BIN_DIR/cargo-llvm-cov"
+            fi
+          fi
+          if [ "$RM_INSTALL_MACHETE" = "true" ] && ! command -v cargo-machete >/dev/null 2>&1; then
+            echo "Installing cargo-machete prebuilt musl binary..."
+            curl -fsSL https://github.com/bnjbvr/cargo-machete/releases/download/v0.10.1/cargo-machete-v0.10.1-x86_64-unknown-linux-musl.tar.gz -o "$RUNNER_TEMP/machete.tar.gz"
+            mkdir -p "$RUNNER_TEMP/machete-x"
+            tar -xzf "$RUNNER_TEMP/machete.tar.gz" -C "$RUNNER_TEMP/machete-x"
+            cp "$RUNNER_TEMP/machete-x/cargo-machete-v0.10.1-x86_64-unknown-linux-musl/cargo-machete" "$BIN_DIR/cargo-machete"
+            chmod +x "$BIN_DIR/cargo-machete"
+          fi
         fi
+
         echo "$BIN_DIR" >> "$GITHUB_PATH"
         "$BIN_DIR/rustmetrics" --help >/dev/null
 
@@ -78,11 +121,15 @@ runs:
       env:
         RM_CRATE_ROOT: ${{ inputs.crate-root }}
         RM_CONFIG: ${{ inputs.config }}
+        RM_DIFF_BASE: ${{ inputs.diff-base }}
       run: |
         set -uo pipefail
         ARGS=("$RM_CRATE_ROOT" "--format" "markdown" "--output" "$RUNNER_TEMP/rustmetrics-summary.md")
         if [ -n "$RM_CONFIG" ]; then
           ARGS+=("--config" "$RM_CONFIG")
+        fi
+        if [ -n "$RM_DIFF_BASE" ]; then
+          ARGS+=("--diff-base" "$RM_DIFF_BASE")
         fi
         rustmetrics "${ARGS[@]}"
         RC=$?
@@ -100,12 +147,16 @@ runs:
       env:
         RM_CRATE_ROOT: ${{ inputs.crate-root }}
         RM_CONFIG: ${{ inputs.config }}
+        RM_DIFF_BASE: ${{ inputs.diff-base }}
         RM_SARIF: ${{ inputs.sarif-file }}
       run: |
         set -uo pipefail
         ARGS=("$RM_CRATE_ROOT" "--format" "sarif" "--output" "$RM_SARIF")
         if [ -n "$RM_CONFIG" ]; then
           ARGS+=("--config" "$RM_CONFIG")
+        fi
+        if [ -n "$RM_DIFF_BASE" ]; then
+          ARGS+=("--diff-base" "$RM_DIFF_BASE")
         fi
         rustmetrics "${ARGS[@]}" || true
         test -s "$RM_SARIF"

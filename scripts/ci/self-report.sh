@@ -58,7 +58,7 @@ PY
       if ! git diff --cached --quiet; then
         git commit -m "chore(report): refresh rustmetrics self-report and Pages"
       fi
-      git push origin HEAD
+      git push origin HEAD:main
       SHA="$(git rev-parse HEAD)"
       REPO_SLUG="${GITHUB_REPOSITORY:-kevincouton/rustmetrics}"
       gh api "repos/${REPO_SLUG}/statuses/${SHA}"         -f state="${RM_STATE}"         -f target_url="https://kevincouton.github.io/rustmetrics/report.html"         -f context="rustmetrics/self-report"         -f description="${RM_PCT}% line coverage · ${RM_DEAD} dead items · ${RM_VIOLATIONS} violations" >/dev/null

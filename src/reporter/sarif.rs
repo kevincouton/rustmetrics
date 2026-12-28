@@ -5,14 +5,17 @@ use std::path::Path;
 
 pub struct SarifReporter;
 
-const RULE_IDS: [&str; 7] = [
+const RULE_IDS: [&str; 10] = [
     "dead_code",
     "max_dead_code_items",
     "max_function_lines",
     "max_function_statements",
+    "max_unused_deps",
     "min_branch_coverage",
+    "min_diff_coverage",
     "min_function_coverage",
     "min_line_coverage",
+    "unused_deps",
 ];
 
 fn rules() -> Vec<Value> {
@@ -94,9 +97,27 @@ fn violation_results(report: &Report) -> Vec<Value> {
         .collect()
 }
 
+fn unused_dep_results(report: &Report) -> Vec<Value> {
+    report
+        .unused_deps
+        .iter()
+        .map(|d| {
+            json!({
+                "ruleId": "unused_deps",
+                "level": "warning",
+                "message": {
+                    "text": format!("unused dependency `{}` in package `{}`", d.name, d.package_name)
+                },
+                "locations": [file_location(&d.manifest_path, 1, 1)]
+            })
+        })
+        .collect()
+}
+
 impl Reporter for SarifReporter {
     fn render(&self, report: &Report) -> String {
         let mut results = dead_results(report);
+        results.extend(unused_dep_results(report));
         results.extend(violation_results(report));
 
         let sarif = json!({

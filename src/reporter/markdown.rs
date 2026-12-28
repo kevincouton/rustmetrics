@@ -57,6 +57,41 @@ fn summary_section(report: &Report) -> Vec<String> {
         "| Functions measured | {} | |",
         report.function_sizes.len()
     ));
+    if let Some(dc) = &report.diff_coverage {
+        out.push(format!(
+            "| Diff line coverage vs `{}` | {} | {} / {} changed executable lines |",
+            md_cell(&dc.base_ref),
+            pct(dc.line_rate),
+            dc.lines_covered,
+            dc.lines_changed
+        ));
+    }
+    out.push(format!(
+        "| Unused Cargo dependencies | {} | |",
+        report.unused_deps.len()
+    ));
+    out
+}
+
+fn unused_deps_section(report: &Report) -> Vec<String> {
+    if report.unused_deps.is_empty() {
+        return Vec::new();
+    }
+    let mut out = vec![
+        String::new(),
+        "### Unused dependencies".to_string(),
+        String::new(),
+        "| Manifest | Package | Dependency |".to_string(),
+        "| --- | --- | --- |".to_string(),
+    ];
+    for dep in &report.unused_deps {
+        out.push(format!(
+            "| `{}` | `{}` | `{}` |",
+            md_cell(&dep.manifest_path.display().to_string()),
+            md_cell(&dep.package_name),
+            md_cell(&dep.name)
+        ));
+    }
     out
 }
 
@@ -149,6 +184,7 @@ impl Reporter for MarkdownReporter {
         let mut lines = summary_section(report);
         lines.extend(violations_section(report));
         lines.extend(dead_code_section(report));
+        lines.extend(unused_deps_section(report));
         lines.extend(functions_section(report));
         lines.push(String::new());
         lines.join("\n")

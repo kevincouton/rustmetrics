@@ -72,7 +72,7 @@ impl MetricProvider for FailingProvider {
 
 #[test]
 fn test_runner_respects_cli_flags() {
-    let config = Config::load(None).unwrap();
+    let config = Config::default();
     let args = Args::parse_from(["rustmetrics", "--no-coverage", "--no-dead-code", "."]);
     let runner = Runner::new(config, args);
     assert_eq!(runner.providers.len(), 1); // only function_size
@@ -80,7 +80,7 @@ fn test_runner_respects_cli_flags() {
 
 #[test]
 fn test_runner_format_is_stored() {
-    let config = Config::load(None).unwrap();
+    let config = Config::default();
     let args = Args::parse_from(["rustmetrics", "--format", "json", "."]);
     let runner = Runner::new(config, args);
     assert_eq!(runner.format(), "json");
@@ -88,7 +88,7 @@ fn test_runner_format_is_stored() {
 
 #[test]
 fn test_runner_run_populates_report_from_providers() {
-    let mut config = Config::load(None).unwrap();
+    let mut config = Config::default();
     // Disable thresholds so only provider output is asserted.
     config.thresholds.min_line_coverage = None;
     config.thresholds.max_function_lines = None;
@@ -140,7 +140,7 @@ fn test_runner_run_populates_report_from_providers() {
 
 #[test]
 fn test_runner_run_emits_all_threshold_violations() {
-    let mut config = Config::load(None).unwrap();
+    let mut config = Config::default();
     config.thresholds.min_line_coverage = Some(0.9);
     config.thresholds.max_function_lines = Some(10);
     config.thresholds.max_dead_code_items = Some(1);
@@ -219,7 +219,7 @@ fn test_runner_run_emits_all_threshold_violations() {
 
 #[test]
 fn test_runner_run_propagates_provider_error_with_context() {
-    let config = Config::load(None).unwrap();
+    let config = Config::default();
     let args = Args::parse_from(["rustmetrics", "."]);
     let mut runner = Runner::new(config, args);
 
@@ -295,4 +295,85 @@ fn test_runner_applies_optional_branch_function_and_statement_thresholds() {
             "max_function_statements"
         ]
     );
+}
+
+struct MockUnusedDepsProvider {
+    deps: Vec<rustmetrics::model::UnusedDependency>,
+}
+
+impl MetricProvider for MockUnusedDepsProvider {
+    fn name(&self) -> &'static str {
+        "mock-unused-deps"
+    }
+    fn collect(&self, _crate_root: &Path) -> Result<ProviderOutput, MetricError> {
+        Ok(ProviderOutput::UnusedDeps(self.deps.clone()))
+    }
+}
+
+#[test]
+fn test_runner_applies_max_unused_deps_threshold() {
+    let mut config = Config::default();
+    config.thresholds.min_line_coverage = None;
+    config.thresholds.max_function_lines = None;
+    config.thresholds.max_dead_code_items = None;
+    config.thresholds.max_unused_deps = Some(0);
+
+    let args = Args::parse_from([
+        "rustmetrics",
+        "--no-coverage",
+        "--no-dead-code",
+        "--no-function-size",
+        ".",
+    ]);
+    assert!(!args.unused_deps);
+    let mut runner = Runner::new(config, args);
+    runner.providers = vec![Arc::new(MockUnusedDepsProvider {
+        deps: vec![
+            rustmetrics::model::UnusedDependency {
+                manifest_path: PathBuf::from("Cargo.toml"),
+                package_name: "demo".into(),
+                name: "itoa".into(),
+            },
+            rustmetrics::model::UnusedDependency {
+                manifest_path: PathBuf::from("Cargo.toml"),
+                package_name: "demo".into(),
+                name: "regex".into(),
+            },
+        ],
+    })];
+
+    let report = runner.run().unwrap();
+    assert_eq!(report.unused_deps.len(), 2);
+    assert_eq!(report.threshold_violations.len(), 1);
+    assert_eq!(report.threshold_violations[0].threshold, "max_unused_deps");
+    assert!((report.threshold_violations[0].actual - 2.0).abs() < f64::EPSILON);
+}
+
+#[test]
+fn test_runner_cli_flags_toggle_unused_deps_provider() {
+    let mut config = Config::default();
+    config.providers.unused_deps.enabled = false;
+    let args = Args::parse_from([
+        "rustmetrics",
+        "--unused-deps",
+        "--no-coverage",
+        "--no-dead-code",
+        "--no-function-size",
+        ".",
+    ]);
+    let runner = Runner::new(config.clone(), args);
+    assert_eq!(runner.providers.len(), 1);
+    assert_eq!(runner.providers[0].name(), "unused_deps");
+
+    config.providers.unused_deps.enabled = true;
+    let args = Args::parse_from([
+        "rustmetrics",
+        "--no-unused-deps",
+        "--no-coverage",
+        "--no-dead-code",
+        "--no-function-size",
+        ".",
+    ]);
+    let runner = Runner::new(config, args);
+    assert!(runner.providers.is_empty());
 }

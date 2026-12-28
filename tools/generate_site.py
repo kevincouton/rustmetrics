@@ -19,27 +19,27 @@ REPO_URL = "https://github.com/kevincouton/rustmetrics"
 FAQS = [
     (
         "How do I gate Rust PR coverage on a legacy codebase without blocking everyone?",
-        "Use a ratchet threshold in rustmetrics.toml: set min_line_coverage to the coverage you measure today (rounded down slightly), commit that baseline, and raise it over time as tests improve. rustmetrics exits with code 1 when line coverage falls below the gate. Changed-lines-only (diff) coverage is on the roadmap; today the gate applies to whole-crate line, branch, and function rates.",
+        "Use a ratchet threshold in rustmetrics.toml: set min_line_coverage to the coverage you measure today (rounded down slightly) and raise it over time as tests improve. For changed lines only, set min_diff_coverage (for example 0.80) and diff_base = \"origin/main\" in rustmetrics.toml, or pass --diff-base origin/main on the CLI. rustmetrics exits with code 1 when either gate falls short.",
     ),
     (
         "Why run rustmetrics when cargo llvm-cov already reports coverage?",
-        "cargo llvm-cov measures coverage, but does not enforce a combined policy across coverage, dead code, and function size or emit GitHub Job Summaries and SARIF out of the box. rustmetrics orchestrates cargo llvm-cov plus rustc dead_code checks and tree-sitter function metrics, applies one threshold set, and exits non-zero on violations while producing human, JSON, Markdown, HTML, or SARIF output.",
+        "cargo llvm-cov measures coverage, but does not enforce a combined policy across line/diff coverage, dead code, function size, and unused dependencies or emit GitHub Job Summaries, self-contained HTML, and SARIF out of the box. rustmetrics orchestrates those tools behind one threshold set and one pass/fail exit code.",
     ),
     (
         "How do I add rustmetrics to GitHub Actions CI?",
-        "Use the composite action with uses: kevincouton/rustmetrics@v0.1.0 in a workflow step. It downloads the prebuilt static Linux binary (falling back to cargo install), appends a Markdown report to $GITHUB_STEP_SUMMARY, and can upload SARIF to Code Scanning when upload-sarif is 'true' and permissions include security-events: write. Or run the rustmetrics CLI directly with --format markdown --output summary.md and append it to $GITHUB_STEP_SUMMARY.",
+        "Use the composite action with uses: kevincouton/rustmetrics@__TAG__ in a workflow step. It downloads the prebuilt static Linux binary (falling back to cargo install), installs cargo-llvm-cov when needed, appends a Markdown report to GITHUB_STEP_SUMMARY, and can upload SARIF to Code Scanning with upload-sarif: true and permissions security-events: write. For changed-line PR gates, pass diff-base with the base ref or set min_diff_coverage in rustmetrics.toml.",
     ),
     (
         "Does rustmetrics find unused Cargo dependencies or unused public functions?",
-        "Not currently. The dead-code gate runs rustc's dead_code lint via cargo check --workspace --all-targets and deduplicates findings by file, line, column, and name, so private items unused even in tests are caught without duplicate warnings. rustc does not flag public API items in libraries or unused Cargo dependencies; pair rustmetrics with cargo machete or cargo-udeps for dependencies.",
+        "Unused Cargo dependencies are supported via the optional cargo-machete provider: pass --unused-deps or set providers.unused_deps.enabled = true and max_unused_deps = 0 (requires the cargo-machete binary on PATH). Unused public functions in library crates are still not flagged, because rustc's dead_code lint treats reachable pub API items as used; rustmetrics reliably catches private items unused even across test targets.",
     ),
     (
         "Can I run rustmetrics without GitHub Actions?",
-        "Yes. Download the static Linux x86_64 musl binary from GitHub Releases and run it in any CI system, pre-push hook, or local shell. In this repository GitHub Actions are intentionally disabled; scripts/ci/self-report.sh --publish builds the report, updates GitHub Pages, and posts a GitHub commit status whose target_url links directly to report.html.",
+        "Yes. Download the static Linux x86_64 musl binary from GitHub Releases and run it in any CI system, pre-push hook, or local shell. scripts/ci/self-report.sh --publish builds reports, refreshes GitHub Pages artifacts, and posts a GitHub commit status whose target_url links directly to report.html. This repository runs both GitHub-hosted ubuntu-latest workflows and a nightly systemd timer on the maintainer's server.",
     ),
     (
         "Is rustmetrics on crates.io, and which platforms are supported?",
-        "Yes — install it with cargo install rustmetrics from crates.io. Prebuilt static Linux x86_64 musl binaries are also attached to each GitHub Release (running on both glibc and musl distributions), and source builds via cargo install work on Linux and macOS. Coverage additionally requires cargo-llvm-cov.",
+        "crates.io publication is planned but not live yet, so do not rely on cargo install rustmetrics until the crate page resolves. Today install the prebuilt static Linux x86_64 musl binary from GitHub Releases (works on glibc and musl distributions without a Rust toolchain) or build from source with cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag __TAG__ (Linux and macOS). Coverage additionally requires cargo-llvm-cov, and unused-dependency checks require cargo-machete.",
     ),
 ]
 
@@ -212,9 +212,9 @@ def main() -> None:
                 "operatingSystem": "Linux (prebuilt musl static binary), Linux and macOS (from source)",
                 "softwareVersion": version,
                 "description": (
-                    "Rust CLI that combines cargo llvm-cov coverage, rustc dead-code checks, and "
-                    "tree-sitter function-size metrics behind one CI threshold gate, with human, "
-                    "JSON, Markdown, HTML, and SARIF 2.1.0 reports."
+                    "Rust CLI that combines cargo llvm-cov line and diff coverage, rustc dead-code checks, "
+                    "tree-sitter function-size metrics, and cargo-machete unused dependency checks "
+                    "behind one CI threshold gate, with human, JSON, Markdown, HTML, and SARIF reports."
                 ),
                 "url": SITE_URL,
                 "codeRepository": REPO_URL,
@@ -236,7 +236,7 @@ def main() -> None:
     json_ld = json.dumps(ld_graph, indent=2).replace("</", "<\\/")
 
     faq_html_items = "\n".join(
-        f'<details class="faq-item"><summary>{esc(q)}</summary><p>{esc(a)}</p></details>'
+        f'<details class="faq-item"><summary>{esc(q)}</summary><p>{esc(a.replace("__TAG__", tag))}</p></details>'
         for q, a in FAQS
     )
 

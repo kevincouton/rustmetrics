@@ -45,6 +45,21 @@ pub struct ThresholdViolation {
     pub detail: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiffCoverage {
+    pub base_ref: String,
+    pub lines_changed: u64,
+    pub lines_covered: u64,
+    pub line_rate: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnusedDependency {
+    pub manifest_path: PathBuf,
+    pub package_name: String,
+    pub name: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Report {
     pub crate_root: PathBuf,
@@ -52,6 +67,10 @@ pub struct Report {
     pub dead_code: Vec<DeadCodeItem>,
     pub function_sizes: Vec<FunctionMetric>,
     pub threshold_violations: Vec<ThresholdViolation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diff_coverage: Option<DiffCoverage>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unused_deps: Vec<UnusedDependency>,
 }
 
 impl Report {
@@ -62,6 +81,8 @@ impl Report {
             dead_code: Vec::new(),
             function_sizes: Vec::new(),
             threshold_violations: Vec::new(),
+            diff_coverage: None,
+            unused_deps: Vec::new(),
         }
     }
 }

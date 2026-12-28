@@ -42,7 +42,21 @@ fn coverage_cards(report: &Report) -> String {
         }
         None => cards.push(card("Coverage", "skipped")),
     }
+    if let Some(dc) = &report.diff_coverage {
+        cards.push(card(
+            &format!("Diff coverage ({})", dc.base_ref),
+            &format!("{:.1}%", dc.line_rate * 100.0),
+        ));
+        cards.push(card(
+            "Diff lines covered",
+            &format!("{} / {}", dc.lines_covered, dc.lines_changed),
+        ));
+    }
     cards.push(card("Dead-code items", &report.dead_code.len().to_string()));
+    cards.push(card(
+        "Unused dependencies",
+        &report.unused_deps.len().to_string(),
+    ));
     cards.push(card("Functions", &report.function_sizes.len().to_string()));
     cards.join("")
 }
@@ -88,6 +102,28 @@ fn dead_rows(report: &Report) -> String {
         })
         .collect::<Vec<_>>()
         .join("")
+}
+
+fn unused_deps_section(report: &Report) -> String {
+    if report.unused_deps.is_empty() {
+        return String::new();
+    }
+    let rows: String = report
+        .unused_deps
+        .iter()
+        .map(|d| {
+            format!(
+                "<tr><td><code>{}</code></td><td>{}</td><td><code>{}</code></td></tr>",
+                esc(&d.manifest_path.display().to_string()),
+                esc(&d.package_name),
+                esc(&d.name)
+            )
+        })
+        .collect();
+    format!(
+        "<h2>Unused dependencies ({})</h2><table><thead><tr><th>Manifest</th><th>Package</th><th>Dependency</th></tr></thead><tbody>{rows}</tbody></table>",
+        report.unused_deps.len()
+    )
 }
 
 fn function_rows(report: &Report) -> String {
@@ -142,5 +178,6 @@ impl Reporter for HtmlReporter {
             .replace("__DEAD_ROWS__", &dead_rows(report))
             .replace("__FUNC_COUNT__", &report.function_sizes.len().to_string())
             .replace("__FUNC_ROWS__", &function_rows(report))
+            .replace("__UNUSED_DEPS_SECTION__", &unused_deps_section(report))
     }
 }

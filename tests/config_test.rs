@@ -60,3 +60,28 @@ enabled = true
     assert!(cfg.providers.dead_code.enabled);
     assert_eq!(cfg.providers.dead_code.rustflags, "-W dead_code");
 }
+
+#[test]
+fn test_load_diff_and_unused_deps_config() {
+    let toml = r#"
+diff_base = "origin/main"
+
+[providers.unused_deps]
+enabled = true
+command = "cargo-machete"
+
+[thresholds]
+min_diff_coverage = 0.75
+max_unused_deps = 0
+"#;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("rustmetrics.toml");
+    std::fs::write(&path, toml).unwrap();
+
+    let cfg = Config::load(Some(&path)).unwrap();
+    assert_eq!(cfg.diff_base.as_deref(), Some("origin/main"));
+    assert!(cfg.providers.unused_deps.enabled);
+    assert_eq!(cfg.providers.unused_deps.command, "cargo-machete");
+    assert_eq!(cfg.thresholds.min_diff_coverage, Some(0.75));
+    assert_eq!(cfg.thresholds.max_unused_deps, Some(0));
+}

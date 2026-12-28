@@ -1,8 +1,9 @@
 pub mod coverage;
 pub mod dead_code;
 pub mod function_size;
+pub mod unused_deps;
 
-use crate::model::{CoverageSummary, DeadCodeItem, FunctionMetric};
+use crate::model::{CoverageSummary, DeadCodeItem, FunctionMetric, UnusedDependency};
 use std::path::Path;
 use thiserror::Error;
 
@@ -35,6 +36,7 @@ pub enum ProviderOutput {
     Coverage(CoverageSummary),
     DeadCode(Vec<DeadCodeItem>),
     FunctionSizes(Vec<FunctionMetric>),
+    UnusedDeps(Vec<UnusedDependency>),
 }
 
 /// Returns true when an inherited environment would cause nested cargo commands to
