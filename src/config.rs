@@ -68,10 +68,14 @@ impl Default for ProvidersConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Thresholds {
     pub min_line_coverage: Option<f64>,
     pub max_function_lines: Option<usize>,
     pub max_dead_code_items: Option<usize>,
+    pub min_branch_coverage: Option<f64>,
+    pub min_function_coverage: Option<f64>,
+    pub max_function_statements: Option<usize>,
 }
 
 impl Default for Thresholds {
@@ -80,6 +84,9 @@ impl Default for Thresholds {
             min_line_coverage: Some(0.80),
             max_function_lines: Some(100),
             max_dead_code_items: Some(0),
+            min_branch_coverage: None,
+            min_function_coverage: None,
+            max_function_statements: None,
         }
     }
 }
@@ -94,21 +101,33 @@ pub struct Config {
 
 impl Config {
     pub fn load(path: Option<&Path>) -> Result<Self> {
+        Self::load_for_root(path, Path::new("."))
+    }
+
+    pub fn load_for_root(path: Option<&Path>, crate_root: &Path) -> Result<Self> {
         if let Some(path) = path {
-            let content = std::fs::read_to_string(path)
-                .with_context(|| format!("failed to read config from {}", path.display()))?;
-            let config: Config = toml::from_str(&content)
-                .with_context(|| format!("failed to parse config from {}", path.display()))?;
-            return Ok(config);
+            return Self::from_file(path);
         }
 
-        for name in [".rustmetrics.toml", "rustmetrics.toml"] {
-            let candidate = PathBuf::from(name);
-            if candidate.exists() {
-                return Self::load(Some(&candidate));
+        let candidates = [
+            crate_root.join(".rustmetrics.toml"),
+            crate_root.join("rustmetrics.toml"),
+            PathBuf::from(".rustmetrics.toml"),
+            PathBuf::from("rustmetrics.toml"),
+        ];
+        for candidate in &candidates {
+            if candidate.is_file() {
+                return Self::from_file(candidate);
             }
         }
 
         Ok(Config::default())
+    }
+
+    fn from_file(path: &Path) -> Result<Self> {
+        let content = std::fs::read_to_string(path)
+            .with_context(|| format!("failed to read config from {}", path.display()))?;
+        toml::from_str(&content)
+            .with_context(|| format!("failed to parse config from {}", path.display()))
     }
 }

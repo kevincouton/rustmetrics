@@ -11,13 +11,17 @@ pub struct Args {
     #[arg(default_value = ".")]
     pub crate_root: PathBuf,
 
-    /// Output format.
+    /// Output format: human, json, markdown (or md), html, or sarif.
     #[arg(short, long, default_value = "human")]
     pub format: String,
 
     /// Path to a TOML configuration file.
     #[arg(short, long)]
     pub config: Option<PathBuf>,
+
+    /// Write the rendered report to this file instead of standard output.
+    #[arg(short, long)]
+    pub output: Option<PathBuf>,
 
     /// Skip the coverage provider.
     #[arg(long)]

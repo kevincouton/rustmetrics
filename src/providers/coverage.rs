@@ -78,15 +78,16 @@ impl MetricProvider for CoverageProvider {
     }
 
     fn collect(&self, crate_root: &Path) -> Result<ProviderOutput, MetricError> {
-        let output = if self.command == "cargo-llvm-cov" {
-            Command::new("cargo")
-                .args(["llvm-cov", "--json"])
-                .current_dir(crate_root)
-                .output()
+        let mut cmd = if self.command == "cargo-llvm-cov" {
+            let mut c = Command::new("cargo");
+            c.args(["llvm-cov", "--json", "--summary-only"]);
+            c
         } else {
-            Command::new(&self.command).current_dir(crate_root).output()
-        }
-        .map_err(|e| {
+            Command::new(&self.command)
+        };
+        cmd.current_dir(crate_root);
+        crate::providers::sanitize_nested_coverage_env(&mut cmd);
+        let output = cmd.output().map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
                 MetricError::ToolNotFound {
                     tool: self.command.clone(),

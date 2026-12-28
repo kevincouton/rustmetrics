@@ -32,3 +32,9 @@ fn test_crate_root_accessor() {
     let args = Args::parse_from(["rustmetrics", "/tmp/my-crate"]);
     assert_eq!(args.crate_root(), std::path::PathBuf::from("/tmp/my-crate"));
 }
+
+#[test]
+fn test_parse_output_flag() {
+    let args = Args::parse_from(["rustmetrics", "--output", "report.html", "--format", "html"]);
+    assert_eq!(args.output, Some(std::path::PathBuf::from("report.html")));
+}

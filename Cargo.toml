@@ -6,7 +6,7 @@ authors = ["Kevin Couton"]
 description = "Aggregates test coverage, dead code, and function-size metrics for Rust projects."
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/kevincouton/rustmetrics"
-homepage = "https://github.com/kevincouton/rustmetrics"
+homepage = "https://kevincouton.github.io/rustmetrics/"
 readme = "README.md"
 keywords = ["metrics", "coverage", "dead-code", "ci", "code-quality"]
 categories = ["development-tools"]
@@ -34,3 +34,8 @@ uninlined_format_args = "deny"
 implicit_clone = "deny"
 redundant_field_names = "deny"
 ptr_arg = "deny"
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/rustmetrics-{ version }-{ target }.tar.gz"
+bin-dir = "."
+pkg-fmt = "tgz"

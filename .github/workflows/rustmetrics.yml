@@ -1,0 +1,23 @@
+# Reference workflow for repositories that use GitHub Actions with rustmetrics.
+# GitHub Actions are intentionally disabled on kevincouton/rustmetrics itself;
+# self-reporting there runs via scripts/ci/self-report.sh on myserver.
+name: rustmetrics (example)
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  metrics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: kevincouton/rustmetrics@v0.1.0
+        with:
+          crate-root: "."
+          upload-sarif: "false"
+          fail-on-violation: "true"

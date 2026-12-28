@@ -37,6 +37,34 @@ pub enum ProviderOutput {
     FunctionSizes(Vec<FunctionMetric>),
 }
 
+/// Returns true when an inherited environment would cause nested cargo commands to
+/// invoke cargo-llvm-cov recursively as a rustc wrapper.
+pub fn needs_llvm_cov_sanitize(cargo_llvm_cov: bool, rustc_wrapper: Option<&str>) -> bool {
+    cargo_llvm_cov || rustc_wrapper.is_some_and(|w| w.contains("cargo-llvm-cov"))
+}
+
+fn remove_llvm_cov_env(cmd: &mut std::process::Command) {
+    for key in [
+        "RUSTC_WRAPPER",
+        "RUSTC_WORKSPACE_WRAPPER",
+        "CARGO_LLVM_COV",
+        "CARGO_LLVM_COV_TARGET_DIR",
+        "LLVM_PROFILE_FILE",
+    ] {
+        cmd.env_remove(key);
+    }
+}
+
+/// Prevent infinite recursion when rustmetrics (or a provider) runs inside an outer
+/// `cargo llvm-cov` test process, which exports RUSTC_WRAPPER=cargo-llvm-cov.
+pub fn sanitize_nested_coverage_env(cmd: &mut std::process::Command) {
+    let in_cov = std::env::var_os("CARGO_LLVM_COV").is_some();
+    let wrapper = std::env::var("RUSTC_WRAPPER").ok();
+    if needs_llvm_cov_sanitize(in_cov, wrapper.as_deref()) {
+        remove_llvm_cov_env(cmd);
+    }
+}
+
 pub trait MetricProvider: Send + Sync {
     fn name(&self) -> &'static str;
     fn collect(&self, crate_root: &Path) -> Result<ProviderOutput, MetricError>;
@@ -63,6 +91,39 @@ mod tests {
                 lines_total: 1,
             }))
         }
+    }
+
+    #[test]
+    fn llvm_cov_sanitize_predicate_detects_nested_wrapper() {
+        assert!(needs_llvm_cov_sanitize(true, None));
+        assert!(needs_llvm_cov_sanitize(
+            false,
+            Some("/root/.cargo/bin/cargo-llvm-cov")
+        ));
+        assert!(!needs_llvm_cov_sanitize(false, Some("sccache")));
+        assert!(!needs_llvm_cov_sanitize(false, None));
+    }
+
+    #[test]
+    fn remove_llvm_cov_env_clears_wrapper_keys_on_command() {
+        let mut cmd = std::process::Command::new("cargo");
+        cmd.env("RUSTC_WRAPPER", "/x/cargo-llvm-cov")
+            .env("CARGO_LLVM_COV", "1")
+            .env("LLVM_PROFILE_FILE", "/tmp/x.profraw")
+            .env("KEEP_ME", "1");
+        remove_llvm_cov_env(&mut cmd);
+        let map: std::collections::HashMap<_, _> = cmd.get_envs().collect();
+        for key in ["RUSTC_WRAPPER", "CARGO_LLVM_COV", "LLVM_PROFILE_FILE"] {
+            let entry = map.get(std::ffi::OsStr::new(key));
+            assert!(
+                matches!(entry, None | Some(None)),
+                "{key} should be removed: {entry:?}"
+            );
+        }
+        assert_eq!(
+            map.get(std::ffi::OsStr::new("KEEP_ME")).copied().flatten(),
+            Some(std::ffi::OsStr::new("1"))
+        );
     }
 
     #[test]

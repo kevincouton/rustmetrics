@@ -75,44 +75,134 @@ impl Runner {
 }
 
 fn apply_thresholds(report: &mut Report, config: &Config) {
-    if let Some(min) = config.thresholds.min_line_coverage {
-        if let Some(coverage) = &report.coverage {
-            if coverage.line_rate < min {
-                report.threshold_violations.push(ThresholdViolation {
-                    threshold: "min_line_coverage".to_string(),
-                    actual: coverage.line_rate,
-                    limit: min,
-                    detail: format!(
-                        "line coverage {}% is below {}%",
-                        coverage.line_rate * 100.0,
-                        min * 100.0
-                    ),
-                });
-            }
+    let mut violations = Vec::new();
+    collect_coverage_violations(
+        report.coverage.as_ref(),
+        &config.thresholds,
+        &mut violations,
+    );
+    collect_function_violations(&report.function_sizes, &config.thresholds, &mut violations);
+    collect_dead_code_violation(
+        report.dead_code.len(),
+        config.thresholds.max_dead_code_items,
+        &mut violations,
+    );
+    report.threshold_violations.extend(violations);
+}
+
+fn push_violation(
+    out: &mut Vec<ThresholdViolation>,
+    threshold: &str,
+    actual: f64,
+    limit: f64,
+    detail: String,
+) {
+    out.push(ThresholdViolation {
+        threshold: threshold.to_string(),
+        actual,
+        limit,
+        detail,
+    });
+}
+
+fn collect_min_rate(
+    out: &mut Vec<ThresholdViolation>,
+    key: &str,
+    rate: Option<f64>,
+    min: Option<f64>,
+    label: &str,
+) {
+    if let (Some(rate), Some(min)) = (rate, min) {
+        if rate < min {
+            push_violation(
+                out,
+                key,
+                rate,
+                min,
+                format!("{label} {}% is below {}%", rate * 100.0, min * 100.0),
+            );
         }
     }
+}
 
-    if let Some(max) = config.thresholds.max_function_lines {
-        for func in &report.function_sizes {
+fn collect_coverage_violations(
+    coverage: Option<&crate::model::CoverageSummary>,
+    t: &crate::config::Thresholds,
+    out: &mut Vec<ThresholdViolation>,
+) {
+    let Some(coverage) = coverage else {
+        return;
+    };
+    collect_min_rate(
+        out,
+        "min_line_coverage",
+        Some(coverage.line_rate),
+        t.min_line_coverage,
+        "line coverage",
+    );
+    collect_min_rate(
+        out,
+        "min_branch_coverage",
+        coverage.branch_rate,
+        t.min_branch_coverage,
+        "branch coverage",
+    );
+    collect_min_rate(
+        out,
+        "min_function_coverage",
+        coverage.function_rate,
+        t.min_function_coverage,
+        "function coverage",
+    );
+}
+
+fn collect_function_violations(
+    functions: &[crate::model::FunctionMetric],
+    t: &crate::config::Thresholds,
+    out: &mut Vec<ThresholdViolation>,
+) {
+    for func in functions {
+        if let Some(max) = t.max_function_lines {
             if func.line_count > max {
-                report.threshold_violations.push(ThresholdViolation {
-                    threshold: "max_function_lines".to_string(),
-                    actual: func.line_count as f64,
-                    limit: max as f64,
-                    detail: format!("{} has {} lines", func.name, func.line_count),
-                });
+                let detail = format!("{} has {} lines", func.name, func.line_count);
+                push_violation(
+                    out,
+                    "max_function_lines",
+                    func.line_count as f64,
+                    max as f64,
+                    detail,
+                );
+            }
+        }
+        if let Some(max) = t.max_function_statements {
+            if func.statement_count > max {
+                let detail = format!("{} has {} statements", func.name, func.statement_count);
+                push_violation(
+                    out,
+                    "max_function_statements",
+                    func.statement_count as f64,
+                    max as f64,
+                    detail,
+                );
             }
         }
     }
+}
 
-    if let Some(max) = config.thresholds.max_dead_code_items {
-        if report.dead_code.len() > max {
-            report.threshold_violations.push(ThresholdViolation {
-                threshold: "max_dead_code_items".to_string(),
-                actual: report.dead_code.len() as f64,
-                limit: max as f64,
-                detail: format!("{} dead-code items found", report.dead_code.len()),
-            });
+fn collect_dead_code_violation(
+    count: usize,
+    max: Option<usize>,
+    out: &mut Vec<ThresholdViolation>,
+) {
+    if let Some(max) = max {
+        if count > max {
+            push_violation(
+                out,
+                "max_dead_code_items",
+                count as f64,
+                max as f64,
+                format!("{count} dead-code items found"),
+            );
         }
     }
 }

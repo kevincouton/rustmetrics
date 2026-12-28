@@ -1,0 +1,128 @@
+# Composite action: run rustmetrics, write a GitHub Job Summary, and optionally upload SARIF.
+# Repo note: GitHub Actions are disabled on kevincouton/rustmetrics itself (local CI is used);
+# this action is for other repositories that want to adopt rustmetrics.
+name: "rustmetrics report"
+description: "Run coverage, dead-code, and function-size gates; publish a Job Summary and optional SARIF."
+branding:
+  icon: "activity"
+  color: "orange"
+
+inputs:
+  crate-root:
+    description: "Path to the Rust crate or workspace root to analyze."
+    required: false
+    default: "."
+  config:
+    description: "Optional path to a rustmetrics TOML config file."
+    required: false
+    default: ""
+  version:
+    description: "Release tag to download (e.g. v0.1.0). Falls back to building from git on failure."
+    required: false
+    default: "v0.1.0"
+  upload-sarif:
+    description: "Upload results to GitHub Code Scanning (requires security-events: write)."
+    required: false
+    default: "false"
+  sarif-file:
+    description: "Path for the generated SARIF file."
+    required: false
+    default: "rustmetrics.sarif"
+  fail-on-violation:
+    description: "Fail the job when thresholds are violated (set false for informational-only runs)."
+    required: false
+    default: "true"
+
+outputs:
+  exit-code:
+    description: "Exit code returned by rustmetrics (0 = pass, 1 = violations or error)."
+    value: ${{ steps.run-metrics.outputs.exit-code }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install rustmetrics
+      shell: bash
+      env:
+        RM_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        BIN_DIR="$RUNNER_TEMP/rustmetrics-tool/bin"
+        mkdir -p "$BIN_DIR"
+        VERSION_NUM="${RM_VERSION#v}"
+        ARCH="$(uname -m)"
+        OS="$(uname -s)"
+        ASSET="rustmetrics-${VERSION_NUM}-x86_64-unknown-linux-musl.tar.gz"
+        INSTALLED=0
+        if [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
+          URL="https://github.com/kevincouton/rustmetrics/releases/download/${RM_VERSION}/${ASSET}"
+          if curl -fsSL "$URL" -o "$RUNNER_TEMP/$ASSET"; then
+            if curl -fsSL "${URL}.sha256" -o "$RUNNER_TEMP/${ASSET}.sha256" 2>/dev/null; then
+              (cd "$RUNNER_TEMP" && sha256sum -c "${ASSET}.sha256")
+            fi
+            tar -xzf "$RUNNER_TEMP/$ASSET" -C "$BIN_DIR" rustmetrics
+            chmod +x "$BIN_DIR/rustmetrics"
+            INSTALLED=1
+          fi
+        fi
+        if [ "$INSTALLED" -ne 1 ]; then
+          echo "Prebuilt binary unavailable for $OS/$ARCH at $RM_VERSION; building with cargo install..."
+          cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag "$RM_VERSION" --root "$RUNNER_TEMP/rustmetrics-tool"
+        fi
+        echo "$BIN_DIR" >> "$GITHUB_PATH"
+        "$BIN_DIR/rustmetrics" --help >/dev/null
+
+    - name: Run rustmetrics and write Job Summary
+      id: run-metrics
+      shell: bash
+      env:
+        RM_CRATE_ROOT: ${{ inputs.crate-root }}
+        RM_CONFIG: ${{ inputs.config }}
+      run: |
+        set -uo pipefail
+        ARGS=("$RM_CRATE_ROOT" "--format" "markdown" "--output" "$RUNNER_TEMP/rustmetrics-summary.md")
+        if [ -n "$RM_CONFIG" ]; then
+          ARGS+=("--config" "$RM_CONFIG")
+        fi
+        rustmetrics "${ARGS[@]}"
+        RC=$?
+        echo "exit-code=$RC" >> "$GITHUB_OUTPUT"
+        echo "RM_RC=$RC" >> "$GITHUB_ENV"
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "$RUNNER_TEMP/rustmetrics-summary.md" ]; then
+          cat "$RUNNER_TEMP/rustmetrics-summary.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+        fi
+        exit 0
+
+    - name: Generate SARIF
+      if: ${{ inputs.upload-sarif == 'true' }}
+      shell: bash
+      env:
+        RM_CRATE_ROOT: ${{ inputs.crate-root }}
+        RM_CONFIG: ${{ inputs.config }}
+        RM_SARIF: ${{ inputs.sarif-file }}
+      run: |
+        set -uo pipefail
+        ARGS=("$RM_CRATE_ROOT" "--format" "sarif" "--output" "$RM_SARIF")
+        if [ -n "$RM_CONFIG" ]; then
+          ARGS+=("--config" "$RM_CONFIG")
+        fi
+        rustmetrics "${ARGS[@]}" || true
+        test -s "$RM_SARIF"
+
+    - name: Upload SARIF to Code Scanning
+      if: ${{ inputs.upload-sarif == 'true' }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ inputs.sarif-file }}
+
+    - name: Enforce thresholds
+      if: ${{ always() }}
+      shell: bash
+      env:
+        FAIL_ON_VIOLATION: ${{ inputs.fail-on-violation }}
+      run: |
+        if [ "$FAIL_ON_VIOLATION" = "true" ] && [ "${RM_RC:-0}" -ne 0 ]; then
+          echo "::error::rustmetrics failed (exit code ${RM_RC:-0}); see Job Summary for details."
+          exit "$RM_RC"
+        fi

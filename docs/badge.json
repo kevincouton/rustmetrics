@@ -1,0 +1,6 @@
+{
+  "color": "brightgreen",
+  "label": "rustmetrics self-check",
+  "message": "92.8% cov \u00b7 pass",
+  "schemaVersion": 1
+}

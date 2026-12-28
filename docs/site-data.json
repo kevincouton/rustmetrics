@@ -1,0 +1,659 @@
+{
+  "branch_rate": 0.0,
+  "dead_count": 0,
+  "dead_items": [],
+  "function_count": 92,
+  "function_rate": 0.891473,
+  "functions": [
+    {
+      "file": "src/providers/function_size.rs",
+      "line": 19,
+      "lines": 72,
+      "name": "analyze_source",
+      "stmts": 39
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "line": 7,
+      "lines": 60,
+      "name": "render",
+      "stmts": 29
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "line": 21,
+      "lines": 59,
+      "name": "parse_output",
+      "stmts": 40
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "line": 14,
+      "lines": 48,
+      "name": "summary_section",
+      "stmts": 15
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 80,
+      "lines": 41,
+      "name": "collect",
+      "stmts": 14
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "line": 166,
+      "lines": 32,
+      "name": "collect",
+      "stmts": 9
+    },
+    {
+      "file": "src/providers/function_size.rs",
+      "line": 145,
+      "lines": 32,
+      "name": "collect",
+      "stmts": 22
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 159,
+      "lines": 32,
+      "name": "collect_function_violations",
+      "stmts": 14
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 16,
+      "lines": 31,
+      "name": "parse_json",
+      "stmts": 5
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 128,
+      "lines": 30,
+      "name": "collect_coverage_violations",
+      "stmts": 6
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 116,
+      "lines": 30,
+      "name": "render",
+      "stmts": 3
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "line": 117,
+      "lines": 29,
+      "name": "functions_section",
+      "stmts": 12
+    },
+    {
+      "file": "src/lib.rs",
+      "line": 23,
+      "lines": 28,
+      "name": "run",
+      "stmts": 15
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 22,
+      "lines": 27,
+      "name": "coverage_cards",
+      "stmts": 11
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "line": 89,
+      "lines": 27,
+      "name": "dead_code_section",
+      "stmts": 13
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 19,
+      "lines": 26,
+      "name": "new",
+      "stmts": 10
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 50,
+      "lines": 25,
+      "name": "run",
+      "stmts": 9
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "line": 63,
+      "lines": 25,
+      "name": "violations_section",
+      "stmts": 10
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 50,
+      "lines": 22,
+      "name": "violations_block",
+      "stmts": 5
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 93,
+      "lines": 21,
+      "name": "function_rows",
+      "stmts": 6
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "line": 98,
+      "lines": 21,
+      "name": "render",
+      "stmts": 3
+    },
+    {
+      "file": "src/model.rs",
+      "line": 135,
+      "lines": 20,
+      "name": "function_metric_round_trips_json",
+      "stmts": 9
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 108,
+      "lines": 20,
+      "name": "remove_llvm_cov_env_clears_wrapper_keys_on_command",
+      "stmts": 9
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "line": 81,
+      "lines": 20,
+      "name": "rustflags_env",
+      "stmts": 7
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 108,
+      "lines": 19,
+      "name": "collect_min_rate",
+      "stmts": 5
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 73,
+      "lines": 19,
+      "name": "dead_rows",
+      "stmts": 4
+    },
+    {
+      "file": "src/config.rs",
+      "line": 107,
+      "lines": 19,
+      "name": "load_for_root",
+      "stmts": 11
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 227,
+      "lines": 19,
+      "name": "provider_output_function_sizes_round_trips_via_model",
+      "stmts": 6
+    },
+    {
+      "file": "src/model.rs",
+      "line": 115,
+      "lines": 18,
+      "name": "coverage_summary_round_trips_json",
+      "stmts": 8
+    },
+    {
+      "file": "src/model.rs",
+      "line": 157,
+      "lines": 18,
+      "name": "dead_code_item_round_trips_json",
+      "stmts": 8
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 187,
+      "lines": 18,
+      "name": "provider_output_coverage_round_trips_via_model",
+      "stmts": 6
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 207,
+      "lines": 18,
+      "name": "provider_output_dead_code_round_trips_via_model",
+      "stmts": 6
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 192,
+      "lines": 17,
+      "name": "collect_dead_code_violation",
+      "stmts": 5
+    },
+    {
+      "file": "src/providers/function_size.rs",
+      "line": 122,
+      "lines": 17,
+      "name": "is_statement",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "line": 79,
+      "lines": 17,
+      "name": "violation_results",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/function_size.rs",
+      "line": 105,
+      "lines": 16,
+      "name": "count_statements_in_node",
+      "stmts": 12
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "line": 46,
+      "lines": 16,
+      "name": "dead_results",
+      "stmts": 0
+    },
+    {
+      "file": "src/model.rs",
+      "line": 177,
+      "lines": 16,
+      "name": "threshold_violation_round_trips_json",
+      "stmts": 7
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 77,
+      "lines": 15,
+      "name": "apply_thresholds",
+      "stmts": 5
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "line": 63,
+      "lines": 15,
+      "name": "find_function_location",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "line": 112,
+      "lines": 15,
+      "name": "infer_kind",
+      "stmts": 6
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 93,
+      "lines": 14,
+      "name": "push_violation",
+      "stmts": 1
+    },
+    {
+      "file": "src/model.rs",
+      "line": 87,
+      "lines": 14,
+      "name": "severity_deserializes_from_lowercase",
+      "stmts": 3
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 130,
+      "lines": 12,
+      "name": "metric_provider_trait_can_be_implemented",
+      "stmts": 6
+    },
+    {
+      "file": "src/providers/function_size.rs",
+      "line": 93,
+      "lines": 11,
+      "name": "count_statements",
+      "stmts": 5
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "line": 34,
+      "lines": 11,
+      "name": "file_location",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 46,
+      "lines": 11,
+      "name": "remove_llvm_cov_env",
+      "stmts": 3
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "line": 18,
+      "lines": 11,
+      "name": "rules",
+      "stmts": 0
+    },
+    {
+      "file": "src/model.rs",
+      "line": 74,
+      "lines": 11,
+      "name": "severity_serializes_to_lowercase",
+      "stmts": 3
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 156,
+      "lines": 10,
+      "name": "command_exit_error_formats_correctly",
+      "stmts": 4
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 144,
+      "lines": 10,
+      "name": "command_failed_error_formats_correctly",
+      "stmts": 5
+    },
+    {
+      "file": "src/config.rs",
+      "line": 82,
+      "lines": 10,
+      "name": "default",
+      "stmts": 0
+    },
+    {
+      "file": "src/model.rs",
+      "line": 103,
+      "lines": 10,
+      "name": "report_new_initializes_empty",
+      "stmts": 7
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 85,
+      "lines": 9,
+      "name": "collect",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 97,
+      "lines": 9,
+      "name": "llvm_cov_sanitize_predicate_detects_nested_wrapper",
+      "stmts": 4
+    },
+    {
+      "file": "src/model.rs",
+      "line": 58,
+      "lines": 9,
+      "name": "new",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 168,
+      "lines": 9,
+      "name": "parse_error_formats_correctly",
+      "stmts": 4
+    },
+    {
+      "file": "src/reporter/mod.rs",
+      "line": 20,
+      "lines": 9,
+      "name": "reporter_for",
+      "stmts": 2
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "line": 103,
+      "lines": 8,
+      "name": "extract_name",
+      "stmts": 6
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "line": 148,
+      "lines": 8,
+      "name": "render",
+      "stmts": 5
+    },
+    {
+      "file": "src/providers/function_size.rs",
+      "line": 180,
+      "lines": 8,
+      "name": "should_skip_file",
+      "stmts": 2
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 14,
+      "lines": 7,
+      "name": "card",
+      "stmts": 0
+    },
+    {
+      "file": "src/config.rs",
+      "line": 61,
+      "lines": 7,
+      "name": "default",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 6,
+      "lines": 7,
+      "name": "esc",
+      "stmts": 0
+    },
+    {
+      "file": "src/main.rs",
+      "line": 4,
+      "lines": 7,
+      "name": "main",
+      "stmts": 3
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 60,
+      "lines": 7,
+      "name": "sanitize_nested_coverage_env",
+      "stmts": 5
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "line": 154,
+      "lines": 6,
+      "name": "dead_code_target_dir",
+      "stmts": 2
+    },
+    {
+      "file": "src/config.rs",
+      "line": 42,
+      "lines": 6,
+      "name": "default_coverage",
+      "stmts": 0
+    },
+    {
+      "file": "src/config.rs",
+      "line": 49,
+      "lines": 6,
+      "name": "default_dead_code",
+      "stmts": 0
+    },
+    {
+      "file": "src/config.rs",
+      "line": 127,
+      "lines": 6,
+      "name": "from_file",
+      "stmts": 1
+    },
+    {
+      "file": "src/reporter/mod.rs",
+      "line": 13,
+      "lines": 6,
+      "name": "is_supported_format",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 179,
+      "lines": 6,
+      "name": "tool_not_found_error_formats_correctly",
+      "stmts": 2
+    },
+    {
+      "file": "src/cli.rs",
+      "line": 41,
+      "lines": 3,
+      "name": "crate_root",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/function_size.rs",
+      "line": 9,
+      "lines": 3,
+      "name": "default",
+      "stmts": 0
+    },
+    {
+      "file": "src/config.rs",
+      "line": 34,
+      "lines": 3,
+      "name": "default_coverage_command",
+      "stmts": 0
+    },
+    {
+      "file": "src/config.rs",
+      "line": 38,
+      "lines": 3,
+      "name": "default_dead_code_rustflags",
+      "stmts": 0
+    },
+    {
+      "file": "src/config.rs",
+      "line": 56,
+      "lines": 3,
+      "name": "default_function_size",
+      "stmts": 0
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 46,
+      "lines": 3,
+      "name": "format",
+      "stmts": 0
+    },
+    {
+      "file": "src/config.rs",
+      "line": 103,
+      "lines": 3,
+      "name": "load",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "line": 6,
+      "lines": 3,
+      "name": "md_cell",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 76,
+      "lines": 3,
+      "name": "name",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "line": 162,
+      "lines": 3,
+      "name": "name",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/function_size.rs",
+      "line": 141,
+      "lines": 3,
+      "name": "name",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 81,
+      "lines": 3,
+      "name": "name",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 42,
+      "lines": 3,
+      "name": "needs_llvm_cov_sanitize",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 12,
+      "lines": 3,
+      "name": "new",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "line": 13,
+      "lines": 3,
+      "name": "new",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/function_size.rs",
+      "line": 15,
+      "lines": 3,
+      "name": "new",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "line": 17,
+      "lines": 3,
+      "name": "parse_messages",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "line": 10,
+      "lines": 3,
+      "name": "pct",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/json.rs",
+      "line": 7,
+      "lines": 3,
+      "name": "render",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "line": 30,
+      "lines": 3,
+      "name": "uri",
+      "stmts": 0
+    }
+  ],
+  "line_rate": 0.927621,
+  "lines_covered": 1115,
+  "lines_total": 1202,
+  "max_lines": 72,
+  "version": "0.1.0",
+  "violations": []
+}

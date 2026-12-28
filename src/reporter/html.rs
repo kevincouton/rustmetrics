@@ -1,0 +1,146 @@
+use crate::model::Report;
+use crate::reporter::Reporter;
+
+pub struct HtmlReporter;
+
+fn esc(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
+fn card(label: &str, value: &str) -> String {
+    format!(
+        "<div class=\"card\"><div class=\"label\">{}</div><div class=\"value\">{}</div></div>",
+        esc(label),
+        esc(value)
+    )
+}
+
+fn coverage_cards(report: &Report) -> String {
+    let mut cards = Vec::new();
+    match &report.coverage {
+        Some(c) => {
+            cards.push(card(
+                "Line coverage",
+                &format!("{:.1}%", c.line_rate * 100.0),
+            ));
+            cards.push(card(
+                "Lines covered",
+                &format!("{} / {}", c.lines_covered, c.lines_total),
+            ));
+            let branch = c
+                .branch_rate
+                .map_or_else(|| "n/a".to_string(), |r| format!("{:.1}%", r * 100.0));
+            let func = c
+                .function_rate
+                .map_or_else(|| "n/a".to_string(), |r| format!("{:.1}%", r * 100.0));
+            cards.push(card("Branch coverage", &branch));
+            cards.push(card("Function coverage", &func));
+        }
+        None => cards.push(card("Coverage", "skipped")),
+    }
+    cards.push(card("Dead-code items", &report.dead_code.len().to_string()));
+    cards.push(card("Functions", &report.function_sizes.len().to_string()));
+    cards.join("")
+}
+
+fn violations_block(report: &Report) -> String {
+    if report.threshold_violations.is_empty() {
+        return "<p class=\"muted\">None — all configured thresholds passed.</p>".to_string();
+    }
+    let rows: Vec<String> = report
+        .threshold_violations
+        .iter()
+        .map(|v| {
+            format!(
+                "<tr><td><code>{}</code></td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                esc(&v.threshold),
+                esc(&v.detail),
+                v.actual,
+                v.limit
+            )
+        })
+        .collect();
+    format!(
+        "<table><thead><tr><th>Threshold</th><th>Detail</th><th>Actual</th><th>Limit</th></tr></thead><tbody>{}</tbody></table>",
+        rows.join("")
+    )
+}
+
+fn dead_rows(report: &Report) -> String {
+    if report.dead_code.is_empty() {
+        return "<tr><td colspan=\"3\">None</td></tr>".to_string();
+    }
+    report
+        .dead_code
+        .iter()
+        .map(|item| {
+            let loc = format!("{}:{}", item.file.display(), item.line);
+            format!(
+                "<tr><td><code>{}</code></td><td>{}</td><td><code>{}</code></td></tr>",
+                esc(&loc),
+                esc(&item.item_kind),
+                esc(&item.name)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("")
+}
+
+fn function_rows(report: &Report) -> String {
+    if report.function_sizes.is_empty() {
+        return "<tr><td colspan=\"4\">No functions measured</td></tr>".to_string();
+    }
+    let mut funcs: Vec<_> = report.function_sizes.iter().collect();
+    funcs.sort_by(|a, b| b.line_count.cmp(&a.line_count).then(a.name.cmp(&b.name)));
+    funcs
+        .iter()
+        .map(|f| {
+            let loc = format!("{}:{}", f.file.display(), f.line_start);
+            format!(
+                "<tr><td><code>{}</code></td><td><code>{}</code></td><td>{}</td><td>{}</td></tr>",
+                esc(&f.name),
+                esc(&loc),
+                f.line_count,
+                f.statement_count
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("")
+}
+
+impl Reporter for HtmlReporter {
+    fn render(&self, report: &Report) -> String {
+        let template = include_str!("report_template.html");
+        let (status_class, status_text) = if report.threshold_violations.is_empty() {
+            (
+                "pass",
+                "PASS — all configured thresholds satisfied".to_string(),
+            )
+        } else {
+            (
+                "fail",
+                format!(
+                    "FAIL — {} threshold violation(s)",
+                    report.threshold_violations.len()
+                ),
+            )
+        };
+        template
+            .replace(
+                "__CRATE_ROOT__",
+                &esc(&report.crate_root.display().to_string()),
+            )
+            .replace("__STATUS_CLASS__", status_class)
+            .replace("__STATUS_TEXT__", &esc(&status_text))
+            .replace("__COVERAGE_CARDS__", &coverage_cards(report))
+            .replace("__VIOLATIONS_BLOCK__", &violations_block(report))
+            .replace("__DEAD_COUNT__", &report.dead_code.len().to_string())
+            .replace("__DEAD_ROWS__", &dead_rows(report))
+            .replace("__FUNC_COUNT__", &report.function_sizes.len().to_string())
+            .replace("__FUNC_ROWS__", &function_rows(report))
+    }
+}

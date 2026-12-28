@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rustmetrics — Rust coverage, dead-code &amp; function-size gate for CI</title>
+<meta name="description" content="rustmetrics combines cargo llvm-cov coverage, rustc dead-code detection, and tree-sitter function-size limits into one fast Rust CI gate with Markdown, HTML, and SARIF reports.">
+<link rel="canonical" href="__SITE_URL__">
+<meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large">
+<meta name="theme-color" content="#0d1117">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="rustmetrics">
+<meta property="og:title" content="rustmetrics — Rust coverage, dead-code &amp; function-size gate for CI">
+<meta property="og:description" content="One Rust CLI that turns cargo llvm-cov, dead-code checks, and function-size limits into a single pass/fail CI gate with Markdown, HTML, and SARIF reports.">
+<meta property="og:url" content="__SITE_URL__">
+<meta property="og:image" content="__SITE_URL__og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="rustmetrics — self-check line coverage card">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="rustmetrics — Rust coverage, dead-code &amp; function-size gate for CI">
+<meta name="twitter:description" content="Coverage, dead-code, and function-size thresholds in one Rust CI gate. Markdown summaries, self-contained HTML, SARIF 2.1.0.">
+<meta name="twitter:image" content="__SITE_URL__og-image.png">
+<script type="application/ld+json">__JSON_LD__</script>
+<style>
+  :root { color-scheme: dark; --bg:#0d1117; --panel:#161b22; --panel2:#1c2128; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#f4662b; --accent2:#58a6ff; --green:#3fb950; --red:#f85149; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  a { color: var(--accent2); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+  code { color: #79c0ff; background: rgba(110,118,129,.14); padding: 1px 5px; border-radius: 4px; }
+  pre { background: #0b0f14; border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; margin: 0; color: #e6edf3; }
+  pre code { background: none; padding: 0; color: inherit; }
+  header.nav { position: sticky; top: 0; z-index: 20; background: rgba(13,17,23,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+  .nav-inner { max-width: 1120px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  .brand { font-weight: 700; color: var(--text); font-size: 16px; }
+  .brand span { color: var(--accent); }
+  nav.links { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13.5px; }
+  nav.links a { color: var(--muted); }
+  nav.links a:hover { color: var(--text); text-decoration: none; }
+  main { max-width: 1120px; margin: 0 auto; padding: 36px 20px 64px; }
+  section { margin-top: 54px; scroll-margin-top: 70px; }
+  h1 { font-size: 40px; line-height: 1.15; margin: 14px 0 12px; letter-spacing: -0.02em; }
+  h2 { font-size: 26px; margin: 0 0 10px; letter-spacing: -0.01em; }
+  h3 { font-size: 17px; margin: 0 0 8px; }
+  p.lead { font-size: 18px; color: #adbac7; max-width: 820px; margin: 0 0 18px; }
+  .muted { color: var(--muted); }
+  .badges { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 16px 0 20px; }
+  .badges img { height: 20px; display: block; }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--border); background: var(--panel); color: var(--muted); }
+  .btn { display: inline-flex; align-items: center; gap: 6px; background: var(--accent); color: #0d1117; font-weight: 600; padding: 9px 16px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; font-size: 14px; }
+  .btn:hover { filter: brightness(1.08); text-decoration: none; }
+  .btn.secondary { background: var(--panel); color: var(--text); border-color: var(--border); }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 18px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+  .stat .num { font-size: 32px; font-weight: 700; margin: 2px 0; }
+  .stat .lbl { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .tab-btn { background: var(--panel); color: var(--muted); border: 1px solid var(--border); border-radius: 6px 6px 0 0; padding: 8px 14px; cursor: pointer; font-size: 13.5px; }
+  .tab-btn.active { background: var(--panel2); color: var(--text); border-bottom-color: var(--panel2); font-weight: 600; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  .code-wrap { position: relative; }
+  .copy-btn { position: absolute; top: 8px; right: 8px; background: var(--panel2); color: var(--muted); border: 1px solid var(--border); border-radius: 5px; font-size: 12px; padding: 3px 10px; cursor: pointer; }
+  .copy-btn:hover { color: var(--text); }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); font-size: 13.5px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid #21262d; vertical-align: top; }
+  th { background: var(--panel2); color: #adbac7; font-size: 12px; font-weight: 600; }
+  .table-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+  .cmp th, .cmp td { text-align: center; }
+  .cmp th:first-child, .cmp td:first-child { text-align: left; }
+  .yes { color: var(--green); font-weight: 700; }
+  .no { color: var(--red); font-weight: 700; }
+  .partial { color: #d29922; font-weight: 700; }
+  .status-box { display: inline-block; padding: 6px 14px; border-radius: 6px; font-weight: 600; margin-bottom: 14px; }
+  .status-box.pass { background: rgba(63,185,80,.15); color: var(--green); border: 1px solid rgba(63,185,80,.4); }
+  .status-box.fail { background: rgba(248,81,73,.15); color: var(--red); border: 1px solid rgba(248,81,73,.4); }
+  .sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 14px 0 20px; }
+  label.slider { display: block; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; font-size: 13px; }
+  label.slider output { float: right; font-weight: 700; color: var(--accent2); }
+  input[type=range] { width: 100%; margin-top: 8px; accent-color: var(--accent); }
+  input[type=text], select { width: 100%; padding: 8px 10px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; font-size: 13.5px; }
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 14px; }
+  .checks { display: flex; gap: 18px; flex-wrap: wrap; margin: 8px 0 16px; font-size: 13.5px; color: #adbac7; }
+  details.faq-item { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px 18px; margin-bottom: 10px; }
+  details.faq-item summary { cursor: pointer; font-weight: 600; font-size: 15.5px; }
+  details.faq-item p { margin: 10px 0 0; color: #adbac7; }
+  ul.clean { padding-left: 20px; color: #adbac7; }
+  footer { border-top: 1px solid var(--border); margin-top: 60px; padding: 22px 20px; color: var(--muted); font-size: 13px; text-align: center; }
+  .search-input { margin-bottom: 10px; max-width: 380px; }
+  .two-col-tables { display: grid; grid-template-columns: 1fr; gap: 22px; }
+</style>
+</head>
+<body>
+<header class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="#top">rust<span>metrics</span></a>
+    <nav class="links" aria-label="Sections">
+      <a href="#quickstart">Install</a>
+      <a href="#report">Self-report</a>
+      <a href="#cli">CLI builder</a>
+      <a href="#ci">CI &amp; Action</a>
+      <a href="#compare">Compare</a>
+      <a href="#limits">Limits</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <a href="report.html">Full report ↗</a>
+    <a href="https://github.com/kevincouton/rustmetrics">GitHub ↗</a>
+  </div>
+</header>
+
+<main id="top">
+  <section style="margin-top:14px">
+    <span class="pill">Rust CLI · MIT OR Apache-2.0 · v__VERSION__</span>
+    <h1>One CI gate for Rust coverage, dead code, and function size</h1>
+    <p class="lead">rustmetrics combines <code>cargo llvm-cov</code> line/branch coverage, <code>rustc</code> dead-code checks across all workspace targets, and tree-sitter function metrics into a single pass/fail command — with Markdown, HTML, JSON, and SARIF 2.1.0 output.</p>
+
+    <div class="badges">
+      <a href="report.html"><img src="https://img.shields.io/endpoint?url=https://kevincouton.github.io/rustmetrics/badge.json" alt="rustmetrics self-check badge"></a>
+      <a href="https://github.com/kevincouton/rustmetrics/releases/tag/__TAG__"><img src="https://img.shields.io/badge/release-__TAG__-f4662b" alt="release __TAG__"></a>
+      <a href="https://github.com/kevincouton/rustmetrics#license"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue" alt="license MIT OR Apache-2.0"></a>
+      <a href="#report"><img src="https://img.shields.io/badge/actions-disabled%20(local%20CI)-8b949e" alt="Actions disabled — local CI used"></a>
+    </div>
+
+    <div class="actions">
+      <a class="btn" href="#quickstart">Install __TAG__</a>
+      <a class="btn secondary" href="report.html">Open live HTML report</a>
+      <a class="btn secondary" href="https://github.com/kevincouton/rustmetrics">View source on GitHub</a>
+    </div>
+
+    <div class="grid-3" aria-label="Latest self-check metrics">
+      <div class="card stat"><div class="lbl">Self line coverage</div><div class="num">__COV_PCT__%</div><div class="muted">__LINES_COV__ / __LINES_TOTAL__ lines covered</div></div>
+      <div class="card stat"><div class="lbl">Dead-code items</div><div class="num">__DEAD_COUNT__</div><div class="muted">cargo check --workspace --all-targets</div></div>
+      <div class="card stat"><div class="lbl">Largest function</div><div class="num">__MAX_LINES__ lines</div><div class="muted">across __FUNC_COUNT__ measured functions</div></div>
+    </div>
+  </section>
+
+  <section id="quickstart">
+    <h2>Install in one command</h2>
+    <p class="muted">Prebuilt Linux x86_64 binary is statically linked against musl (runs on Debian, Ubuntu, Alpine, Fedora). <strong>Not on crates.io yet</strong> — use a release binary, cargo git install, or the composite action.</p>
+    <div class="tabs" role="tablist" aria-label="Install methods">
+      <button class="tab-btn active" role="tab" data-tab="t-prebuilt" aria-selected="true">Prebuilt binary</button>
+      <button class="tab-btn" role="tab" data-tab="t-cargo" aria-selected="false">Cargo from git</button>
+      <button class="tab-btn" role="tab" data-tab="t-action" aria-selected="false">GitHub Action</button>
+      <button class="tab-btn" role="tab" data-tab="t-docker" aria-selected="false">Download with checksum</button>
+    </div>
+
+    <div id="t-prebuilt" class="tab-panel active" role="tabpanel">
+      <div class="code-wrap"><pre><code>curl -fsSLO __ASSET_URL__
+tar -xzf rustmetrics-__VERSION__-x86_64-unknown-linux-musl.tar.gz rustmetrics
+./rustmetrics --help</code></pre></div>
+      <p class="muted" style="margin-top:8px">Requires <code>cargo-llvm-cov</code> for coverage (<code>cargo install cargo-llvm-cov</code> or prebuilt release) — or pass <code>--no-coverage</code>.</p>
+    </div>
+    <div id="t-cargo" class="tab-panel" role="tabpanel">
+      <div class="code-wrap"><pre><code>cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag __TAG__</code></pre></div>
+      <p class="muted" style="margin-top:8px"><code>cargo-binstall</code> metadata is also included in Cargo.toml for prebuilt lookup once releases are published.</p>
+    </div>
+    <div id="t-action" class="tab-panel" role="tabpanel">
+      <div class="code-wrap"><pre><code>- uses: actions/checkout@v4
+- uses: kevincouton/rustmetrics@__TAG__
+  with:
+    crate-root: "."
+    upload-sarif: "false"   # set "true" with security-events: write to publish SARIF
+    fail-on-violation: "true"</code></pre></div>
+      <p class="muted" style="margin-top:8px">Note: Actions are intentionally disabled on the <code>rustmetrics</code> repo itself; the composite action and reference workflow are provided for downstream repositories.</p>
+    </div>
+    <div id="t-docker" class="tab-panel" role="tabpanel">
+      <div class="code-wrap"><pre><code>curl -fsSLO __ASSET_URL__
+curl -fsSLO __ASSET_URL__.sha256
+sha256sum -c rustmetrics-__VERSION__-x86_64-unknown-linux-musl.tar.gz.sha256
+tar -xzf rustmetrics-__VERSION__-x86_64-unknown-linux-musl.tar.gz</code></pre></div>
+    </div>
+  </section>
+
+  <section id="report">
+    <h2>Live self-report explorer</h2>
+    <p class="muted">Real measurements of <code>rustmetrics</code> run on its own repository. Numbers below are server-rendered from the latest report and stay live when you move the threshold sliders.</p>
+
+    <div class="status-box __STATUS_CLASS__" id="sim-status">Repo config status: __STATUS_LABEL__ · measured line coverage __COV_PCT__% · dead items __DEAD_COUNT__</div>
+
+    <div class="grid-3">
+      <div class="card stat"><div class="lbl">Line coverage</div><div class="num">__COV_PCT__%</div><div class="muted">Branch: __BRANCH_PCT__ · Function: __FUNC_PCT__</div></div>
+      <div class="card stat"><div class="lbl">Branch / function cov</div><div class="num" style="font-size:24px">__BRANCH_PCT__ / __FUNC_PCT__</div><div class="muted">from llvm-cov --summary-only</div></div>
+      <div class="card stat"><div class="lbl">Threshold simulator</div><div class="num" id="sim-count" style="font-size:24px">—</div><div class="muted" id="sim-detail">adjust sliders below</div></div>
+    </div>
+
+    <div class="sliders" aria-label="Threshold simulator">
+      <label class="slider">min_line_coverage (%) <output id="out-cov">80</output><input type="range" id="s-cov" min="0" max="100" step="1" value="80"></label>
+      <label class="slider">max_function_lines <output id="out-lines">100</output><input type="range" id="s-lines" min="10" max="300" step="1" value="100"></label>
+      <label class="slider">max_dead_code_items <output id="out-dead">0</output><input type="range" id="s-dead" min="0" max="50" step="1" value="0"></label>
+    </div>
+
+    <div class="actions">
+      <a class="btn secondary" href="report.html">Open static HTML report (report.html)</a>
+      <a class="btn secondary" href="report.json">Download report.json</a>
+      <a class="btn secondary" href="badge.json">Shields endpoint badge.json</a>
+    </div>
+
+    <div class="two-col-tables">
+      <div>
+        <h3>Largest functions (search &amp; live threshold filter)</h3>
+        <input type="text" class="search-input" id="fn-search" placeholder="Filter by function name or file…">
+        <label class="muted" style="font-size:13px;margin-left:10px"><input type="checkbox" id="fn-over-only"> Only functions over max_function_lines</label>
+        <div class="table-scroll">
+          <table id="fn-table">
+            <thead><tr><th>Function</th><th>File:line</th><th>Lines</th><th>Statements</th></tr></thead>
+            <tbody id="fn-tbody">__FUNC_ROWS_INITIAL__</tbody>
+          </table>
+        </div>
+        <p class="muted" id="fn-caption" style="font-size:12.5px">Showing initial top 100 functions (sorted by line count).</p>
+      </div>
+
+      <div>
+        <h3>Dead-code items</h3>
+        <input type="text" class="search-input" id="dead-search" placeholder="Filter dead-code items…">
+        <div class="table-scroll">
+          <table id="dead-table">
+            <thead><tr><th>File:line</th><th>Kind</th><th>Name</th></tr></thead>
+            <tbody id="dead-tbody">__DEAD_ROWS_INITIAL__</tbody>
+          </table>
+        </div>
+        <p class="muted" style="font-size:12.5px">Rustc does not flag public library items; helpers guarded by <code>#[cfg(test)]</code> are excluded naturally. Duplicate warnings across targets are deduplicated.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="cli">
+    <h2>Interactive CLI builder</h2>
+    <p class="muted">Build a command and copy it into your terminal or CI script. Formats <code>markdown</code>/<code>md</code>, <code>html</code>, and <code>sarif</code> are supported alongside <code>human</code> and <code>json</code>. Unknown formats exit with an error instead of silently falling back.</p>
+    <div class="card">
+      <div class="form-grid">
+        <label>Crate path<br><input type="text" id="c-root" value="."></label>
+        <label>Format
+          <select id="c-format">
+            <option value="human">human</option>
+            <option value="json">json</option>
+            <option value="markdown" selected>markdown</option>
+            <option value="md">md</option>
+            <option value="html">html</option>
+            <option value="sarif">sarif</option>
+          </select>
+        </label>
+        <label>--config (optional)<br><input type="text" id="c-config" placeholder="rustmetrics.toml"></label>
+        <label>--output (optional)<br><input type="text" id="c-output" value="summary.md"></label>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" id="c-nocov"> --no-coverage</label>
+        <label><input type="checkbox" id="c-nodead"> --no-dead-code</label>
+        <label><input type="checkbox" id="c-nofn"> --no-function-size</label>
+      </div>
+      <div class="code-wrap"><pre><code id="cli-out">rustmetrics . --format markdown --output summary.md</code></pre><button class="copy-btn" data-copy="cli-out">Copy</button></div>
+    </div>
+
+    <h3 style="margin-top:22px">Output formats at a glance</h3>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>Flag</th><th>Best used for</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td><code>--format human</code></td><td>Local terminal runs (default)</td><td>Plain text summary; prints to stdout or <code>--output</code>.</td></tr>
+          <tr><td><code>--format json</code></td><td>Tooling, dashboards, custom gates</td><td>Full report object: coverage, dead_code, function_sizes, threshold_violations.</td></tr>
+          <tr><td><code>--format markdown</code> / <code>md</code></td><td>GitHub Job Summaries, PR comments</td><td>GFM tables, status badge line, top 25 largest functions.</td></tr>
+          <tr><td><code>--format html</code></td><td>Hosted report pages, artifacts</td><td>Single self-contained HTML file, inline CSS + filter boxes, HTML-escaped strings.</td></tr>
+          <tr><td><code>--format sarif</code></td><td>GitHub Code Scanning</td><td>SARIF 2.1.0 with rule descriptors and file/line/column locations.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="ci">
+    <h2>CI integration — with or without GitHub Actions</h2>
+    <div class="grid-2">
+      <div class="card">
+        <h3>GitHub Actions (Job Summary + optional SARIF)</h3>
+        <p class="muted" style="font-size:13.5px">The composite action in this repo handles binary install, summary upload, and SARIF. To wire it manually:</p>
+        <div class="code-wrap"><pre><code>- run: |
+    set +e
+    rustmetrics . --format markdown --output summary.md
+    rc=$?
+    cat summary.md >> "$GITHUB_STEP_SUMMARY"
+    exit $rc</code></pre></div>
+      </div>
+      <div class="card">
+        <h3>Self-hosted CI + commit status (how this repo runs)</h3>
+        <p class="muted" style="font-size:13.5px">This repository has Actions disabled. On the build server, a script regenerates Pages reports, pushes them, and posts a GitHub commit status that links straight to <code>report.html</code>:</p>
+        <div class="code-wrap"><pre><code>scripts/ci/self-report.sh --publish
+# Posts commit status context: rustmetrics/self-report
+# target_url: https://kevincouton.github.io/rustmetrics/report.html</code></pre></div>
+      </div>
+    </div>
+
+    <h3 style="margin-top:22px">Threshold configuration (rustmetrics.toml)</h3>
+    <p class="muted" style="font-size:13.5px">Lookup order: <code>--config</code> path → <code>.rustmetrics.toml</code> in crate root → <code>rustmetrics.toml</code> in crate root → CWD fallback → built-in defaults. Three optional extra gates default to off (<code>None</code>):</p>
+    <div class="code-wrap"><pre><code>[thresholds]
+min_line_coverage = 0.80
+max_function_lines = 100
+max_dead_code_items = 0
+# Optional (disabled unless set):
+min_branch_coverage = 0.60
+min_function_coverage = 0.85
+max_function_statements = 50</code></pre></div>
+  </section>
+
+  <section id="compare">
+    <h2>Honest comparison with existing tools</h2>
+    <p class="muted">rustmetrics is a thin policy gate, not a replacement for coverage engines or dependency linters.</p>
+    <div class="table-scroll">
+      <table class="cmp">
+        <thead><tr><th>Capability</th><th>rustmetrics</th><th>cargo llvm-cov</th><th>clippy::too_many_lines</th><th>cargo machete</th><th>Codecov</th></tr></thead>
+        <tbody>
+          <tr><td>Line / branch / function coverage</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="no">No</td><td class="no">No</td><td class="yes">Yes</td></tr>
+          <tr><td>One exit code across coverage + size + dead code</td><td class="yes">Yes</td><td class="no">No</td><td class="no">Lint only</td><td class="no">Deps only</td><td class="partial">Coverage only</td></tr>
+          <tr><td>Private dead code across workspace &amp; test targets</td><td class="yes">Yes (deduped)</td><td class="no">No</td><td class="partial">rustc dead_code</td><td class="no">Deps only</td><td class="no">No</td></tr>
+          <tr><td>Function statement-count metric</td><td class="yes">Yes</td><td class="no">No</td><td class="no">Lines only</td><td class="no">No</td><td class="no">No</td></tr>
+          <tr><td>Markdown Job Summary out of the box</td><td class="yes">Yes</td><td class="no">Manual</td><td class="no">No</td><td class="no">No</td><td class="partial">PR comment</td></tr>
+          <tr><td>Self-contained HTML report &amp; SARIF</td><td class="yes">Both</td><td class="partial">HTML cov only</td><td class="no">SARIF via clippy</td><td class="no">No</td><td class="no">Hosted</td></tr>
+          <tr><td>Diff coverage on PRs</td><td class="partial">Roadmap</td><td class="no">Manual</td><td class="no">N/A</td><td class="no">N/A</td><td class="yes">Yes (core strength)</td></tr>
+          <tr><td>Unused Cargo dependency detection</td><td class="no">Not yet</td><td class="no">No</td><td class="no">No</td><td class="yes">Yes (core strength)</td><td class="no">No</td></tr>
+          <tr><td>Per-line covered/uncovered source view</td><td class="no">No</td><td class="yes">Yes (excellent)</td><td class="no">N/A</td><td class="no">N/A</td><td class="yes">Yes</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="limits">
+    <h2>Known limitations — read before adopting</h2>
+    <ul class="clean">
+      <li><strong>Whole-crate gates, not diff coverage:</strong> thresholds evaluate aggregate coverage rates and all functions found. Brownfield projects should use a ratchet baseline rather than jumping to 90%.</li>
+      <li><strong>Public items &amp; dependencies:</strong> rustc's <code>dead_code</code> lint does not flag reachable <code>pub</code> items in a library crate and cannot detect unused Cargo dependencies. Pair with <code>cargo machete</code> or <code>cargo-udeps</code>.</li>
+      <li><strong>Dead-code build cost:</strong> runs <code>cargo check --workspace --all-targets</code> in an isolated <code>target/rustmetrics-dead-code</code> target directory so your normal build fingerprint is never invalidated. First run compiles check metadata; subsequent runs are cached.</li>
+      <li><strong>Coverage toolchain:</strong> coverage requires <code>cargo llvm-cov</code> installed on the runner. Use <code>--no-coverage</code> for size/dead-code-only checks.</li>
+      <li><strong>Distribution:</strong> prebuilt release binary is Linux x86_64 static musl. macOS and other architectures build from source with <code>cargo install --git</code>. Crate is not on crates.io yet.</li>
+    </ul>
+  </section>
+
+  <section id="faq">
+    <h2>Frequently asked questions</h2>
+    __FAQ_ITEMS__
+  </section>
+</main>
+
+<footer>
+  <div>rustmetrics v__VERSION__ · MIT OR Apache-2.0 · <a href="https://github.com/kevincouton/rustmetrics">GitHub</a> · <a href="https://github.com/kevincouton/rustmetrics/releases/tag/__TAG__">Release __TAG__</a> · <a href="sitemap.xml">Sitemap</a> · By <a href="https://github.com/kevincouton">kevincouton</a></div>
+</footer>
+
+<script>
+(function () {
+  // Copy buttons (delegated so dynamically replaced blocks work).
+  document.addEventListener('click', function (ev) {
+    var btn = ev.target.closest('[data-copy]');
+    if (!btn) return;
+    var txt = document.getElementById(btn.dataset.copy).textContent;
+    function done() { var old = btn.textContent; btn.textContent = 'Copied!'; setTimeout(function(){ btn.textContent = old; }, 1500); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(done).catch(function(){ fallbackCopy(txt, done); });
+    } else { fallbackCopy(txt, done); }
+  });
+  function fallbackCopy(text, cb) {
+    var ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta); cb();
+  }
+
+  // Install tabs.
+  document.querySelectorAll('.tab-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.tab-btn').forEach(function (b) { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });
+      document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.remove('active'); });
+      btn.classList.add('active'); btn.setAttribute('aria-selected', 'true');
+      document.getElementById(btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  // CLI builder.
+  var cliIds = ['c-root','c-format','c-config','c-output','c-nocov','c-nodead','c-nofn'];
+  function shq(s) { return /[\s"']/.test(s) ? "'" + s.replace(/'/g, "'\\''") + "'" : s; }
+  function renderCli() {
+    var root = document.getElementById('c-root').value.trim() || '.';
+    var fmt = document.getElementById('c-format').value;
+    var cfg = document.getElementById('c-config').value.trim();
+    var out = document.getElementById('c-output').value.trim();
+    var parts = ['rustmetrics', shq(root), '--format', fmt];
+    if (cfg) parts.push('--config', shq(cfg));
+    if (out) parts.push('--output', shq(out));
+    if (document.getElementById('c-nocov').checked) parts.push('--no-coverage');
+    if (document.getElementById('c-nodead').checked) parts.push('--no-dead-code');
+    if (document.getElementById('c-nofn').checked) parts.push('--no-function-size');
+    document.getElementById('cli-out').textContent = parts.join(' ');
+  }
+  cliIds.forEach(function (id) { document.getElementById(id).addEventListener('input', renderCli); });
+
+  // Live report explorer + threshold simulator.
+  var DATA = null;
+  var fallback = {
+    line_rate: __COV_PCT__ / 100.0,
+    dead_count: __DEAD_COUNT__ * 1,
+    functions: []
+  };
+  function esc(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+  function updateSim() {
+    var minCov = Number(document.getElementById('s-cov').value);
+    var maxLines = Number(document.getElementById('s-lines').value);
+    var maxDead = Number(document.getElementById('s-dead').value);
+    document.getElementById('out-cov').textContent = minCov;
+    document.getElementById('out-lines').textContent = maxLines;
+    document.getElementById('out-dead').textContent = maxDead;
+    var cov = DATA ? DATA.line_rate * 100 : minCov;
+    var covFail = (DATA ? DATA.line_rate : 1) < (minCov / 100.0);
+    var deadCount = DATA ? DATA.dead_count : 0;
+    var overFns = DATA ? DATA.functions.filter(function(f){ return f.lines > maxLines; }) : [];
+    var v = (covFail ? 1 : 0) + (deadCount > maxDead ? 1 : 0) + overFns.length;
+    var statusEl = document.getElementById('sim-status');
+    if (v === 0) {
+      statusEl.className = 'status-box pass';
+      statusEl.textContent = 'Simulated PASS — coverage >= ' + minCov + '%, max function <= ' + maxLines + ' lines, dead items <= ' + maxDead;
+    } else {
+      statusEl.className = 'status-box fail';
+      statusEl.textContent = 'Simulated FAIL — ' + v + ' threshold violation(s) under current sliders';
+    }
+    document.getElementById('sim-count').textContent = v + ' violations';
+    document.getElementById('sim-detail').textContent = 'line cov ' + cov.toFixed(1) + '% · ' + overFns.length + ' fn(s) > ' + maxLines + ' lines';
+    renderFunctions();
+  }
+
+  function renderFunctions() {
+    if (!DATA) return;
+    var q = document.getElementById('fn-search').value.toLowerCase();
+    var maxLines = Number(document.getElementById('s-lines').value);
+    var onlyOver = document.getElementById('fn-over-only').checked;
+    var rows = DATA.functions.filter(function (f) {
+      if (onlyOver && f.lines <= maxLines) return false;
+      return (f.name + ' ' + f.file).toLowerCase().indexOf(q) !== -1;
+    });
+    var shown = rows.slice(0, 150);
+    var html = shown.map(function (f) {
+      return '<tr><td><code>' + esc(f.name) + '</code></td><td><code>' + esc(f.file) + ':' + f.line + '</code></td><td>' + f.lines + '</td><td>' + f.stmts + '</td></tr>';
+    }).join('') || '<tr><td colspan="4">No matching functions</td></tr>';
+    document.getElementById('fn-tbody').innerHTML = html;
+    document.getElementById('fn-caption').textContent = 'Showing ' + shown.length + ' of ' + rows.length + ' matching functions (' + DATA.function_count + ' measured).';
+  }
+
+  function renderDead() {
+    if (!DATA) return;
+    var q = document.getElementById('dead-search').value.toLowerCase();
+    var rows = DATA.dead_items.filter(function (d) {
+      return (d.name + ' ' + d.file).toLowerCase().indexOf(q) !== -1;
+    });
+    var html = rows.slice(0, 200).map(function (d) {
+      return '<tr><td><code>' + esc(d.file) + ':' + d.line + '</code></td><td>' + esc(d.kind) + '</td><td><code>' + esc(d.name) + '</code></td></tr>';
+    }).join('') || '<tr><td colspan="3">None found</td></tr>';
+    document.getElementById('dead-tbody').innerHTML = html;
+  }
+
+  ['s-cov','s-lines','s-dead'].forEach(function (id) { document.getElementById(id).addEventListener('input', updateSim); });
+  document.getElementById('fn-search').addEventListener('input', renderFunctions);
+  document.getElementById('fn-over-only').addEventListener('change', renderFunctions);
+  document.getElementById('dead-search').addEventListener('input', renderDead);
+
+  fetch('site-data.json', { cache: 'no-cache' })
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function (data) {
+      DATA = data;
+      // Initialize sliders to repo's configured policy where sensible.
+      document.getElementById('s-cov').value = Math.round(data.line_rate * 100) >= 80 ? 80 : Math.floor(data.line_rate * 100);
+      document.getElementById('s-lines').value = 100;
+      document.getElementById('s-dead').value = 0;
+      updateSim();
+      renderDead();
+    })
+    .catch(function (err) {
+      document.getElementById('sim-detail').textContent = 'Interactive data unavailable (' + err.message + ') — static report linked above.';
+    });
+})();
+</script>
+</body>
+</html>

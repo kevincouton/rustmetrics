@@ -1,6 +1,7 @@
 use crate::model::DeadCodeItem;
 use crate::providers::{MetricError, MetricProvider, ProviderOutput};
 use serde::Deserialize;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -13,12 +14,13 @@ impl DeadCodeProvider {
         Self { rustflags }
     }
 
-    pub fn parse_messages(&self, jsonl: &str, _crate_root: PathBuf) -> Vec<DeadCodeItem> {
-        self.parse_output(jsonl, _crate_root).0
+    pub fn parse_messages(&self, jsonl: &str, crate_root: PathBuf) -> Vec<DeadCodeItem> {
+        self.parse_output(jsonl, crate_root).0
     }
 
     fn parse_output(&self, jsonl: &str, _crate_root: PathBuf) -> (Vec<DeadCodeItem>, bool) {
         let mut items = Vec::new();
+        let mut seen = BTreeSet::new();
         let mut has_error = false;
 
         for line in jsonl.lines() {
@@ -54,6 +56,15 @@ impl DeadCodeProvider {
 
             let name = extract_name(&message.message.message);
             let item_kind = infer_kind(&message.message.message);
+            let key = (
+                span.file_name.clone(),
+                span.line_start,
+                span.column_start,
+                name.clone(),
+            );
+            if !seen.insert(key) {
+                continue;
+            }
 
             items.push(DeadCodeItem {
                 file: PathBuf::from(&span.file_name),
@@ -68,17 +79,28 @@ impl DeadCodeProvider {
     }
 
     fn rustflags_env(&self) -> String {
+        let clean_extra = |s: &str| -> String {
+            s.split_whitespace()
+                .filter(|t| !t.contains("instrument-coverage") && *t != "--cfg=coverage")
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        let base = clean_extra(&self.rustflags);
         match std::env::var("RUSTFLAGS") {
             Ok(existing) if !existing.trim().is_empty() => {
-                format!("{} {}", existing.trim(), self.rustflags)
+                let existing_clean = clean_extra(&existing);
+                if existing_clean.is_empty() {
+                    base
+                } else {
+                    format!("{existing_clean} {base}")
+                }
             }
-            _ => self.rustflags.clone(),
+            _ => base,
         }
     }
 }
 
 fn extract_name(message: &str) -> String {
-    // Try "function `name` is never used" or "constant `NAME` is never used"
     if let Some(start) = message.find('`') {
         if let Some(end) = message[start + 1..].find('`') {
             return message[start + 1..start + 1 + end].to_string();
@@ -129,6 +151,13 @@ struct MessageSpan {
     column_start: usize,
 }
 
+fn dead_code_target_dir(crate_root: &Path) -> PathBuf {
+    match std::env::var("CARGO_TARGET_DIR") {
+        Ok(dir) if !dir.trim().is_empty() => PathBuf::from(dir).join("rustmetrics-dead-code"),
+        _ => crate_root.join("target").join("rustmetrics-dead-code"),
+    }
+}
+
 impl MetricProvider for DeadCodeProvider {
     fn name(&self) -> &'static str {
         "dead_code"
@@ -136,10 +165,15 @@ impl MetricProvider for DeadCodeProvider {
 
     fn collect(&self, crate_root: &Path) -> Result<ProviderOutput, MetricError> {
         let output = Command::new("cargo")
-            .arg("check")
-            .arg("--message-format=json")
-            .env("RUSTFLAGS", self.rustflags_env())
+            .args([
+                "check",
+                "--workspace",
+                "--all-targets",
+                "--message-format=json",
+            ])
             .current_dir(crate_root)
+            .env("RUSTFLAGS", self.rustflags_env())
+            .env("CARGO_TARGET_DIR", dead_code_target_dir(crate_root))
             .output()
             .map_err(|e| MetricError::CommandFailed {
                 command: "cargo check".to_string(),

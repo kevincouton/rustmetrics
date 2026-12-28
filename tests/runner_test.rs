@@ -237,3 +237,62 @@ fn test_runner_run_propagates_provider_error_with_context() {
         "error should include the underlying error: {msg}"
     );
 }
+
+struct MockBranchFuncCoverage;
+
+impl MetricProvider for MockBranchFuncCoverage {
+    fn name(&self) -> &'static str {
+        "mock-bf-coverage"
+    }
+    fn collect(&self, _crate_root: &Path) -> Result<ProviderOutput, MetricError> {
+        Ok(ProviderOutput::Coverage(CoverageSummary {
+            line_rate: 0.95,
+            branch_rate: Some(0.60),
+            function_rate: Some(0.70),
+            lines_covered: 95,
+            lines_total: 100,
+        }))
+    }
+}
+
+#[test]
+fn test_runner_applies_optional_branch_function_and_statement_thresholds() {
+    let mut config = Config::default();
+    config.thresholds.min_line_coverage = None;
+    config.thresholds.min_branch_coverage = Some(0.80);
+    config.thresholds.min_function_coverage = Some(0.85);
+    config.thresholds.max_function_lines = None;
+    config.thresholds.max_function_statements = Some(10);
+    config.thresholds.max_dead_code_items = Some(0);
+
+    let args = Args::parse_from(["rustmetrics", "."]);
+    let mut runner = Runner::new(config, args);
+    runner.providers = vec![
+        Arc::new(MockBranchFuncCoverage),
+        Arc::new(MockFunctionSizeProvider {
+            metrics: vec![FunctionMetric {
+                file: PathBuf::from("src/lib.rs"),
+                name: "stmt_heavy".to_string(),
+                line_start: 1,
+                line_end: 5,
+                line_count: 5,
+                statement_count: 15,
+            }],
+        }),
+    ];
+
+    let report = runner.run().unwrap();
+    let names: Vec<&str> = report
+        .threshold_violations
+        .iter()
+        .map(|v| v.threshold.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        vec![
+            "min_branch_coverage",
+            "min_function_coverage",
+            "max_function_statements"
+        ]
+    );
+}

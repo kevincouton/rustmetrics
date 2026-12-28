@@ -11,8 +11,8 @@ pub use model::*;
 pub use providers::{MetricError, MetricProvider, ProviderOutput};
 pub use runner::Runner;
 
-use crate::reporter::reporter_for;
-use anyhow::Result;
+use crate::reporter::{is_supported_format, reporter_for};
+use anyhow::{Context, Result};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunStatus {
@@ -21,12 +21,26 @@ pub enum RunStatus {
 }
 
 pub fn run(args: Args) -> Result<RunStatus> {
-    let config = Config::load(args.config.as_deref())?;
+    if !is_supported_format(&args.format) {
+        anyhow::bail!(
+            "unsupported format '{}': expected human, json, markdown (or md), html, or sarif",
+            args.format
+        );
+    }
+
+    let config = Config::load_for_root(args.config.as_deref(), &args.crate_root)?;
+    let output_path = args.output.clone();
     let runner = Runner::new(config, args);
     let report = runner.run()?;
 
-    let reporter = reporter_for(runner.format());
-    println!("{}", reporter.render(&report));
+    let rendered = reporter_for(runner.format()).render(&report);
+    if let Some(path) = output_path {
+        std::fs::write(&path, &rendered)
+            .with_context(|| format!("failed to write report to {}", path.display()))?;
+        eprintln!("report written to {}", path.display());
+    } else {
+        println!("{rendered}");
+    }
 
     if report.threshold_violations.is_empty() {
         Ok(RunStatus::Ok)

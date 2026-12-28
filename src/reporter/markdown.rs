@@ -1,0 +1,156 @@
+use crate::model::Report;
+use crate::reporter::Reporter;
+
+pub struct MarkdownReporter;
+
+fn md_cell(text: &str) -> String {
+    text.replace('|', "\\|").replace('\n', " ")
+}
+
+fn pct(rate: f64) -> String {
+    format!("{:.1}%", rate * 100.0)
+}
+
+fn summary_section(report: &Report) -> Vec<String> {
+    let mut out = vec![
+        "## rustmetrics report".to_string(),
+        String::new(),
+        format!(
+            "Crate root: `{}`",
+            md_cell(&report.crate_root.display().to_string())
+        ),
+        String::new(),
+    ];
+    if report.threshold_violations.is_empty() {
+        out.push("**Status:** ✅ all configured thresholds passed".to_string());
+    } else {
+        out.push(format!(
+            "**Status:** ❌ {} threshold violation(s)",
+            report.threshold_violations.len()
+        ));
+    }
+    out.extend([
+        String::new(),
+        "| Metric | Value | Detail |".to_string(),
+        "| --- | --- | --- |".to_string(),
+    ]);
+    match &report.coverage {
+        Some(c) => {
+            out.push(format!(
+                "| Line coverage | {} | {} / {} lines |",
+                pct(c.line_rate),
+                c.lines_covered,
+                c.lines_total
+            ));
+            let branch = c.branch_rate.map_or_else(|| "n/a".to_string(), pct);
+            let function = c.function_rate.map_or_else(|| "n/a".to_string(), pct);
+            out.push(format!("| Branch coverage | {branch} | |"));
+            out.push(format!("| Function coverage | {function} | |"));
+        }
+        None => out.push("| Coverage | skipped | |".to_string()),
+    }
+    out.push(format!(
+        "| Dead-code items | {} | |",
+        report.dead_code.len()
+    ));
+    out.push(format!(
+        "| Functions measured | {} | |",
+        report.function_sizes.len()
+    ));
+    out
+}
+
+fn violations_section(report: &Report) -> Vec<String> {
+    let mut out = vec![
+        String::new(),
+        "### Threshold violations".to_string(),
+        String::new(),
+    ];
+    if report.threshold_violations.is_empty() {
+        out.push("None.".to_string());
+        return out;
+    }
+    out.extend([
+        "| Threshold | Detail | Actual | Limit |".to_string(),
+        "| --- | --- | ---: | ---: |".to_string(),
+    ]);
+    for v in &report.threshold_violations {
+        out.push(format!(
+            "| `{}` | {} | {} | {} |",
+            md_cell(&v.threshold),
+            md_cell(&v.detail),
+            v.actual,
+            v.limit
+        ));
+    }
+    out
+}
+
+fn dead_code_section(report: &Report) -> Vec<String> {
+    let mut out = vec![String::new(), "### Dead code".to_string(), String::new()];
+    if report.dead_code.is_empty() {
+        out.push("None.".to_string());
+        return out;
+    }
+    out.extend([
+        "| Location | Kind | Name |".to_string(),
+        "| --- | --- | --- |".to_string(),
+    ]);
+    for item in report.dead_code.iter().take(100) {
+        out.push(format!(
+            "| `{}:{}` | {} | `{}` |",
+            md_cell(&item.file.display().to_string()),
+            item.line,
+            md_cell(&item.item_kind),
+            md_cell(&item.name)
+        ));
+    }
+    if report.dead_code.len() > 100 {
+        out.push(format!(
+            "\n_Showing first 100 of {} dead-code items._",
+            report.dead_code.len()
+        ));
+    }
+    out
+}
+
+fn functions_section(report: &Report) -> Vec<String> {
+    let mut funcs: Vec<_> = report.function_sizes.iter().collect();
+    funcs.sort_by(|a, b| b.line_count.cmp(&a.line_count).then(a.name.cmp(&b.name)));
+
+    let mut out = vec![
+        String::new(),
+        "### Largest functions (top 25)".to_string(),
+        String::new(),
+    ];
+    if funcs.is_empty() {
+        out.push("No functions measured.".to_string());
+        return out;
+    }
+    out.extend([
+        "| Function | Location | Lines | Statements |".to_string(),
+        "| --- | --- | ---: | ---: |".to_string(),
+    ]);
+    for f in funcs.into_iter().take(25) {
+        out.push(format!(
+            "| `{}` | `{}:{}` | {} | {} |",
+            md_cell(&f.name),
+            md_cell(&f.file.display().to_string()),
+            f.line_start,
+            f.line_count,
+            f.statement_count
+        ));
+    }
+    out
+}
+
+impl Reporter for MarkdownReporter {
+    fn render(&self, report: &Report) -> String {
+        let mut lines = summary_section(report);
+        lines.extend(violations_section(report));
+        lines.extend(dead_code_section(report));
+        lines.extend(functions_section(report));
+        lines.push(String::new());
+        lines.join("\n")
+    }
+}
