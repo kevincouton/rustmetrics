@@ -1,8 +1,11 @@
 pub mod annotate;
+pub mod baseline;
 pub mod cli;
 pub mod config;
+pub mod config_lines;
 pub mod diff;
 pub mod errors;
+pub mod governance;
 pub mod model;
 pub mod partial;
 pub mod providers;
@@ -85,7 +88,10 @@ fn render_report(report: &Report, ctx: &RenderContext) -> String {
     }
 }
 
-fn load_config_for_run(args: &Args, cli_mode: Option<ExitCodeMode>) -> Result<Option<Config>> {
+fn load_config_for_run(
+    args: &Args,
+    cli_mode: Option<ExitCodeMode>,
+) -> Result<Option<(Config, Option<std::path::PathBuf>)>> {
     let loaded = Config::load_for_root_with_strict_quiet(
         args.config.as_deref(),
         &args.crate_root,
@@ -116,7 +122,7 @@ fn load_config_for_run(args: &Args, cli_mode: Option<ExitCodeMode>) -> Result<Op
         print!("{}", effective_config.to_canonical_toml()?);
         return Ok(None);
     }
-    Ok(Some(effective_config))
+    Ok(Some((effective_config, loaded.source)))
 }
 
 fn validate_format(format: &str, mode: ExitCodeMode) -> Result<()> {
@@ -213,18 +219,23 @@ pub fn run(args: Args) -> Result<RunStatus> {
     }
 
     let cli_mode = args.exit_code_mode;
-    let Some(config) = load_config_for_run(&args, cli_mode)? else {
+    let Some((config, config_source)) = load_config_for_run(&args, cli_mode)? else {
         return Ok(RunStatus::Ok);
     };
     let mode = cli_mode.unwrap_or(config.exit_codes.mode);
     validate_format(&args.format, mode)?;
+    if args.update_baseline {
+        return baseline::run_from_cli(&config, &args, mode);
+    }
 
+    governance::preflight_gate_governance(&args, &config)?;
     let ctx = build_render_context(&config, &args);
     let annotate = args.annotate;
     let output_path = args.output.clone();
     let quiet = args.quiet;
-    let runner = Runner::new(config.clone(), args);
+    let runner = Runner::new(config.clone(), args.clone());
     let mut report = runner.run()?;
+    governance::apply_gate_governance(&mut report, &args, &config, config_source.as_deref())?;
     update_meta_truncation(&mut report, &ctx);
 
     let rendered = render_report(&report, &ctx);

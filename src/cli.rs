@@ -13,7 +13,7 @@ pub enum ColorChoice {
     Never,
 }
 
-#[derive(Debug, Parser)]
+#[derive(Debug, Clone, Parser)]
 #[command(name = "rustmetrics", version)]
 #[command(
     about = "Aggregate test coverage, dead code, and function-size metrics for Rust projects"
@@ -116,15 +116,15 @@ pub struct Args {
     pub partial_on_error: bool,
 
     /// Validate and load config only, print its source path, and exit (exit 2 on error).
-    #[arg(long, conflicts_with_all = ["print_effective_config", "config_schema", "print_schema"])]
+    #[arg(long, conflicts_with_all = ["print_effective_config", "config_schema", "print_schema", "update_baseline"])]
     pub check_config: bool,
 
     /// Print the fully resolved config as canonical sorted TOML and exit.
-    #[arg(long, conflicts_with_all = ["config_schema", "print_schema"])]
+    #[arg(long, conflicts_with_all = ["config_schema", "print_schema", "update_baseline"])]
     pub print_effective_config: bool,
 
     /// Print the JSON Schema for rustmetrics.toml to stdout and exit.
-    #[arg(long)]
+    #[arg(long, conflicts_with_all = ["update_baseline"])]
     pub config_schema: bool,
 
     /// Print JSON Schema for the report ("report", default) or config ("config") to stdout and exit 0.
@@ -134,7 +134,7 @@ pub struct Args {
         num_args = 0..=1,
         default_missing_value = "report",
         value_parser = ["report", "config"],
-        conflicts_with_all = ["check_config", "print_effective_config", "config_schema", "version_json"]
+        conflicts_with_all = ["check_config", "print_effective_config", "config_schema", "version_json", "update_baseline"]
     )]
     pub print_schema: Option<String>,
 
@@ -162,6 +162,41 @@ pub struct Args {
     #[arg(long, value_name = "N")]
     pub max_rows: Option<usize>,
 
+    /// Compare effective gates against this base git ref and flag loosening.
+    #[arg(long, value_name = "REF")]
+    pub verify_gates_against: Option<String>,
+
+    /// Mutating: pin measured coverage baseline(s) into the active config file and exit.
+    #[arg(
+        long,
+        conflicts_with_all = [
+            "check_config",
+            "print_effective_config",
+            "config_schema",
+            "print_schema",
+            "version_json",
+            "verify_gates_against"
+        ]
+    )]
+    pub update_baseline: bool,
+
+    /// Comma-separated coverage threshold keys to update (default: min_line_coverage).
+    #[arg(
+        long,
+        value_name = "LIST",
+        value_delimiter = ',',
+        requires = "update_baseline"
+    )]
+    pub baseline_keys: Option<Vec<String>>,
+
+    /// Allow --update-baseline to lower an existing coverage gate.
+    #[arg(long, requires = "update_baseline")]
+    pub allow_lower: bool,
+
+    /// Decimal places of the fraction (2, 3, or 4; default 2) floored by --update-baseline.
+    #[arg(long, value_name = "N", requires = "update_baseline")]
+    pub precision: Option<u32>,
+
     /// Exit-code taxonomy: standard (0/1/2/3/4) or legacy (all non-zero failures = 1).
     #[arg(long, value_enum, value_name = "MODE")]
     pub exit_code_mode: Option<ExitCodeMode>,
@@ -169,7 +204,7 @@ pub struct Args {
     /// Print single-line JSON build metadata to stdout and exit.
     #[arg(
         long,
-        conflicts_with_all = ["config_schema", "check_config", "print_effective_config", "print_schema"]
+        conflicts_with_all = ["config_schema", "check_config", "print_effective_config", "print_schema", "update_baseline"]
     )]
     pub version_json: bool,
 

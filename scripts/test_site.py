@@ -196,6 +196,7 @@ class SiteTests(unittest.TestCase):
             "dead_code",
             "unused_deps",
             "provider_error",
+            "gate_loosened",
         ]
         for rid in expected_rule_ids:
             self.assertIn(f"rule-{rid}", self.parser.ids, f"missing per-rule anchor rule-{rid}")

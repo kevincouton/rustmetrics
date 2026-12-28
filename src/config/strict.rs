@@ -10,8 +10,10 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "exit_codes",
     "cargo",
     "runner",
+    "governance",
 ];
-const PROVIDER_KEYS: &[&str] = &["coverage", "dead_code", "function_size", "unused_deps"];
+pub(crate) const PROVIDER_KEYS: &[&str] =
+    &["coverage", "dead_code", "function_size", "unused_deps"];
 const COVERAGE_KEYS: &[&str] = &[
     "enabled",
     "command",
@@ -40,8 +42,9 @@ const UNUSED_DEPS_KEYS: &[&str] = &[
 ];
 const CARGO_KEYS: &[&str] = &["offline", "frozen", "extra_args"];
 const EXIT_CODES_KEYS: &[&str] = &["mode"];
+const GOVERNANCE_KEYS: &[&str] = &["verify_against", "allow_relax", "protected_keys"];
 const RUNNER_KEYS: &[&str] = &["partial_on_error", "partial_on_error_fail_open"];
-const THRESHOLD_KEYS: &[&str] = &[
+pub(crate) const THRESHOLD_KEYS: &[&str] = &[
     "min_line_coverage",
     "max_function_lines",
     "max_dead_code_items",
@@ -63,6 +66,7 @@ const KNOWN_TABLES: &[&str] = &[
     "exit_codes",
     "cargo",
     "runner",
+    "governance",
 ];
 
 fn keys_for_table(table: &str) -> &'static [&'static str] {
@@ -75,6 +79,7 @@ fn keys_for_table(table: &str) -> &'static [&'static str] {
         "providers.unused_deps" => UNUSED_DEPS_KEYS,
         "exit_codes" => EXIT_CODES_KEYS,
         "runner" => RUNNER_KEYS,
+        "governance" => GOVERNANCE_KEYS,
         "thresholds" => THRESHOLD_KEYS,
         "cargo" => CARGO_KEYS,
         _ => &[],
@@ -145,7 +150,7 @@ fn check_unknown_keys(path: &str, table: &toml::Table) -> Result<(), String> {
     Ok(())
 }
 
-fn suggestion_suffix(bad: &str, allowed: &[&str]) -> String {
+pub(crate) fn suggestion_suffix(bad: &str, allowed: &[&str]) -> String {
     if let Some(best) = closest_key(bad, allowed) {
         format!("; did you mean `{best}`?")
     } else {
@@ -251,6 +256,7 @@ mod tests {
             ("exit_codes", schema_property_keys::<ExitCodesConfig>()),
             ("cargo", schema_property_keys::<CargoConfig>()),
             ("runner", schema_property_keys::<RunnerConfig>()),
+            ("governance", schema_property_keys::<GovernanceConfig>()),
         ];
         for (table, schema_keys) in cases {
             let strict_keys: BTreeSet<String> = keys_for_table(table)
