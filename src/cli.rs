@@ -2,7 +2,7 @@ use clap::Parser;
 use std::path::PathBuf;
 
 #[derive(Debug, Parser)]
-#[command(name = "rustmetrics")]
+#[command(name = "rustmetrics", version)]
 #[command(
     about = "Aggregate test coverage, dead code, and function-size metrics for Rust projects"
 )]
