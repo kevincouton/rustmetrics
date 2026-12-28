@@ -371,6 +371,82 @@ fn check_config_default_mode_still_exits_2_on_config_error() {
 }
 
 #[test]
+fn file_legacy_mode_applies_to_strict_serde_and_validation_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let bad_tomls = [
+        "[exit_codes]\nmode = \"legacy\"\n[thresholds]\nmin_line_coverge = 0.9\n",
+        "[exit_codes]\nmode = \"legacy\"\n[thresholds]\nmin_line_coverage = 1.5\n",
+        "[exit_codes]\nmode = \"legacy\"\n[thresholds]\nstrict_config = true\n",
+        "[exit_codes]\nmode = \"legacy\"\n[providers.coverage]\nenabled = true\nbranch = false\n[thresholds]\nmin_branch_coverage = 0.5\n",
+        "[exit_codes]\nmode = \"legacy\"\n[providers.coverage]\nenabled = \"not-a-bool\"\n",
+    ];
+    for body in bad_tomls {
+        let cfg = write_cfg(dir.path(), body);
+        // Normal run and --check-config both honor file legacy mode -> exit 1.
+        bin_in(dir.path())
+            .args(["--config", cfg.to_str().unwrap()])
+            .arg(fixture_crate())
+            .assert()
+            .code(1);
+        bin_in(dir.path())
+            .args(["--check-config", "--config"])
+            .arg(&cfg)
+            .assert()
+            .code(1);
+        // CLI standard overrides file legacy -> exit 2.
+        bin_in(dir.path())
+            .args(["--check-config", "--exit-code-mode", "standard", "--config"])
+            .arg(&cfg)
+            .assert()
+            .code(2);
+    }
+
+    // Crate-root auto-discovery (no --config flag) also finds file legacy mode.
+    bin_in(dir.path())
+        .args(["--check-config", "."])
+        .assert()
+        .code(1);
+
+    // TOML syntax itself is unparseable: file mode cannot be read -> standard 2 unless CLI legacy.
+    let broken = write_cfg(
+        dir.path(),
+        "[exit_codes]\nmode = \"legacy\"\n[thresholds\nbroken",
+    );
+    bin_in(dir.path())
+        .args(["--check-config", "--config"])
+        .arg(&broken)
+        .assert()
+        .code(2);
+    bin_in(dir.path())
+        .args(["--check-config", "--exit-code-mode", "legacy", "--config"])
+        .arg(&broken)
+        .assert()
+        .code(1);
+
+    // Invalid mode value in otherwise valid TOML: invalid value ignored -> exit 2.
+    let weird_mode = write_cfg(
+        dir.path(),
+        "[exit_codes]\nmode = \"weird\"\n[thresholds]\nmin_line_coverge = 0.9\n",
+    );
+    bin_in(dir.path())
+        .args(["--check-config", "--config"])
+        .arg(&weird_mode)
+        .assert()
+        .code(2);
+
+    // File standard + CLI legacy -> CLI wins (1).
+    let std_file = write_cfg(
+        dir.path(),
+        "[exit_codes]\nmode = \"standard\"\n[thresholds]\nmin_line_coverge = 0.9\n",
+    );
+    bin_in(dir.path())
+        .args(["--check-config", "--exit-code-mode", "legacy", "--config"])
+        .arg(&std_file)
+        .assert()
+        .code(1);
+}
+
+#[test]
 fn clap_argument_errors_exit_2_natively() {
     let dir = tempfile::tempdir().unwrap();
     bin_in(dir.path())

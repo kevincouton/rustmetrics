@@ -1,5 +1,4 @@
 use crate::config::{is_config_error, ExitCodeMode};
-use crate::providers::MetricError;
 use thiserror::Error;
 
 /// Category of non-violation failure in the v0.3 exit-code taxonomy.
@@ -35,13 +34,14 @@ pub const fn apply_exit_mode(code: i32, mode: ExitCodeMode) -> i32 {
     }
 }
 
-/// Structured error carrying an exit code, resolved mode, and agent remediation hint.
+/// Structured error carrying error class, exit-code mode, and agent remediation hint.
+/// The process exit code is computed solely from `(class, mode)` via `exit_code()`.
 /// Exit 1 is reserved exclusively for `RunStatus::ThresholdViolations` in standard mode.
-#[derive(Debug, Error)]
+#[derive(Debug, Clone, Error)]
 #[error("{message}")]
 pub struct ExitError {
     pub class: ErrorClass,
-    pub code: i32,
+    pub mode: ExitCodeMode,
     pub message: String,
     pub remediation: Option<String>,
 }
@@ -50,7 +50,7 @@ impl ExitError {
     pub fn new(class: ErrorClass, message: impl Into<String>, remediation: &str) -> Self {
         Self {
             class,
-            code: class.base_exit_code(),
+            mode: ExitCodeMode::Standard,
             message: message.into(),
             remediation: Some(remediation.to_string()),
         }
@@ -69,12 +69,12 @@ impl ExitError {
     }
 
     pub fn with_mode(mut self, mode: ExitCodeMode) -> Self {
-        self.code = apply_exit_mode(self.class.base_exit_code(), mode);
+        self.mode = mode;
         self
     }
 
     pub const fn exit_code(&self) -> i32 {
-        self.code
+        apply_exit_mode(self.class.base_exit_code(), self.mode)
     }
 }
 
@@ -89,33 +89,31 @@ pub fn exit_code_of_error(err: &anyhow::Error) -> i32 {
         return exit_err.exit_code();
     }
     if is_config_error(err) {
-        return 2;
+        2
+    } else {
+        3
     }
-    if err.downcast_ref::<MetricError>().is_some() {
-        return 3;
-    }
-    3
 }
 
 /// Pure exit-code decision shared with future `--partial-on-error` (Wave B #42).
 ///
 /// Precedence rule (issue #37): if any configured threshold failed -> `1` first;
-/// otherwise if any provider/tool/timeout failure left a gate unevaluated -> its
-/// error code (`3` or `4`, never `0`); otherwise `0`. In `legacy` mode every
-/// non-zero result collapses to `1`.
+/// otherwise if a provider/tool/timeout failure left a gate unevaluated -> that
+/// `ExitError`'s own `exit_code()` (never `0`); otherwise `0`. Passing `Standard`
+/// as `mode` preserves `failure.exit_code()` exactly; `Legacy` maps any non-zero
+/// result to `1`.
 pub fn resolve_run_exit_code(
     has_threshold_violations: bool,
     failure: Option<&ExitError>,
     mode: ExitCodeMode,
 ) -> i32 {
-    let standard = if has_threshold_violations {
-        1
-    } else if let Some(err) = failure {
-        err.class.base_exit_code()
-    } else {
-        0
-    };
-    apply_exit_mode(standard, mode)
+    if has_threshold_violations {
+        return apply_exit_mode(1, mode);
+    }
+    match failure {
+        Some(err) => apply_exit_mode(err.exit_code(), mode),
+        None => 0,
+    }
 }
 
 pub fn remediation_for_provider(provider_name: &str) -> &'static str {
@@ -137,6 +135,28 @@ pub fn remediation_for_provider(provider_name: &str) -> &'static str {
 mod tests {
     use super::*;
     use crate::config::ConfigError;
+    use crate::providers::MetricError;
+
+    #[test]
+    fn exit_code_and_resolve_run_exit_code_never_disagree() {
+        let errors = [
+            ExitError::config("c", "fix config"),
+            ExitError::tool("t", "install tool"),
+            ExitError::timeout("to", "raise timeout"),
+        ];
+        for err in errors {
+            for mode in [ExitCodeMode::Standard, ExitCodeMode::Legacy] {
+                let adjusted = err.clone().with_mode(mode);
+                assert_eq!(
+                    adjusted.exit_code(),
+                    resolve_run_exit_code(false, Some(&adjusted), ExitCodeMode::Standard),
+                    "single source of truth for {:?} + {:?}",
+                    adjusted.class,
+                    mode
+                );
+            }
+        }
+    }
 
     #[test]
     fn timeout_variant_maps_to_4_standard_and_1_legacy() {

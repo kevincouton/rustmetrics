@@ -88,7 +88,7 @@ In the default `standard` mode (`v0.3.0` and later), rustmetrics uses distinct e
 | --- | --- | --- |
 | `0` | All enabled thresholds passed | Stop; report success. |
 | `1` | Threshold violation(s) only — report was produced | Read report, edit source/tests, re-run. Never edit thresholds. |
-| `2` | CLI argument or TOML config error | Inspect error on stderr (or `--format agent` stderr block), fix invocation/config only after asking human if policy changes. |
+| `2` | CLI argument or TOML config error | Inspect error on stderr (or `--format agent` stderr block once #40 lands), fix invocation/config only after asking human if policy changes. |
 | `3` | Provider / external tool failure or missing tool (e.g. `cargo-machete` absent, `cargo llvm-cov` missing, `git diff` bad ref) | Follow the structured remediation hint (install tool or enable explicit skip flag) — do not edit project source. |
 | `4` | Timeout exceeded (`timeout_secs` from provider timeout issue) | Re-run with higher timeout or fewer jobs, or report infra bottleneck. |
 
@@ -108,7 +108,7 @@ case "$rc" in
 esac
 ```
 
-Note: the loop above passes `--format agent`, which is planned for a later milestone; until then use `--format markdown` or `json` with `--output report.llm.md`.
+Note: `--format agent` is implemented in issue #40 and is not supported in this build — running the snippet verbatim today exits `2` (unsupported format). It works as written once #40 lands; today use `rustmetrics . --format markdown --output report.llm.md` (or `--format json`) with the exact same `case "$rc"` block.
 
 ### Legacy exit-code mode (`legacy`)
 
@@ -119,7 +119,7 @@ For scripts that still expect every failure to exit `1`, select `legacy` via TOM
 mode = "legacy"
 ```
 
-In `legacy` mode every non-zero failure reported by `rustmetrics run` — threshold violations (`1`), config/CLI/format errors (`2`), provider/tool/git failures (`3`), and timeouts (`4`) — exits with code `1`. `--check-config` also exits `1` on config errors when legacy mode applies via `--exit-code-mode legacy`. Two narrow exceptions: clap's own parse-time errors (such as an unknown flag or `--exit-code-mode bogus`) still exit `2` because clap handles them before config or legacy settings are read, and `--help`/`--version`/`--version-json` still exit `0`. When a config file fails to parse before its `[exit_codes]` table can be trusted, the CLI `--exit-code-mode` flag (if given) determines legacy vs standard handling for that error.
+In `legacy` mode every non-zero failure from a normal analysis run — threshold violations (`1`), config/CLI/format errors (`2`), provider/tool/git failures (`3`), and timeouts (`4`) — exits with code `1`, and `--check-config` config errors also exit `1` when legacy mode resolves. Precedence is CLI `--exit-code-mode` > config file `[exit_codes].mode` > default `standard`. For config strict-key, serde-type, and validation errors where TOML syntax parses, rustmetrics reads `[exit_codes].mode` best-effort from the raw TOML before full validation, so a file setting `mode = "legacy"` exits `1` unless `--exit-code-mode standard` overrides it on the CLI. Two narrow exceptions: clap's own parse-time errors (such as an unknown flag or `--exit-code-mode bogus`) still exit `2` because clap handles them before config or legacy settings are read, and `--help`/`--version`/`--version-json` still exit `0`. When TOML syntax itself is unparseable (or `exit_codes.mode` is missing/invalid), the file mode cannot be read and a pre-load config error uses `--exit-code-mode` from the CLI if given, otherwise `standard` (exit `2`).
 
 ### Diff coverage (`min_diff_coverage` / `--diff-base`)
 
@@ -256,7 +256,7 @@ This repository uses both:
 ## Frequently asked questions
 
 **How do I migrate from the v0.2 exit-code behavior (all failures exited 1)?**
-`v0.3.0` changes exit-code semantics: only threshold violations exit `1`; CLI/config errors now exit `2`, missing or failing tools (including `cargo-machete` absent and `git diff` bad refs) exit `3`, and timeouts exit `4`. Update automation that previously matched `1` for tool errors to follow the new table and stderr `remediation:` hints, or opt into the one-major-version compatibility switch `[exit_codes] mode = "legacy"` in `rustmetrics.toml` (or pass `--exit-code-mode legacy`) to restore `1` for all run failures (clap parse-time usage errors still exit `2`). In the composite action, `fail-on-violation: "false"` now swallows **only** exit code `1`; tool/config/timeout errors still fail CI unless you explicitly set `continue-on-tool-error: "true"`.
+`v0.3.0` changes exit-code semantics: only threshold violations exit `1`; CLI/config errors now exit `2`, missing or failing tools (including `cargo-machete` absent and `git diff` bad refs) exit `3`, and timeouts exit `4`. Update automation that previously matched `1` for tool errors to follow the new table and stderr `remediation:` hints, or opt into the one-major-version compatibility switch `[exit_codes] mode = "legacy"` in `rustmetrics.toml` (or pass `--exit-code-mode legacy`) to restore `1` for all run failures (clap parse-time usage errors still exit `2`; TOML syntax-broken config files only use legacy via the CLI flag since their file `mode` cannot be parsed). In the composite action, `fail-on-violation: "false"` now swallows **only** exit code `1`; tool/config/timeout errors still fail CI unless you explicitly set `continue-on-tool-error: "true"`.
 
 **How do I get reproducible build/version metadata for a bug report?**
 Run `rustmetrics --version` (or `-V`) for the package version, or `rustmetrics --version-json` for a single-line JSON object containing `name`, `version` (Cargo package version), `report_schema_version`, `rust_edition`, `target` (exact Rust target triple from the build), and `features` (enabled Cargo feature names). Both exit `0` and do not read `rustmetrics.toml` or spawn providers. The MSRV floor declared in `Cargo.toml` (`rust-version = "1.90"`) is the highest `rust_version` required by the locked dependencies.

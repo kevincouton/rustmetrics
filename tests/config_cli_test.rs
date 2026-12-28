@@ -131,24 +131,83 @@ fn check_config_respects_strict_config_false_and_cli_override() {
 
 #[test]
 fn relaxed_warning_only_when_strict_mode_actually_off() {
-    let dir = tempfile::tempdir().unwrap();
-    let cfg = write_config(dir.path(), "strict_config = false\n");
+    // Full file (unset/true/false) x CLI (absent/--strict-config/--strict-config=false) matrix.
+    // Unknown key in TOML lets each case assert enforcement AND warning state together.
+    struct Case {
+        file_value: Option<bool>,
+        cli_flag: Option<&'static str>,
+        expect_strict_on: bool,
+    }
+    let cases = [
+        Case {
+            file_value: None,
+            cli_flag: None,
+            expect_strict_on: true,
+        },
+        Case {
+            file_value: Some(true),
+            cli_flag: None,
+            expect_strict_on: true,
+        },
+        Case {
+            file_value: Some(false),
+            cli_flag: None,
+            expect_strict_on: false,
+        },
+        Case {
+            file_value: None,
+            cli_flag: Some("--strict-config"),
+            expect_strict_on: true,
+        },
+        Case {
+            file_value: Some(true),
+            cli_flag: Some("--strict-config"),
+            expect_strict_on: true,
+        },
+        Case {
+            file_value: Some(false),
+            cli_flag: Some("--strict-config"),
+            expect_strict_on: true,
+        },
+        Case {
+            file_value: None,
+            cli_flag: Some("--strict-config=false"),
+            expect_strict_on: false,
+        },
+        Case {
+            file_value: Some(true),
+            cli_flag: Some("--strict-config=false"),
+            expect_strict_on: false,
+        },
+        Case {
+            file_value: Some(false),
+            cli_flag: Some("--strict-config=false"),
+            expect_strict_on: false,
+        },
+    ];
+    for case in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let mut text = match case.file_value {
+            None => String::new(),
+            Some(v) => format!("strict_config = {v}\n"),
+        };
+        text.push_str("[thresholds]\nmin_line_coverge = 0.9\n");
+        let cfg = write_config(dir.path(), &text);
 
-    // CLI --strict-config forces strict mode on: file strict_config=false is overridden, no warning.
-    bin()
-        .args(["--check-config", "--strict-config", "--config"])
-        .arg(&cfg)
-        .assert()
-        .success()
-        .stderr(predicates::str::contains("deprecat").not());
-
-    // No override: relaxed mode IS in effect -> warning fires.
-    bin()
-        .args(["--check-config", "--config"])
-        .arg(&cfg)
-        .assert()
-        .success()
-        .stderr(predicates::str::contains("deprecat"));
+        let mut cmd = bin();
+        cmd.args(["--check-config", "--config"]).arg(&cfg);
+        if let Some(flag) = case.cli_flag {
+            cmd.arg(flag);
+        }
+        let assert = cmd.assert();
+        if case.expect_strict_on {
+            assert
+                .code(2)
+                .stderr(predicates::str::contains("deprecat").not());
+        } else {
+            assert.code(0).stderr(predicates::str::contains("deprecat"));
+        }
+    }
 }
 
 #[test]

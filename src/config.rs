@@ -221,15 +221,9 @@ impl Config {
                 .map_err(anyhow::Error::new);
         }
 
-        let candidates = [
-            crate_root.join(".rustmetrics.toml"),
-            crate_root.join("rustmetrics.toml"),
-            PathBuf::from(".rustmetrics.toml"),
-            PathBuf::from("rustmetrics.toml"),
-        ];
-        for candidate in &candidates {
+        for candidate in default_config_candidates(crate_root) {
             if candidate.is_file() {
-                return Self::from_file(candidate, strict_override)
+                return Self::from_file(&candidate, strict_override)
                     .map(|(config, source)| LoadedConfig {
                         config,
                         source: Some(source),
@@ -334,6 +328,37 @@ fn parse_str(
         );
     }
     Ok(config)
+}
+
+fn default_config_candidates(crate_root: &Path) -> [PathBuf; 4] {
+    [
+        crate_root.join(".rustmetrics.toml"),
+        crate_root.join("rustmetrics.toml"),
+        PathBuf::from(".rustmetrics.toml"),
+        PathBuf::from("rustmetrics.toml"),
+    ]
+}
+
+/// Best-effort read of `[exit_codes].mode` from a readable, syntactically valid TOML
+/// file before strict-key/serde/validation checks may fail. Returns `None` when the
+/// file cannot be read, TOML syntax is invalid, or `mode` is absent/not standard|legacy.
+pub(crate) fn preparse_exit_code_mode(
+    path: Option<&Path>,
+    crate_root: &Path,
+) -> Option<ExitCodeMode> {
+    let candidate = match path {
+        Some(p) => p.to_path_buf(),
+        None => default_config_candidates(crate_root)
+            .into_iter()
+            .find(|c| c.is_file())?,
+    };
+    let text = std::fs::read_to_string(candidate).ok()?;
+    let value: toml::Value = toml::from_str(&text).ok()?;
+    match value.get("exit_codes")?.get("mode")?.as_str()? {
+        "standard" => Some(ExitCodeMode::Standard),
+        "legacy" => Some(ExitCodeMode::Legacy),
+        _ => None,
+    }
 }
 
 pub fn config_schema_json() -> std::result::Result<String, serde_json::Error> {

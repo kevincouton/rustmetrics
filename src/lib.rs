@@ -43,16 +43,18 @@ pub fn run(args: Args) -> Result<RunStatus> {
     }
 
     let cli_mode = args.exit_code_mode;
+    let config_error_mode = cli_mode
+        .or_else(|| config::preparse_exit_code_mode(args.config.as_deref(), &args.crate_root));
     let loaded = Config::load_for_root_with_strict(
         args.config.as_deref(),
         &args.crate_root,
         args.strict_config,
     )
-    .map_err(|err| config_failure(&err, cli_mode))?;
+    .map_err(|err| config_failure(&err, config_error_mode))?;
     loaded
         .config
         .validate()
-        .map_err(|e| config_failure(&anyhow::Error::new(e), cli_mode))?;
+        .map_err(|e| config_failure(&anyhow::Error::new(e), config_error_mode))?;
     if args.check_config {
         match &loaded.source {
             Some(path) => println!("{}", path.display()),

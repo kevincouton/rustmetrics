@@ -192,8 +192,8 @@ runs:
         if [ -n "$RM_DIFF_BASE" ]; then
           ARGS+=("--diff-base" "$RM_DIFF_BASE")
         fi
-        "$BIN" "${ARGS[@]}"
-        RC=$?
+        RC=0
+        "$BIN" "${ARGS[@]}" || RC=$?
         echo "exit-code=$RC" >> "$GITHUB_OUTPUT"
         if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "$RUNNER_TEMP/rustmetrics-summary.md" ]; then
           cat "$RUNNER_TEMP/rustmetrics-summary.md" >> "$GITHUB_STEP_SUMMARY"
