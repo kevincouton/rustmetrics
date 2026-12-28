@@ -173,6 +173,7 @@ mod tests {
                 detail: format!("fn_{i} has 150 lines, 100% (x:y)\nsecond"),
                 file: Some(PathBuf::from(format!("/tmp/crate/src/m,{i}:{i}.rs"))),
                 line: Some(20 + i),
+                member: None,
             });
         }
         report.errors.push(ProviderErrorInfo {
@@ -209,6 +210,7 @@ mod tests {
             detail: "line coverage 50% is below 80%".into(),
             file: None,
             line: None,
+            member: None,
         });
         report.dead_code.push(DeadCodeItem {
             file: PathBuf::from("src/lib.rs"),
@@ -241,6 +243,7 @@ mod tests {
             detail: "min_line_coverage lowered from 0.8 to 0.7".into(),
             file: None,
             line: None,
+            member: None,
         });
         let lines = report_annotation_lines(&report);
         assert_eq!(

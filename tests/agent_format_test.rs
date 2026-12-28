@@ -97,6 +97,7 @@ fn rich_failing_report(crate_root: &Path) -> Report {
             detail: detail.to_string(),
             file: file.map(PathBuf::from),
             line,
+            member: None,
         }
     };
     report.threshold_violations = vec![
@@ -287,6 +288,7 @@ fn max_findings_and_top_functions_cap_with_explicit_omitted_counts() {
             detail: "30 dead-code items found".to_string(),
             file: None,
             line: None,
+            member: None,
         },
         ThresholdViolation {
             threshold: "max_function_lines".to_string(),
@@ -295,6 +297,7 @@ fn max_findings_and_top_functions_cap_with_explicit_omitted_counts() {
             detail: "functions exceed 100 lines".to_string(),
             file: None,
             line: None,
+            member: None,
         },
     ];
     // Default agent options: max_findings 25.
@@ -343,6 +346,7 @@ fn remediation_can_be_disabled_and_offending_files_capped_at_15() {
         detail: "coverage below".to_string(),
         file: None,
         line: None,
+        member: None,
     });
     let opts = AgentOptions {
         remediation: false,
@@ -437,6 +441,7 @@ fn source_snippets_off_by_default_and_confined_to_crate_root_when_enabled() {
         detail: "2 dead-code items".to_string(),
         file: None,
         line: None,
+        member: None,
     });
 
     let default_out = reporter_for("agent").render(&report);
@@ -491,6 +496,7 @@ fn golden_snapshot_fixed_fixture_exact_bytes() {
         detail: "line coverage 50% is below 80%".to_string(),
         file: None,
         line: None,
+        member: None,
     });
     let opts = AgentOptions {
         min_line_coverage: Some(0.8),

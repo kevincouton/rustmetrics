@@ -20,6 +20,7 @@ fn violation(
         detail: format!("{threshold} detail {actual}/{limit}"),
         file: file.map(PathBuf::from),
         line,
+        member: None,
     }
 }
 

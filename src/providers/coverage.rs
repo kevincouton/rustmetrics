@@ -26,6 +26,7 @@ pub struct CoverageProvider {
     quiet: bool,
     report_path: Option<PathBuf>,
     keep_artifacts: bool,
+    workspace: bool,
     invocations: Arc<AtomicU32>,
     jobs: Option<usize>,
 }
@@ -48,9 +49,16 @@ impl CoverageProvider {
             quiet: false,
             report_path: None,
             keep_artifacts: false,
+            workspace: false,
             invocations: Arc::new(AtomicU32::new(0)),
             jobs: None,
         }
+    }
+
+    /// Pass `--workspace` to `cargo llvm-cov` (single shared workspace pass).
+    pub fn with_workspace(mut self, workspace: bool) -> Self {
+        self.workspace = workspace;
+        self
     }
 
     pub fn with_branch_flag(mut self, branch: bool) -> Self {
@@ -145,6 +153,9 @@ impl CoverageProvider {
         let is_cargo = self.is_cargo_llvm_cov();
         for flag in self.json_args(branch).into_iter().skip(1) {
             push_unique_flag(&mut args, flag);
+        }
+        if self.workspace {
+            push_unique_flag(&mut args, "--workspace");
         }
         if is_cargo {
             for flag in self.cargo.network_flags() {

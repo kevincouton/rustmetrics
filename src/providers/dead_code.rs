@@ -16,6 +16,7 @@ pub struct DeadCodeProvider {
     timeout_secs: u64,
     cargo: CargoOptions,
     quiet: bool,
+    workspace: bool,
     jobs: Option<usize>,
 }
 
@@ -28,8 +29,15 @@ impl DeadCodeProvider {
             timeout_secs: DEFAULT_TIMEOUT_SECS,
             cargo: CargoOptions::default(),
             quiet: false,
+            workspace: true,
             jobs: None,
         }
+    }
+
+    /// Control `--workspace` on `cargo check` (default true; per-member workspace runs disable it).
+    pub fn with_workspace(mut self, workspace: bool) -> Self {
+        self.workspace = workspace;
+        self
     }
 
     pub fn with_command_argv(mut self, command_argv: Option<Vec<String>>) -> Self {
@@ -70,6 +78,9 @@ impl DeadCodeProvider {
             None => ("cargo".to_string(), vec!["check".to_string()]),
         };
         for default_arg in ["--workspace", "--all-targets", "--message-format=json"] {
+            if default_arg == "--workspace" && !self.workspace {
+                continue;
+            }
             push_unique_flag(&mut args, default_arg);
         }
         let is_cargo_check =

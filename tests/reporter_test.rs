@@ -82,6 +82,7 @@ fn test_human_reporter_with_threshold_violations() {
         detail: "big_fn has 120 lines".into(),
         file: None,
         line: None,
+        member: None,
     });
     let reporter = reporter_for("human");
     let output = reporter.render(&report);

@@ -146,6 +146,29 @@ fn coverage_cards(report: &Report) -> String {
     cards.join("")
 }
 
+fn members_section_html(report: &Report) -> String {
+    if report.members.is_empty() {
+        return String::new();
+    }
+    let rows: String = crate::reporter::member_summary_rows(report)
+        .into_iter()
+        .map(|row| {
+            format!(
+                "<tr><td><code>{}</code></td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                esc(&row.name),
+                esc(&row.line_cov),
+                esc(&row.dead_code),
+                row.size_fails,
+                esc(&row.unused_deps),
+                row.status
+            )
+        })
+        .collect();
+    format!(
+        "<h2>Per-crate gate summary</h2><table><thead><tr><th>Crate</th><th>Line cov (gate)</th><th>Dead code</th><th>Size fails</th><th>Unused deps</th><th>Status</th></tr></thead><tbody>{rows}</tbody></table>"
+    )
+}
+
 fn violations_block(report: &Report) -> String {
     if report.threshold_violations.is_empty() {
         if !report.errors.is_empty() {
@@ -344,6 +367,7 @@ fn render_html(report: &Report, min_lines: usize, max_rows: Option<usize>) -> St
         .replace("__STATUS_TEXT__", &esc(&status_text))
         .replace("__COVERAGE_CARDS__", &coverage_cards(report))
         .replace("__ERRORS_SECTION__", &errors_section(report))
+        .replace("__MEMBERS_SECTION__", &members_section_html(report))
         .replace("__VIOLATIONS_BLOCK__", &violations_block(report))
         .replace(
             "__LOWEST_COVERAGE_SECTION__",
@@ -370,5 +394,41 @@ fn render_html(report: &Report, min_lines: usize, max_rows: Option<usize>) -> St
 impl Reporter for HtmlReporter {
     fn render(&self, report: &Report) -> String {
         self.render_with_min_lines(report, DEFAULT_MIN_LINES_FOR_LOWEST)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Thresholds;
+    use crate::model::MemberReport;
+    use std::path::PathBuf;
+
+    #[test]
+    fn members_section_escapes_and_single_crate_has_no_placeholder_or_table() {
+        let mut report = Report::new(PathBuf::from("."));
+        let single = HtmlReporter.render(&report);
+        assert!(!single.contains("__MEMBERS_SECTION__"));
+        assert!(!single.contains("__ERRORS_SECTION__"));
+        assert!(!single.contains("Per-crate gate summary"));
+
+        report.members.push(MemberReport {
+            name: "a<b&c".to_string(),
+            manifest_dir: "crates/a".to_string(),
+            thresholds: Thresholds::default(),
+            coverage: None,
+            dead_code: Vec::new(),
+            function_sizes: Vec::new(),
+            unused_deps: Vec::new(),
+            diff_coverage: None,
+            violations: Vec::new(),
+            passed: true,
+        });
+        let html = HtmlReporter.render(&report);
+        assert!(html.contains("<h2>Per-crate gate summary</h2>"), "{html}");
+        assert!(html.contains("a&lt;b&amp;c"), "{html}");
+        assert!(!html.contains("a<b&c"), "{html}");
+        assert!(!html.contains("__MEMBERS_SECTION__"));
+        assert!(!html.contains("__ERRORS_SECTION__"));
     }
 }

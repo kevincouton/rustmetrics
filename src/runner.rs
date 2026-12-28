@@ -16,8 +16,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
-const SUMMARY_ONLY_DIFF_MSG: &str = "diff coverage requires per-line segments, but --coverage-report (or live coverage) has summary-only JSON with no non-empty files[].segments; regenerate full JSON with `cargo llvm-cov --json` WITHOUT `--summary-only` and pass it to --coverage-report";
-const SUMMARY_ONLY_DIFF_REMEDIATION: &str = "regenerate the artifact on the same checkout with `cargo llvm-cov --json` (omit `--summary-only`) and pass that file to --coverage-report";
+pub(crate) const SUMMARY_ONLY_DIFF_MSG: &str = "diff coverage requires per-line segments, but --coverage-report (or live coverage) has summary-only JSON with no non-empty files[].segments; regenerate full JSON with `cargo llvm-cov --json` WITHOUT `--summary-only` and pass it to --coverage-report";
+pub(crate) const SUMMARY_ONLY_DIFF_REMEDIATION: &str = "regenerate the artifact on the same checkout with `cargo llvm-cov --json` (omit `--summary-only`) and pass that file to --coverage-report";
 
 #[derive(Default)]
 struct CoveragePassState {
@@ -38,10 +38,12 @@ pub struct Runner {
     file_filter: Option<String>,
     include_meta: bool,
     include_timings: bool,
+    full_args: Args,
 }
 
 impl Runner {
     pub fn new(config: Config, args: Args) -> Self {
+        let full_args = args.clone();
         let exit_mode = args.exit_code_mode.unwrap_or(config.exit_codes.mode);
         let mut config = config;
         if args.partial_on_error {
@@ -67,6 +69,7 @@ impl Runner {
             file_filter: args.file_filter,
             include_meta: args.meta || args.timings,
             include_timings: args.timings,
+            full_args,
         }
     }
 
@@ -75,6 +78,13 @@ impl Runner {
     }
 
     pub fn run(&self) -> Result<Report> {
+        if crate::workspace::is_workspace_run(&self.full_args) {
+            return crate::workspace::run_workspace(
+                &self.config,
+                &self.full_args,
+                Arc::clone(&self.coverage_invocations),
+            );
+        }
         self.preflight_diff_base()?;
         let mut report = Report::new(self.crate_root.clone());
         self.init_meta(&mut report);
@@ -278,20 +288,7 @@ impl Runner {
     }
 
     fn fail_fast_error(&self, provider_name: &str, e: &MetricError) -> ExitError {
-        if matches!(e, MetricError::Timeout { .. }) {
-            ExitError::timeout(
-                format!("provider {provider_name} timed out: {}", e.summary()),
-                TIMEOUT_REMEDIATION,
-            )
-            .with_mode(self.exit_mode)
-        } else {
-            let key = partial::canonical_provider_name(provider_name);
-            ExitError::tool(
-                format!("provider {provider_name} failed: {}", e.summary()),
-                &e.remediation(key),
-            )
-            .with_mode(self.exit_mode)
-        }
+        provider_fail_fast_exit(provider_name, e, self.exit_mode)
     }
 
     fn want_diff(&self) -> bool {
@@ -434,6 +431,27 @@ impl Runner {
     }
 }
 
+pub(crate) fn provider_fail_fast_exit(
+    provider_name: &str,
+    e: &MetricError,
+    mode: ExitCodeMode,
+) -> ExitError {
+    if matches!(e, MetricError::Timeout { .. }) {
+        ExitError::timeout(
+            format!("provider {provider_name} timed out: {}", e.summary()),
+            TIMEOUT_REMEDIATION,
+        )
+        .with_mode(mode)
+    } else {
+        let key = partial::canonical_provider_name(provider_name);
+        ExitError::tool(
+            format!("provider {provider_name} failed: {}", e.summary()),
+            &e.remediation(key),
+        )
+        .with_mode(mode)
+    }
+}
+
 type ProviderOutcome = (&'static str, u128, Result<ProviderOutput, MetricError>);
 
 fn provider_panicked_error(provider_name: &str) -> MetricError {
@@ -443,7 +461,7 @@ fn provider_panicked_error(provider_name: &str) -> MetricError {
     }
 }
 
-fn err_spawned_lcov(res: &Result<DiffCoverage>) -> bool {
+pub(crate) fn err_spawned_lcov(res: &Result<DiffCoverage>) -> bool {
     res.as_ref().err().is_some_and(|e| {
         e.chain().any(|c| {
             matches!(
@@ -532,7 +550,7 @@ fn build_providers(
     providers
 }
 
-fn diff_options_for(config: &Config, args: &Args, cargo: CargoOptions) -> DiffOptions {
+pub(crate) fn diff_options_for(config: &Config, args: &Args, cargo: CargoOptions) -> DiffOptions {
     let cov = &config.providers.coverage;
     DiffOptions {
         coverage_command: cov.command.clone(),
@@ -551,7 +569,7 @@ fn diff_options_for(config: &Config, args: &Args, cargo: CargoOptions) -> DiffOp
     }
 }
 
-fn is_timeout_chain(err: &anyhow::Error) -> bool {
+pub(crate) fn is_timeout_chain(err: &anyhow::Error) -> bool {
     err.chain().any(|cause| {
         matches!(
             cause.downcast_ref::<MetricError>(),
@@ -560,7 +578,7 @@ fn is_timeout_chain(err: &anyhow::Error) -> bool {
     })
 }
 
-fn diff_error_exit(err: &anyhow::Error, mode: ExitCodeMode) -> ExitError {
+pub(crate) fn diff_error_exit(err: &anyhow::Error, mode: ExitCodeMode) -> ExitError {
     if is_timeout_chain(err) {
         ExitError::timeout(
             format!("diff coverage timed out: {err:#}"),
@@ -578,7 +596,7 @@ fn relative_posix_buf(path: &Path, crate_root: &Path) -> PathBuf {
 
 /// Relativize all report path fields and apply deterministic tie-break ordering
 /// so default JSON bytes never depend on host checkout prefix or walk order.
-fn normalize_report_paths(report: &mut Report) {
+pub(crate) fn normalize_report_paths(report: &mut Report) {
     let root = report.crate_root.clone();
     for item in &mut report.dead_code {
         item.file = relative_posix_buf(&item.file, &root);
@@ -639,22 +657,33 @@ fn absorb_output(report: &mut Report, output: ProviderOutput, cov_state: &mut Co
 
 fn apply_thresholds(report: &mut Report, config: &Config, unevaluated: &BTreeSet<String>) {
     let thresholds = partial::thresholds_excluding(config, unevaluated);
-    let t = &thresholds;
-    let mut violations = Vec::new();
-    collect_coverage_violations(report.coverage.as_ref(), t, &mut violations);
-    collect_function_violations(&report.function_sizes, t, &mut violations);
-    collect_dead_code_violation(
+    let violations = collect_threshold_violations(
+        report.coverage.as_ref(),
+        &report.function_sizes,
         report.dead_code.len(),
-        t.max_dead_code_items,
-        &mut violations,
-    );
-    collect_diff_violation(
         report.diff_coverage.as_ref(),
-        t.min_diff_coverage,
-        &mut violations,
+        report.unused_deps.len(),
+        &thresholds,
     );
-    collect_unused_deps_violation(report.unused_deps.len(), t.max_unused_deps, &mut violations);
     report.threshold_violations.extend(violations);
+}
+
+/// Evaluate all configured (already unevaluated-filtered) thresholds on a metric snapshot.
+pub(crate) fn collect_threshold_violations(
+    coverage: Option<&crate::model::CoverageSummary>,
+    functions: &[crate::model::FunctionMetric],
+    dead_count: usize,
+    diff_coverage: Option<&DiffCoverage>,
+    unused_count: usize,
+    t: &crate::config::Thresholds,
+) -> Vec<ThresholdViolation> {
+    let mut violations = Vec::new();
+    collect_coverage_violations(coverage, t, &mut violations);
+    collect_function_violations(functions, t, &mut violations);
+    collect_dead_code_violation(dead_count, t.max_dead_code_items, &mut violations);
+    collect_diff_violation(diff_coverage, t.min_diff_coverage, &mut violations);
+    collect_unused_deps_violation(unused_count, t.max_unused_deps, &mut violations);
+    violations
 }
 
 fn push_violation(
@@ -676,6 +705,7 @@ fn push_violation(
         detail,
         file,
         line,
+        member: None,
     });
 }
 

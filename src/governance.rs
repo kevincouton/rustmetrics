@@ -732,6 +732,7 @@ fn push_loosening_violations(
             detail,
             file: Some(file.to_path_buf()),
             line: Some(line),
+            member: None,
         });
     }
 }

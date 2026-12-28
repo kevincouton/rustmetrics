@@ -51,6 +51,7 @@ fn rich_report() -> Report {
             detail: "big_fn has 126 lines".into(),
             file: Some(PathBuf::from("/var/tmp/build-root/demo/src/lib.rs")),
             line: Some(20),
+            member: None,
         },
         ThresholdViolation {
             threshold: "min_line_coverage".into(),
@@ -59,6 +60,7 @@ fn rich_report() -> Report {
             detail: "line coverage 50% is below 80%".into(),
             file: None,
             line: None,
+            member: None,
         },
         ThresholdViolation {
             threshold: "min_diff_coverage".into(),
@@ -67,6 +69,7 @@ fn rich_report() -> Report {
             detail: "diff line coverage 25% is below 80%".into(),
             file: None,
             line: None,
+            member: None,
         },
         // Future cross-track violation from B2b — must still resolve ruleId.
         ThresholdViolation {
@@ -76,6 +79,7 @@ fn rich_report() -> Report {
             detail: "gate loosened".into(),
             file: Some(PathBuf::from("src/lib.rs")),
             line: Some(10),
+            member: None,
         },
     ];
     r.errors.push(ProviderErrorInfo {
@@ -300,6 +304,7 @@ fn sarif_fingerprints_survive_line_shifts_not_renames_or_rule_changes() {
         detail: "shift_me has 120 lines".into(),
         file: Some(PathBuf::from("src/a.rs")),
         line: Some(20),
+        member: None,
     });
 
     let mut r2 = r1.clone();
@@ -442,6 +447,7 @@ fn sarif_gate_loosened_fingerprints_distinct_per_key_and_shift_stable() {
                 detail: detail.into(),
                 file: Some(PathBuf::from("rustmetrics.toml")),
                 line: Some(line),
+                member: None,
             });
         }
         let v: Value = serde_json::from_str(&reporter_for("sarif").render(&r)).unwrap();

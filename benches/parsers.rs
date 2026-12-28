@@ -89,6 +89,7 @@ fn large_report() -> Report {
             detail: format!("process_batch_{i} has 140 lines"),
             file: Some(PathBuf::from(format!("src/mod_{}.rs", i % FILES))),
             line: Some(i * 30 + 1),
+            member: None,
         })
         .collect();
     report

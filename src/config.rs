@@ -279,6 +279,64 @@ pub struct RunnerConfig {
     pub parallel_providers: bool,
 }
 
+/// Ordered per-member threshold override rule (`[[overrides]]`).
+///
+/// Exactly one of `match` (POSIX manifest-dir glob relative to workspace root) or `package`
+/// (exact Cargo package name) must be set. Listed threshold fields replace root `[thresholds]`;
+/// unlisted fields inherit the root value. Rules are evaluated in document order: first match wins.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+#[schemars(deny_unknown_fields)]
+pub struct OverrideConfig {
+    /// Glob matched against workspace-member manifest dir relative to workspace root (POSIX, `"."` for root package).
+    pub r#match: Option<String>,
+    /// Exact Cargo package name matched instead of `match` (mutually exclusive with `match`).
+    pub package: Option<String>,
+    pub min_line_coverage: Option<f64>,
+    pub max_function_lines: Option<usize>,
+    pub max_dead_code_items: Option<usize>,
+    pub min_branch_coverage: Option<f64>,
+    pub min_function_coverage: Option<f64>,
+    pub max_function_statements: Option<usize>,
+    pub max_unused_deps: Option<usize>,
+    pub min_diff_coverage: Option<f64>,
+}
+
+impl OverrideConfig {
+    /// Apply listed threshold fields on top of `base` (`match`/`package` ignored).
+    pub fn effective_thresholds(&self, base: &Thresholds) -> Thresholds {
+        let mut t = base.clone();
+        macro_rules! apply {
+            ($($field:ident),* $(,)?) => {
+                $(if self.$field.is_some() {
+                    t.$field = self.$field;
+                })*
+            };
+        }
+        apply!(
+            min_line_coverage,
+            max_function_lines,
+            max_dead_code_items,
+            min_branch_coverage,
+            min_function_coverage,
+            max_function_statements,
+            max_unused_deps,
+            min_diff_coverage,
+        );
+        t
+    }
+
+    fn matches_member(&self, package_name: &str, manifest_dir: &str) -> bool {
+        if let Some(pkg) = self.package.as_deref() {
+            return pkg == package_name;
+        }
+        if let Some(glob) = self.r#match.as_deref() {
+            return crate::runner::glob_match(glob, manifest_dir);
+        }
+        false
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 #[schemars(deny_unknown_fields)]
@@ -297,6 +355,9 @@ pub struct Config {
     pub cargo: CargoConfig,
     pub runner: RunnerConfig,
     pub governance: GovernanceConfig,
+    /// Ordered per-member overrides; first matching rule wins (document order).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub overrides: Vec<OverrideConfig>,
 }
 
 impl Default for Config {
@@ -312,6 +373,7 @@ impl Default for Config {
             cargo: CargoConfig::default(),
             runner: RunnerConfig::default(),
             governance: GovernanceConfig::default(),
+            overrides: Vec::new(),
         }
     }
 }
@@ -424,6 +486,65 @@ impl Config {
             &self.providers.dead_code.command_argv,
         )?;
         self.validate_protected_keys()?;
+        self.validate_overrides()?;
+        Ok(())
+    }
+
+    /// Effective thresholds for a workspace member (`manifest_dir` POSIX relative to workspace root).
+    /// First matching `[[overrides]]` rule in document order wins; otherwise root `thresholds`.
+    pub fn effective_thresholds_for(&self, package_name: &str, manifest_dir: &str) -> Thresholds {
+        let dir = if manifest_dir.is_empty() {
+            "."
+        } else {
+            manifest_dir
+        };
+        self.overrides
+            .iter()
+            .find(|ov| ov.matches_member(package_name, dir))
+            .map_or_else(
+                || self.thresholds.clone(),
+                |ov| ov.effective_thresholds(&self.thresholds),
+            )
+    }
+
+    fn validate_overrides(&self) -> std::result::Result<(), ConfigError> {
+        for (idx, ov) in self.overrides.iter().enumerate() {
+            if ov.r#match.is_some() == ov.package.is_some() {
+                return Err(ConfigError(format!(
+                    "`[[overrides]]` entry #{} must specify exactly one of `match` or `package` (cannot set neither or both)",
+                    idx + 1
+                )));
+            }
+            if ov.r#match.as_deref().is_some_and(|m| m.trim().is_empty())
+                || ov.package.as_deref().is_some_and(|p| p.trim().is_empty())
+            {
+                return Err(ConfigError(format!(
+                    "`[[overrides]]` entry #{} has an empty `match`/`package` matcher",
+                    idx + 1
+                )));
+            }
+            for (key, value) in [
+                ("min_line_coverage", ov.min_line_coverage),
+                ("min_branch_coverage", ov.min_branch_coverage),
+                ("min_function_coverage", ov.min_function_coverage),
+                ("min_diff_coverage", ov.min_diff_coverage),
+            ] {
+                if let Some(rate) = value {
+                    if !(0.0..=1.0).contains(&rate) {
+                        return Err(ConfigError(format!(
+                            "override threshold `{key}` in `[[overrides]]` entry #{} must be between 0.0 and 1.0 inclusive, got {rate}",
+                            idx + 1
+                        )));
+                    }
+                }
+            }
+            if ov.min_branch_coverage.is_some() && !self.providers.coverage.branch {
+                return Err(ConfigError(format!(
+                    "`min_branch_coverage` is set in `[[overrides]]` entry #{} but `[providers.coverage].branch` is disabled — enable `branch = true`",
+                    idx + 1
+                )));
+            }
+        }
         Ok(())
     }
 
@@ -677,6 +798,143 @@ mod per_file_config_tests {
         let misplaced = Config::from_toml_str("[providers]\ninclude_untracked = true\n")
             .expect_err("top-level key under [providers] rejected");
         assert!(format!("{misplaced:#}").contains("above"));
+    }
+}
+
+#[cfg(test)]
+mod overrides_tests {
+    use super::*;
+
+    #[test]
+    fn partial_override_inheritance_and_first_match_wins() {
+        let text = r#"
+[thresholds]
+min_line_coverage = 0.80
+max_function_lines = 100
+max_dead_code_items = 3
+
+[[overrides]]
+match = "crates/legacy-*"
+min_line_coverage = 0.10
+max_function_lines = 150
+
+[[overrides]]
+match = "crates/*"
+min_line_coverage = 0.95
+
+[[overrides]]
+package = "special-crate"
+min_diff_coverage = 0.5
+"#;
+        let cfg = Config::from_toml_str(text).unwrap();
+        assert_eq!(cfg.overrides.len(), 3);
+        let legacy = cfg.effective_thresholds_for("legacy-adapter", "crates/legacy-adapter");
+        assert_eq!(legacy.min_line_coverage, Some(0.10));
+        assert_eq!(legacy.max_function_lines, Some(150));
+        assert_eq!(legacy.max_dead_code_items, Some(3));
+        assert_eq!(legacy.min_branch_coverage, None);
+        // Second glob `crates/*` overlaps `crates/core-calc` but not `crates/legacy-x` for first rule:
+        let core = cfg.effective_thresholds_for("core-calc", "crates/core-calc");
+        assert_eq!(core.min_line_coverage, Some(0.95));
+        let special = cfg.effective_thresholds_for("special-crate", "crates/legacy-special");
+        assert_eq!(special.min_line_coverage, Some(0.10));
+        assert_eq!(special.min_diff_coverage, None);
+        let root_pkg = cfg.effective_thresholds_for("root-pkg", ".");
+        assert_eq!(root_pkg.min_line_coverage, Some(0.80));
+
+        let reversed = Config::from_toml_str(
+            "[[overrides]]\nmatch = \"crates/*\"\nmin_line_coverage = 0.95\n[[overrides]]\nmatch = \"crates/legacy-*\"\nmin_line_coverage = 0.10\n",
+        )
+        .unwrap();
+        assert_eq!(
+            reversed
+                .effective_thresholds_for("legacy-adapter", "crates/legacy-adapter")
+                .min_line_coverage,
+            Some(0.95)
+        );
+    }
+
+    #[test]
+    fn root_package_dot_glob_and_package_name_matcher() {
+        let cfg = Config::from_toml_str(
+            "[[overrides]]\nmatch = \".\"\nmin_line_coverage = 0.55\n[[overrides]]\npackage = \"exact-name\"\nmax_dead_code_items = 7\n",
+        )
+        .unwrap();
+        assert_eq!(
+            cfg.effective_thresholds_for("any-root", ".")
+                .min_line_coverage,
+            Some(0.55)
+        );
+        assert_eq!(
+            cfg.effective_thresholds_for("exact-name", "nested/dir")
+                .max_dead_code_items,
+            Some(7)
+        );
+        assert_eq!(
+            cfg.effective_thresholds_for("exact-name", "nested/dir")
+                .min_line_coverage,
+            Some(0.80)
+        );
+    }
+
+    #[test]
+    fn non_empty_overrides_canonical_toml_round_trips() {
+        let cfg = Config::from_toml_str(
+            "diff_base = \"origin/main\"\n[thresholds]\nmin_line_coverage = 0.8\nmin_diff_coverage = 0.5\n[[overrides]]\nmatch = \"crates/legacy-*\"\nmin_line_coverage = 0.1\nmax_function_lines = 150\n[[overrides]]\npackage = \"pay\"\nmin_diff_coverage = 0.95\n",
+        )
+        .unwrap();
+        let canonical = cfg.to_canonical_toml().unwrap();
+        let back: Config = toml::from_str(&canonical).unwrap();
+        assert_eq!(back, cfg);
+        assert_eq!(back.overrides.len(), 2);
+    }
+
+    #[test]
+    fn invalid_override_rules_fail_validation_and_schema_is_optional() {
+        for bad in [
+            "[[overrides]]\nmin_line_coverage = 0.5\n",
+            "[[overrides]]\nmatch = \"a\"\npackage = \"b\"\n",
+            "[[overrides]]\nmatch = \"\"\n",
+            "[[overrides]]\npackage = \"\"\n",
+            "[[overrides]]\nmatch = \"a\"\nmin_line_coverage = 1.2\n",
+            "[[overrides]]\nmatch = \"a\"\nmin_diff_coverage = -0.1\n",
+            "[providers.coverage]\nbranch = false\n[[overrides]]\nmatch = \"a\"\nmin_branch_coverage = 0.5\n",
+        ] {
+            assert!(
+                Config::from_toml_str(bad).is_err(),
+                "expected rejection for:\n{bad}"
+            );
+        }
+
+        let schema: serde_json::Value =
+            serde_json::from_str(&config_schema_json().unwrap()).unwrap();
+        let cfg_required = schema["required"].as_array().cloned().unwrap_or_default();
+        assert!(!cfg_required.contains(&serde_json::json!("overrides")));
+        let ov_def = &schema["$defs"]["OverrideConfig"];
+        assert_eq!(ov_def["additionalProperties"], serde_json::json!(false));
+        assert_eq!(ov_def.get("required"), None);
+        assert!(ov_def["properties"].get("match").is_some());
+        assert!(ov_def["properties"].get("r#match").is_none());
+        assert!(ov_def["properties"].get("min_line_coverage").is_some());
+    }
+
+    #[test]
+    fn strict_overrides_reject_typos_and_non_tables() {
+        let err = Config::from_toml_str("[[overrides]]\nmatch = \"a\"\nmin_line_covrage = 0.5\n")
+            .unwrap_err();
+        assert!(
+            format!("{err:#}").contains("did you mean `min_line_coverage`"),
+            "{err:#}"
+        );
+        assert!(Config::from_toml_str("[overrides]\nmatch = \"a\"\n").is_err());
+        assert!(Config::from_toml_str("overrides = [42]\n").is_err());
+        // Relaxed strict_config = false skips unknown-key allowlist but still validates types/shape.
+        let relaxed = Config::from_toml_str_with_strict(
+            "strict_config = false\n[[overrides]]\nmatch = \"a\"\nmin_line_covrage = 0.5\n",
+            None,
+        )
+        .unwrap();
+        assert_eq!(relaxed.overrides.len(), 1);
     }
 }
 

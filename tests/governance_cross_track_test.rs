@@ -346,6 +346,7 @@ fn partial_exit_precedence_violations_beat_timeout_and_fail_open() {
         detail: "thresholds.min_line_coverage: 0.85 -> 0.5".into(),
         file: Some(PathBuf::from("rustmetrics.toml")),
         line: Some(9),
+        member: None,
     });
     r.errors.push(ProviderErrorInfo {
         provider: "coverage".into(),

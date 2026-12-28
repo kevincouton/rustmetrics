@@ -276,11 +276,18 @@ fn violation_results(report: &Report) -> Vec<Value> {
                 |f| relative_posix_uri(f, &report.crate_root),
             );
             let symbol = violation_symbol(report, v);
-            let fp_input = format!("{}\n{}\n{symbol}", v.threshold, uri);
+            let fp_input = v.member.as_deref().map_or_else(
+                || format!("{}\n{}\n{symbol}", v.threshold, uri),
+                |m| format!("{}\n{}\n{m}\n{symbol}", v.threshold, uri),
+            );
+            let text = v
+                .member
+                .as_deref()
+                .map_or_else(|| v.detail.clone(), |m| format!("[{m}] {}", v.detail));
             json!({
                 "ruleId": v.threshold,
                 "level": "error",
-                "message": { "text": v.detail },
+                "message": { "text": text },
                 "locations": [file_location(uri, v.line.unwrap_or(1), 1)],
                 "partialFingerprints": fingerprints(&fp_input)
             })
@@ -381,6 +388,7 @@ mod tests {
             detail: detail.to_string(),
             file: Some(PathBuf::from("rustmetrics.toml")),
             line: Some(line),
+            member: None,
         }
     }
 
@@ -433,6 +441,7 @@ mod tests {
                 detail: detail.into(),
                 file: Some(PathBuf::from("src/missing.rs")),
                 line,
+                member: None,
             });
         }
         let v: Value = serde_json::from_str(&SarifReporter.render(&r)).unwrap();

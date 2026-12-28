@@ -171,6 +171,7 @@ fn empty_ranges_with_uncovered_summary_lines_show_ranges_unavailable_label() {
             detail: "line coverage below threshold".to_string(),
             file: None,
             line: None,
+            member: None,
         });
 
     let md = MarkdownReporter.render_with_min_lines(&report, 1);

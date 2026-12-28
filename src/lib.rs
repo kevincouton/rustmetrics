@@ -12,6 +12,7 @@ pub mod providers;
 pub mod reporter;
 pub mod runner;
 pub mod version;
+pub mod workspace;
 
 pub use cli::Args;
 pub use config::{config_schema_json, Config};
@@ -430,6 +431,15 @@ fn build_agent_options(args: &Args, config: &Config) -> AgentOptions {
     }
     if args.unused_deps {
         auto.push_str(" --unused-deps");
+    }
+    if workspace::is_workspace_run(args) {
+        auto.push_str(" --workspace");
+        for pkg in &args.package {
+            auto.push_str(&format!(" --package {}", shell_quote(pkg)));
+        }
+        for exc in &args.exclude {
+            auto.push_str(&format!(" --exclude {}", shell_quote(exc)));
+        }
     }
     if let Some(mode) = args.exit_code_mode {
         let m = match mode {
