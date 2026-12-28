@@ -173,7 +173,8 @@ pub struct ThresholdViolation {
     pub line: Option<usize>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct ProviderErrorInfo {
     pub provider: String,
     pub kind: String,

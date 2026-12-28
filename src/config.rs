@@ -183,6 +183,16 @@ impl Default for Thresholds {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+#[schemars(deny_unknown_fields)]
+pub struct RunnerConfig {
+    /// Continue running other providers when one fails, recording report.errors.
+    pub partial_on_error: bool,
+    /// Loud opt-in: exit 0 on non-timeout provider failure with no violations (never default).
+    pub partial_on_error_fail_open: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 #[schemars(deny_unknown_fields)]
@@ -194,6 +204,7 @@ pub struct Config {
     pub providers: ProvidersConfig,
     pub thresholds: Thresholds,
     pub exit_codes: ExitCodesConfig,
+    pub runner: RunnerConfig,
 }
 
 impl Default for Config {
@@ -204,6 +215,7 @@ impl Default for Config {
             providers: ProvidersConfig::default(),
             thresholds: Thresholds::default(),
             exit_codes: ExitCodesConfig::default(),
+            runner: RunnerConfig::default(),
         }
     }
 }

@@ -57,11 +57,22 @@ impl Default for AgentOptions {
 #[derive(Default)]
 pub struct AgentReporter {
     pub options: AgentOptions,
+    /// Exit code already decided by the runner's exit policy (`partial::report_exit_code`).
+    /// When `None` (direct unit-test renders), title falls back to report shape alone.
+    pub decided_exit_code: Option<i32>,
 }
 
 impl AgentReporter {
     pub fn new(options: AgentOptions) -> Self {
-        Self { options }
+        Self {
+            options,
+            decided_exit_code: None,
+        }
+    }
+
+    pub fn with_decided_exit_code(mut self, code: i32) -> Self {
+        self.decided_exit_code = Some(code);
+        self
     }
 
     fn line_limit(&self, report: &Report) -> Option<usize> {
@@ -128,7 +139,11 @@ impl AgentReporter {
     fn render_report(&self, report: &Report) -> String {
         let failed = !report.threshold_violations.is_empty();
         let mut lines = Vec::new();
-        lines.push(result_title(failed, !report.errors.is_empty()));
+        lines.push(result_title(
+            failed,
+            !report.errors.is_empty(),
+            self.decided_exit_code,
+        ));
         lines.push(String::new());
         lines.extend(error_section(report));
         lines.extend(summary_section(self, report));
@@ -259,7 +274,22 @@ fn pct(rate: f64) -> String {
     format!("{:.1}%", rate * 100.0)
 }
 
-fn result_title(has_violations: bool, has_errors: bool) -> String {
+fn result_title(has_violations: bool, has_errors: bool, decided_exit_code: Option<i32>) -> String {
+    if let Some(code) = decided_exit_code {
+        return match code {
+            0 if has_errors => "# RUSTMETRICS RESULT: PASS (exit 0 — partial results with provider errors; partial_on_error_fail_open enabled and no threshold violations)".to_string(),
+            0 => "# RUSTMETRICS RESULT: PASS (exit 0 = all gates passed)".to_string(),
+            1 if !has_errors => {
+                "# RUSTMETRICS RESULT: FAIL (exit 1 = threshold violations only)".to_string()
+            }
+            1 if has_violations => {
+                "# RUSTMETRICS RESULT: FAIL (exit 1 — threshold violations AND tool/provider errors coexist)".to_string()
+            }
+            1 => "# RUSTMETRICS RESULT: FAIL (exit 1 — tool/provider errors mapped to legacy exit code 1)".to_string(),
+            _ if has_violations => format!("# RUSTMETRICS RESULT: FAIL (exit {code} — threshold violations AND tool/provider errors coexist)"),
+            _ => format!("# RUSTMETRICS RESULT: FAIL (exit {code} — tool/provider errors; see environment errors below)"),
+        };
+    }
     match (has_violations, has_errors) {
         (false, false) => "# RUSTMETRICS RESULT: PASS (exit 0 = all gates passed)".to_string(),
         (true, false) => {
@@ -267,11 +297,10 @@ fn result_title(has_violations: bool, has_errors: bool) -> String {
         }
         (false, true) => "# RUSTMETRICS RESULT: FAIL (tool/provider errors — fix environment first; tool errors exit 3 and timeouts exit 4, not exit 1 violations-only)".to_string(),
         (true, true) => {
-            // Forward-compat for #42 (--partial-on-error): exit precedence is owned by
-            // errors.rs::resolve_run_exit_code (today violations 1 win over failure 3/4
-            // when both are present; #42 may adjust that policy). Never claim
+            // Exit precedence is owned by partial::report_exit_code / finish_run
+            // (violations exit 1 win over provider errors). Never claim
             // `exit 1 = threshold violations only` when report.errors is non-empty.
-            "# RUSTMETRICS RESULT: FAIL (tool/provider errors AND threshold violations — fix environment first; resolve_run_exit_code currently exits 1 for violations even when errors coexist, whereas tool errors alone exit 3/4)".to_string()
+            "# RUSTMETRICS RESULT: FAIL (tool/provider errors AND threshold violations — fix environment first; exit precedence exits 1 for violations even when errors coexist, whereas tool errors alone exit 3/4)".to_string()
         }
     }
 }

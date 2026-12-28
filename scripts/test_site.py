@@ -5,6 +5,7 @@ from __future__ import annotations
 import html as html_mod
 import json
 import pathlib
+import re
 import struct
 import unittest
 import xml.etree.ElementTree as ET
@@ -25,9 +26,12 @@ class PageParser(HTMLParser):
         self.canonicals: list[str] = []
         self.links: list[str] = []
         self.og_image = ""
+        self.ids: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         a = dict(attrs)
+        if a.get("id"):
+            self.ids.append(a["id"] or "")
         if tag == "script" and a.get("type") == "application/ld+json":
             self.in_ld = True
             self.ld_chunks = []
@@ -127,6 +131,38 @@ class SiteTests(unittest.TestCase):
             if not clean:
                 continue
             self.assertTrue((DOCS / clean).exists(), f"missing local asset: {link}")
+
+    def test_sarif_helpuri_fragments_resolve_on_index_html(self) -> None:
+        sarif_rs = (ROOT / "src" / "reporter" / "sarif.rs").read_text(encoding="utf-8")
+        match = re.search(r'RULES_HELP_URI:\s*&str\s*=\s*"([^"]+)"', sarif_rs)
+        self.assertIsNotNone(match, "SARIF RULES_HELP_URI constant not found")
+        help_uri = match.group(1)
+        self.assertTrue(help_uri.startswith(SITE_URL), f"unexpected helpUri: {help_uri}")
+        self.assertIn("#", help_uri, "helpUri must carry a fragment anchor")
+        fragment = help_uri.split("#", 1)[1]
+        self.assertIn(fragment, self.parser.ids, f"helpUri fragment #{fragment} missing on index.html")
+
+        expected_rule_ids = [
+            "min_line_coverage",
+            "max_dead_code_items",
+            "max_function_lines",
+            "max_function_statements",
+            "min_branch_coverage",
+            "min_function_coverage",
+            "min_diff_coverage",
+            "max_unused_deps",
+            "dead_code",
+            "unused_deps",
+            "provider_error",
+        ]
+        for rid in expected_rule_ids:
+            self.assertIn(f"rule-{rid}", self.parser.ids, f"missing per-rule anchor rule-{rid}")
+            self.assertIn(f"<code>{rid}</code>", self.html, f"rule {rid} missing from rule reference")
+        # Rules declared in sarif.rs static metadata all have anchors on the page.
+        declared = set(re.findall(r'^\s*id:\s*"([a-z_]+)"', sarif_rs, flags=re.MULTILINE))
+        self.assertTrue(declared, "no RULE_DOCS ids parsed from sarif.rs")
+        for rid in declared:
+            self.assertIn(f"rule-{rid}", self.parser.ids, f"declared rule {rid} lacks Pages anchor")
 
 
 if __name__ == "__main__":

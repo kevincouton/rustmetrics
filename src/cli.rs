@@ -1,6 +1,17 @@
 use crate::config::ExitCodeMode;
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use std::path::PathBuf;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, ValueEnum)]
+pub enum ColorChoice {
+    /// Color only on an interactive terminal for `human` output, respecting `NO_COLOR`.
+    #[default]
+    Auto,
+    /// Force ANSI color on `human` output (never on machine formats or `-o` files).
+    Always,
+    /// Never emit ANSI color escapes.
+    Never,
+}
 
 #[derive(Debug, Parser)]
 #[command(name = "rustmetrics", version)]
@@ -12,7 +23,7 @@ pub struct Args {
     #[arg(default_value = ".")]
     pub crate_root: PathBuf,
 
-    /// Output format: human, json, markdown (or md), html, sarif, or agent (alias llm).
+    /// Output format: human, json, junit, markdown (or md), html, sarif, or agent (alias llm).
     #[arg(short, long, default_value = "human")]
     pub format: String,
 
@@ -56,6 +67,14 @@ pub struct Args {
     #[arg(long)]
     pub include_snippets: bool,
 
+    /// Emit GitHub Actions workflow commands (`::error` / `::warning` / `::notice`) to stderr only.
+    #[arg(long)]
+    pub annotate: bool,
+
+    /// ANSI color control for human output: auto (TTY + NO_COLOR aware), always, or never.
+    #[arg(long, value_enum, default_value_t = ColorChoice::Auto, value_name = "WHEN")]
+    pub color: ColorChoice,
+
     /// Path to a TOML configuration file.
     #[arg(short, long)]
     pub config: Option<PathBuf>,
@@ -91,6 +110,10 @@ pub struct Args {
     /// Reject unknown TOML keys (defaults to true; --strict-config=false opts out).
     #[arg(long, num_args = 0..=1, default_missing_value = "true", value_name = "BOOL")]
     pub strict_config: Option<bool>,
+
+    /// Continue running remaining providers on failure, emitting partial results and errors[].
+    #[arg(long)]
+    pub partial_on_error: bool,
 
     /// Validate and load config only, print its source path, and exit (exit 2 on error).
     #[arg(long, conflicts_with_all = ["print_effective_config", "config_schema"])]

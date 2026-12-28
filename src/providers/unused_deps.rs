@@ -76,9 +76,15 @@ impl MetricProvider for UnusedDepsProvider {
 
         let stdout = String::from_utf8_lossy(&output.stdout);
         // cargo-machete exits with 1 when unused deps are found and prints JSON.
-        if let Ok(items) = self.parse_json(&stdout) {
-            eprintln!("unused_deps: found {} unused dependency(ies)", items.len());
-            return Ok(ProviderOutput::UnusedDeps(items));
+        match self.parse_json(&stdout) {
+            Ok(items) => {
+                eprintln!("unused_deps: found {} unused dependency(ies)", items.len());
+                return Ok(ProviderOutput::UnusedDeps(items));
+            }
+            Err(parse_err) if output.status.success() => {
+                return Err(parse_err);
+            }
+            Err(_) => {}
         }
 
         Err(MetricError::CommandExit {

@@ -10,6 +10,7 @@ pub const LOWEST_FILES_LIMIT: usize = 10;
 impl MarkdownReporter {
     pub fn render_with_min_lines(&self, report: &Report, min_lines: usize) -> String {
         let mut lines = summary_section(report);
+        lines.extend(errors_section(report));
         lines.extend(violations_section(report));
         lines.extend(lowest_files_section(report, min_lines));
         lines.extend(dead_code_section(report));
@@ -72,6 +73,14 @@ fn pct(rate: f64) -> String {
     format!("{:.1}%", rate * 100.0)
 }
 
+fn metric_row(label: &str, count: usize, failed: bool, provider: &str) -> String {
+    if failed {
+        format!("| {label} | n/a | unevaluated — {provider} provider failed |")
+    } else {
+        format!("| {label} | {count} | |")
+    }
+}
+
 fn summary_section(report: &Report) -> Vec<String> {
     let mut out = vec![
         "## rustmetrics report".to_string(),
@@ -82,7 +91,15 @@ fn summary_section(report: &Report) -> Vec<String> {
         ),
         String::new(),
     ];
-    if report.threshold_violations.is_empty() {
+    if !report.errors.is_empty() {
+        out.push(format!(
+            "**Status:** ⚠️ PARTIAL / INCOMPLETE — {} provider error(s), {} threshold violation(s)",
+            report.errors.len(),
+            report.threshold_violations.len()
+        ));
+        out.push(String::new());
+        out.push("> **Partial results:** failed providers are recorded in the `Errors — partial results` section below and their configured gates were left unevaluated, never treated as passing.".to_string());
+    } else if report.threshold_violations.is_empty() {
         out.push("**Status:** ✅ all configured thresholds passed".to_string());
     } else {
         out.push(format!(
@@ -108,15 +125,22 @@ fn summary_section(report: &Report) -> Vec<String> {
             out.push(format!("| Branch coverage | {branch} | |"));
             out.push(format!("| Function coverage | {function} | |"));
         }
+        None if crate::partial::provider_failed(report, "coverage") => {
+            out.push("| Coverage | n/a | unevaluated — coverage provider failed |".to_string());
+        }
         None => out.push("| Coverage | skipped | |".to_string()),
     }
-    out.push(format!(
-        "| Dead-code items | {} | |",
-        report.dead_code.len()
+    out.push(metric_row(
+        "Dead-code items",
+        report.dead_code.len(),
+        crate::partial::provider_failed(report, "dead_code"),
+        "dead_code",
     ));
-    out.push(format!(
-        "| Functions measured | {} | |",
-        report.function_sizes.len()
+    out.push(metric_row(
+        "Functions measured",
+        report.function_sizes.len(),
+        crate::partial::provider_failed(report, "function_size"),
+        "function_size",
     ));
     if let Some(dc) = &report.diff_coverage {
         out.push(format!(
@@ -127,10 +151,44 @@ fn summary_section(report: &Report) -> Vec<String> {
             dc.lines_changed
         ));
     }
-    out.push(format!(
-        "| Unused Cargo dependencies | {} | |",
-        report.unused_deps.len()
+    out.push(metric_row(
+        "Unused Cargo dependencies",
+        report.unused_deps.len(),
+        crate::partial::provider_failed(report, "unused_deps"),
+        "unused_deps",
     ));
+    out
+}
+
+fn errors_section(report: &Report) -> Vec<String> {
+    if report.errors.is_empty() {
+        return Vec::new();
+    }
+    let mut out = vec![
+        String::new(),
+        "### Errors — partial results".to_string(),
+        String::new(),
+        "Provider failures left the listed thresholds **unevaluated** (not passing):".to_string(),
+        String::new(),
+        "| Provider | Kind | Tool | Message | Remediation | Unevaluated thresholds |".to_string(),
+        "| --- | --- | --- | --- | --- | --- |".to_string(),
+    ];
+    for e in &report.errors {
+        let gates = if e.affected_thresholds.is_empty() {
+            "none configured".to_string()
+        } else {
+            e.affected_thresholds.join(", ")
+        };
+        out.push(format!(
+            "| `{}` | `{}` | `{}` | {} | {} | `{}` |",
+            md_cell(&e.provider),
+            md_cell(&e.kind),
+            md_cell(&e.tool),
+            md_cell(&e.message),
+            md_cell(&e.remediation),
+            md_cell(&gates)
+        ));
+    }
     out
 }
 

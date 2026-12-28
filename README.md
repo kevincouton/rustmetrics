@@ -63,7 +63,7 @@ Common flags:
 | Flag | Description |
 | --- | --- |
 | `CRATE_ROOT` | Path to analyze (default: `.`). |
-| `-f, --format <FORMAT>` | `human` (default), `json`, `markdown` (`md`), `html`, `sarif`, or `agent` (alias `llm`, case-insensitive). Unknown values fail with an error (exit `2` in `standard` mode). |
+| `-f, --format <FORMAT>` | `human` (default), `json`, `junit`, `markdown` (`md`), `html`, `sarif`, or `agent` (alias `llm`, case-insensitive). Unknown values fail with an error (exit `2` in `standard` mode). |
 | `-o, --output <FILE>` | Write report to a file instead of stdout. |
 | `-c, --config <FILE>` | Explicit TOML config path. |
 | `--diff-base <REF>` | Also compute line coverage on changed executable lines vs `<REF>` (see below). |
@@ -73,6 +73,9 @@ Common flags:
 | `--no-dead-code` | Skip the dead-code provider. |
 | `--no-function-size` | Skip the function-size provider. |
 | `--strict-config[=<BOOL>]` | Reject unknown TOML keys (default: `true`; `--strict-config=false` temporarily ignores them with a deprecation warning). |
+| `--partial-on-error` | Keep running other providers when one fails and emit partial results plus `errors[]` (default: off / fail-fast exit `3`). Enables `[runner].partial_on_error` (CLI flag wins over `partial_on_error = false` in file). |
+| `--annotate` | Also emit GitHub Actions workflow commands (`::error`, `::warning`, `::notice`) to **stderr only** after the report is written (stdout and `-o FILE` stay pure). Off by default. |
+| `--color <WHEN>` | Colorize `human` output: `auto` (default: TTY stdout and `NO_COLOR` unset or empty), `always`, or `never`. Machine formats (`json`, `sarif`, `junit`, `markdown`, `html`, `agent`/`llm`) and `-o FILE` never receive ANSI codes. |
 | `--check-config` | Load and validate config only (zero subprocesses), print the resolved source path, and exit. |
 | `--print-effective-config` | Print the fully resolved `Config` as canonical TOML (sorted keys) to stdout and exit. |
 | `--config-schema` | Print the JSON Schema for `rustmetrics.toml` to stdout and exit (for editor autocomplete). |
@@ -94,7 +97,44 @@ In the default `standard` mode (`v0.3.0` and later), rustmetrics uses distinct e
 
 Clap's own argument parser rejects unknown flags and invalid `--exit-code-mode` values with exit code `2` before config loads. Unsupported `--format` values (for example `--format xml`) are validated in code and also exit `2` in standard mode. Config errors include TOML syntax errors, unknown or misplaced keys, invalid threshold ranges (`*_coverage` outside `0.0..=1.0`), `min_branch_coverage` with `branch = false`, and `diff_base` set while `providers.coverage.enabled = false`. Tool failures (`3`) include missing or non-zero provider binaries, failing `cargo check` / `cargo llvm-cov`, and `git diff` against a nonexistent ref. Fail-closed gates from #27 (for example `min_branch_coverage` set when `branch_rate` is `None`/`n/a`) are threshold violations and exit `1`, because the report was produced.
 
-Precedence rule (also used with `--partial-on-error` when added in Wave B): if any configured threshold failed → exit `1`; otherwise if any provider failed (leaving a configured gate unevaluated) → exit `3` (or `4` for timeout). Rustmetrics never returns `0` when a configured gate could not be evaluated.
+Precedence rule for provider failures: if any configured threshold failed (including fail-closed gates on metrics that **were** measured, such as `branch_rate: None`) → exit `1`; otherwise if any provider failed (leaving a configured gate unevaluated) → exit `3` (or `4` for timeout). Rustmetrics never returns `0` when a configured gate could not be evaluated, unless the loud opt-in `partial_on_error_fail_open = true` is explicitly configured (see below).
+
+### Partial results on provider failure (`--partial-on-error`)
+
+By default (`partial_on_error = false`), rustmetrics is **fail-fast**: the first failing provider (or failing diff-coverage `git` / `cargo llvm-cov` command) aborts the run with exit `3` and actionable `remediation:` text on stderr, with no report emitted.
+
+With `--partial-on-error` (or `[runner] partial_on_error = true` in TOML), a failing provider does not block the remaining providers. Rustmetrics:
+
+- records a structured `ProviderErrorInfo` object in `Report.errors` (JSON key `errors`, omitted entirely from JSON when empty), with fields `provider` (`coverage`, `dead_code`, `function_size`, `unused_deps`), `kind`, `tool`, `message`, `remediation`, and `affected_thresholds`;
+- `kind` vocabulary: `"tool_not_found"` (binary missing on PATH / nonexistent command), `"execution_failed"` (non-zero exit / spawn error / diff git failure), `"parse_failed"` (unparseable tool output), and `"timeout"` (reserved for provider timeouts; exits `4`). `CommandExit` messages include the **last 20 lines of stderr** bounded to **≤ 2000 characters** so huge compiler logs never flood LLM context;
+- `affected_thresholds` lists **only the thresholds configured in `[thresholds]`** that depend on the failed provider (for example `max_unused_deps` for a failed `unused_deps` run, or `min_line_coverage` / `min_branch_coverage` / `min_function_coverage` for a failed `coverage` run). Diff-coverage collection failures list `min_diff_coverage`;
+- **never evaluates affected gates on missing/empty data**: an affected gate is left *unevaluated* (listed under `errors[].affected_thresholds`), not counted as passing and not emitted as a fake measured violation. Unaffected providers' thresholds — including `None` fail-closed checks like `min_branch_coverage` when branch data was not reported by a succeeded coverage run — still evaluate normally;
+- surfaces the errors section prominently in `human`, `markdown`, `html`, and as `ruleId: "provider_error"` (`level: "error"`) results in `sarif` (declared in `driver.rules`); Markdown/HTML also show `n/a` / `unevaluated` instead of `0` or `skipped` for failed provider metrics, and `branch_rate: None` still renders as `n/a`;
+- prints plain `provider error (<name>): ...` lines plus remediation and unevaluated thresholds to **stderr only** — **stdout stays pure and parses cleanly** as JSON / SARIF / Markdown / HTML (`-o FILE` writes the partial report to `FILE` with stdout empty), then exits according to the exact precedence table below.
+
+Exact exit-code precedence in partial mode (standard mode; `--exit-code-mode legacy` then maps any non-zero result to `1`):
+
+| Priority | Condition | Exit code |
+| --- | --- | --- |
+| 1 | Config / CLI error (bad TOML, unknown `[runner]` key, invalid `--format`) — checked **before** providers run; `--partial-on-error` never swallows config errors | `2` |
+| 2 | No config error; partial run produced ≥1 measured threshold violation (including fail-closed `None` metric gates on succeeded providers), even if a provider also failed | `1` |
+| 3 | No threshold violation; at least one provider/diff failure is a timeout (`kind == "timeout"`) | `4` (never swallowed by fail-open) |
+| 4 | No threshold violation and no timeout; ≥1 provider failed — **default** (`partial_on_error_fail_open = false`) | `3` (never silently `0`) |
+| 5 | Same as 4, but explicit `[runner] partial_on_error_fail_open = true` opt-in | `0` **with a loud `WARNING` on stderr** naming the unevaluated gates (never default) |
+| — | Partial run with `errors` empty and no violations | `0` |
+
+`[runner]` is a TOML **table**, so place it alongside `[thresholds]` / `[providers]` — never put bare `partial_on_error = true` at top level *after* a `[table]` header (TOML would attach it to that preceding table, where strict validation rejects it). Precedence is CLI > file > default `false`: passing `--partial-on-error` forces partial mode on even when the config file leaves `partial_on_error = false`, and `[runner] partial_on_error = true` enables partial mode without a CLI flag.
+
+```toml
+# Example partial-on-error configuration (note: [runner] is a table header):
+[runner]
+partial_on_error = true
+# Loud opt-in ONLY — exits 0 on non-timeout tool failure with no violations even
+# though listed gates were left unevaluated. Defaults to false; keep it false in CI.
+partial_on_error_fail_open = false
+```
+
+**Composition with `action.yml`:** with `--partial-on-error` configured (via TOML or args), a partial run with unevaluated gates and no measured violation exits `3` (or `4` on timeout). In the composite action this **fails the job by default** (`continue-on-tool-error: "false"`), which is the safe fail-closed behavior. `fail-on-violation: "false"` swallows **only** exit `1` (measured violations); `continue-on-tool-error: "true"` explicitly tolerates `2`/`3`/`4` and must only be set deliberately. Setting `partial_on_error_fail_open = true` is the only way a failed-gate partial run exits `0`.
 
 ```bash
 rustmetrics . --format agent --output report.llm.md
@@ -305,6 +345,45 @@ steps:
 ```
 
 With a `rustmetrics.toml` that sets `min_diff_coverage = 0.80` and `max_unused_deps = 0` (and `[providers.unused_deps] enabled = true`), this gate runs automatically on every PR.
+
+### JUnit XML (`--format junit`) and inline annotations (`--annotate`)
+
+`--format junit` emits deterministic JUnit XML (`<testsuites name="rustmetrics">` wrapping a single `<testsuite name="rustmetrics">`, `time="0"`, no timestamps) compatible with GitLab CI `artifacts:reports:junit` and other JUnit readers:
+
+- `<failure message="..." type="...">` for each measured threshold violation (`failures` equals the number of `threshold_violations`), and `<error message="..." type="...">` for each provider error in `errors[]` (`errors` equals `errors.len()`);
+- passing `<testcase>` pseudo-cases (`coverage_gate`, `function_size_gate`, `dead_code_gate`, `unused_deps_gate`, `diff_coverage_gate`) **only for gate groups that are actually configured (threshold set + provider enabled) and measured passing** — groups with measured violations emit their individual `<failure>` testcases instead of a group pseudo-case;
+- `<skipped/>` pseudo-cases for groups that cannot truthfully report a pass: `<skipped message="gate not configured or provider disabled"/>` for unconfigured/unset or disabled gates (e.g. `diff_coverage_gate` when `min_diff_coverage` is unset), and `<skipped message="unevaluated due to provider failure"/>` for gate groups left unevaluated by a failed provider (`--partial-on-error`); the `tests`/`failures`/`errors`/`skipped` attributes always equal the actual `<testcase>` / child element counts;
+- all five XML entities are escaped, XML-1.0-invalid characters (including ANSI `ESC`) are replaced with a space, and line breaks in attributes use character references.
+
+GitLab CI example (use `when: always` so partial/failing reports still upload):
+
+```yaml
+rustmetrics:
+  stage: test
+  script:
+    - rustmetrics . --format junit --output rustmetrics-junit.xml
+  artifacts:
+    when: always
+    reports:
+      junit: rustmetrics-junit.xml
+```
+
+On **free-plan private repositories without GitHub Advanced Security / Code Scanning**, SARIF upload is unavailable, so pass `--annotate` to surface findings as inline workflow commands in the job log and on the PR diff:
+
+```bash
+rustmetrics . --format markdown --annotate --output summary.md >> "$GITHUB_STEP_SUMMARY"
+```
+
+- Annotations are written to **stderr only** after the report payload is written, so `--output` files, `$GITHUB_STEP_SUMMARY` appends, and stdout JSON/SARIF/JUnit stay byte-for-byte pure. Exit codes are unchanged (including exit `3` on partial runs with `--partial-on-error`, which still annotates provider errors).
+- Escaping follows GitHub workflow-command rules: in message data `%` → `%25`, `\r` → `%0D`, `\n` → `%0A`; in property values (`file=`, `title=`) additionally `,` → `%2C` and `:` → `%3A`.
+- Levels: `::error` for threshold violations and provider errors, `::warning` for informational `dead_code` / `unused_deps` items, and `file=...,line=...` properties when the finding has a source location (violations without a file use `title=rustmetrics::<threshold>`).
+- Output is capped at **10 annotations**; when more findings exist, one trailing `::notice::…and N more findings; see Job Summary / report.html` line reports how many were omitted.
+
+> Composite `action.yml` wiring: an `annotate` input on the composite action is intentionally deferred to **#51 / B2b-2** and is **not** wired on this branch. B2b-2 should pass `--annotate` in the `run-metrics` `ARGS` array (recommended default `"true"`) — because annotations go to stderr, the Markdown `$GITHUB_STEP_SUMMARY` written via `--format markdown --output` is unaffected.
+
+### SARIF for GitHub Code Scanning (`--format sarif`)
+
+SARIF 2.1.0 output includes stable `partialFingerprints["rustmetrics/v1"]` (16-hex FNV-1a 64-bit) so GitHub Code Scanning deduplicates alerts across line shifts: code findings hash `ruleId` + relative POSIX `artifactLocation.uri` + function name (excluding line numbers), while `provider_error` results hash `provider_error` + provider + kind + tool + message. When a violation has no matching function entry, the symbol fallback uses a leading config-key prefix from `detail` (for `gate_loosened` like `min_line_coverage: base 0.8 -> current 0.5`, keeping distinct loosened gates in the same `rustmetrics.toml` distinct and line-shift stable), then `line-<line>` for other located findings, then a hash of normalized `detail` for file-wide findings. Every result carries a `locations` region (`startLine >= 1`, `startColumn >= 1`), falling back to `Cargo.toml` line 1 for project-wide violations and provider errors. Threshold/informational severities are `error` for threshold violations and `provider_error`, and `warning` for informational `dead_code` / `unused_deps`. Every rule in `tool.driver.rules` (including dynamically inserted unknown rules such as `gate_loosened`) has a `helpUri` of `https://kevincouton.github.io/rustmetrics/#rules` (the Rules reference table on GitHub Pages has matching `#rule-<id>` anchors). In JSON output, function-size `threshold_violations` now also carry `file` and `line`.
 
 ### CI on `kevincouton/rustmetrics` itself
 
