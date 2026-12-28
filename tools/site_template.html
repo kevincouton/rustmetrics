@@ -185,7 +185,7 @@ tar -xzf rustmetrics-__VERSION__-x86_64-unknown-linux-musl.tar.gz</code></pre></
 
     <div class="grid-3">
       <div class="card stat"><div class="lbl">Line coverage</div><div class="num">__COV_PCT__%</div><div class="muted">Branch: __BRANCH_PCT__ · Function: __FUNC_PCT__</div></div>
-      <div class="card stat"><div class="lbl">Branch / function cov</div><div class="num" style="font-size:24px">__BRANCH_PCT__ / __FUNC_PCT__</div><div class="muted">from llvm-cov --summary-only</div></div>
+      <div class="card stat"><div class="lbl">Branch / function cov</div><div class="num" style="font-size:24px">__BRANCH_PCT__ / __FUNC_PCT__</div><div class="muted">from llvm-cov --json totals</div></div>
       <div class="card stat"><div class="lbl">Threshold simulator</div><div class="num" id="sim-count" style="font-size:24px">—</div><div class="muted" id="sim-detail">adjust sliders below</div></div>
     </div>
 
@@ -316,6 +316,8 @@ tar -xzf rustmetrics-__VERSION__-x86_64-unknown-linux-musl.tar.gz</code></pre></
     <p class="muted" style="font-size:13.5px">Lookup order: <code>--config</code> path → <code>.rustmetrics.toml</code> in crate root → <code>rustmetrics.toml</code> in crate root → CWD fallback → built-in defaults. Top-level keys like <code>diff_base</code> and <code>strict_config</code> must appear before any <code>[table]</code> header in TOML (misplaced keys and typos are rejected with targeted hints). Coverage <code>branch</code> defaults to <code>true</code> (passes <code>--branch</code> to llvm-cov; llvm-cov requires nightly for branch instrumentation, so on stable rustmetrics warns and retries line-only rather than failing or reporting fake 0.0%); <code>branch_rate: null</code> means not measured (rendered <code>n/a</code>, never 0.0%), and <code>min_branch_coverage</code> requires <code>branch = true</code> plus nightly branch counters.</p>
     <div class="code-wrap"><pre><code># strict_config = true  # default: reject unknown keys
 diff_base = "origin/main"  # optional default base for diff coverage
+diff_mode = "working-tree" # "working-tree" (two-dot &lt;base&gt;) or "merge-base" (git merge-base &lt;base&gt; HEAD)
+include_untracked = false  # opt in to untracked .rs files (intersected with executable line hits)
 
 [providers]
 coverage = { enabled = true, command = "cargo-llvm-cov", branch = true }
@@ -389,7 +391,7 @@ max_unused_deps = 0</code></pre></div>
   <section id="limits">
     <h2>Known limitations — read before adopting</h2>
     <ul class="clean">
-      <li><strong>Diff coverage measures changed executable lines:</strong> default gates apply to aggregate rates, but <code>min_diff_coverage</code> / <code>--diff-base</code> also gate changed lines present in LCOV <code>DA</code> records. Diff coverage runs its own <code>cargo llvm-cov --lcov</code> pass (extra test run time), and its per-line sum can differ slightly from cargo-llvm-cov's summary totals. Brownfield repos should start with a ratchet baseline.</li>
+      <li><strong>Diff coverage measures changed executable lines from the same single pass:</strong> <code>min_diff_coverage</code> / <code>--diff-base</code> intersect git <code>+</code> line numbers with LLVM's per-line segment table (matching LCOV <code>DA</code> records) derived from the single full <code>cargo llvm-cov --json</code> pass — tests do not run a second time. Note whole-crate summary totals count per-function line records and can differ slightly from whole-line segment sums. Choose two-dot <code>working-tree</code> or <code>merge-base</code> semantics via <code>diff_mode</code> / <code>--diff-merge-base</code>, opt into untracked files with <code>include_untracked</code>, or replay a saved artifact with <code>--coverage-report</code>. Brownfield repos should start with a ratchet baseline.</li>
       <li><strong>Public API items &amp; tool prerequisites:</strong> rustc's <code>dead_code</code> lint does not flag reachable <code>pub</code> items in a library crate. Unused-dependency checks delegate to <code>cargo-machete</code>, which must be installed separately (or via the action's <code>install-machete: "true"</code>). Coverage requires <code>cargo-llvm-cov</code>.</li>
       <li><strong>Dead-code build cost:</strong> runs <code>cargo check --workspace --all-targets</code> in an isolated <code>target/rustmetrics-dead-code</code> target directory so your normal build fingerprint is never invalidated. First run compiles check metadata; subsequent runs are cached.</li>
       <li><strong>Coverage toolchain:</strong> coverage requires <code>cargo llvm-cov</code> installed on the runner. Use <code>--no-coverage</code> for size/dead-code-only checks.</li>

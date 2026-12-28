@@ -583,7 +583,7 @@ fn partial_all_reporters_surface_errors_and_output_file_keeps_stdout_empty() {
 
 #[cfg(unix)]
 #[test]
-fn partial_bad_diff_ref_records_unevaluated_diff_gate_and_exits_3_not_1() {
+fn partial_bad_diff_ref_preflights_before_providers_and_never_fails_open() {
     let dir = tempfile::tempdir().unwrap();
     let git = |args: &[&str]| {
         let out = StdCommand::new("git")
@@ -608,29 +608,53 @@ fn partial_bad_diff_ref_records_unevaluated_diff_gate_and_exits_3_not_1() {
         "-m",
         "init",
     ]);
-    let cfg = write_cfg(dir.path(), "[thresholds]\nmin_diff_coverage = 0.8\n");
-    let assert = bin_in(dir.path())
-        .args([
-            "--config",
-            cfg.to_str().unwrap(),
-            "--diff-base",
-            "refs/heads/does-not-exist-b2a",
-            "--no-coverage",
-            "--no-dead-code",
-            "--no-function-size",
-            "--format",
-            "json",
-            "--partial-on-error",
-        ])
-        .arg(dir.path())
-        .assert()
-        .code(3);
-    let report: Report = serde_json::from_slice(&assert.get_output().stdout).unwrap();
-    assert!(report.threshold_violations.is_empty());
-    assert_eq!(report.errors.len(), 1);
-    assert_eq!(
-        report.errors[0].affected_thresholds,
-        vec!["min_diff_coverage"]
+    let sentinel = dir.path().join("coverage-spawned");
+    let script = write_script(
+        dir.path(),
+        "cov-sentinel.sh",
+        &format!("#!/bin/sh\ntouch '{}'\nexit 0\n", sentinel.display()),
+    );
+    let cfg = write_cfg(
+        dir.path(),
+        &format!(
+            "[providers.coverage]\nenabled = true\ncommand = '{}'\n\n[runner]\npartial_on_error = true\npartial_on_error_fail_open = true\n\n[thresholds]\nmin_diff_coverage = 0.8\n",
+            script.display()
+        ),
+    );
+    for (mode_args, expected_code) in [
+        (Vec::<&str>::new(), 3),
+        (vec!["--exit-code-mode", "legacy"], 1),
+    ] {
+        let out = bin_in(dir.path())
+            .args([
+                "--config",
+                cfg.to_str().unwrap(),
+                "--diff-base",
+                "refs/heads/does-not-exist-b2a",
+                "--no-dead-code",
+                "--no-function-size",
+            ])
+            .args(&mode_args)
+            .arg(dir.path())
+            .output()
+            .unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(expected_code),
+            "stderr: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(
+            out.stdout.is_empty(),
+            "preflight must not emit partial report"
+        );
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.contains("does-not-exist-b2a"), "{stderr}");
+        assert!(stderr.contains("remediation"), "{stderr}");
+    }
+    assert!(
+        !sentinel.exists(),
+        "coverage command must never be spawned for bad diff ref preflight"
     );
 }
 

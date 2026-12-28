@@ -82,15 +82,17 @@ pub fn from_metric_error(
 
 pub fn from_diff_error(detail: &str, config: &Config) -> ProviderErrorInfo {
     let is_git = detail.contains("git diff") || detail.contains("git rev-parse");
+    let tool = if detail.contains("--coverage-report") {
+        "coverage artifact"
+    } else if is_git {
+        "git"
+    } else {
+        "cargo llvm-cov --lcov"
+    };
     ProviderErrorInfo {
         provider: "coverage".to_string(),
         kind: KIND_EXECUTION_FAILED.to_string(),
-        tool: if is_git {
-            "git"
-        } else {
-            "cargo llvm-cov --lcov"
-        }
-        .to_string(),
+        tool: tool.to_string(),
         message: detail.chars().take(2000).collect(),
         remediation: DIFF_REMEDIATION.to_string(),
         affected_thresholds: diff_affected_thresholds(config),

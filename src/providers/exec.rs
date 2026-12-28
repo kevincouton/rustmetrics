@@ -78,19 +78,86 @@ pub fn push_unique_flag(args: &mut Vec<String>, flag: &str) {
 /// Append discrete argv items before any positional `--` separator (never shell-split).
 /// Rustmetrics-owned singleton flags already present before `--` are skipped; value-bearing
 /// repeatable flags (`--features`, `--exclude`, etc.) are never deduplicated.
+///
+/// If `extra` contains a literal `"--"`, items before the first `"--"` follow the rule above,
+/// while ALL items after the first `"--"` are appended verbatim at the very end of `args`
+/// (no singleton dedup, no reordering). A single `--` separator is added at the boundary
+/// only if `args` does not already contain one.
 pub fn push_extra_args(args: &mut Vec<String>, extra: &[String]) {
-    for item in extra {
+    let dd_pos = extra.iter().position(|item| item == "--");
+    let pre_end = dd_pos.unwrap_or(extra.len());
+    for item in &extra[..pre_end] {
         let dup_singleton = RUSTMETRICS_SINGLETON_FLAGS.contains(&item.as_str())
             && has_flag_before_separator(args, item);
         if !dup_singleton {
             push_before_separator(args, [item.clone()]);
         }
     }
+    if let Some(pos) = dd_pos {
+        if !args.iter().any(|item| item == "--") {
+            args.push("--".to_string());
+        }
+        args.extend(extra[pos + 1..].iter().cloned());
+    }
 }
 
 fn has_flag_before_separator(args: &[String], flag: &str) -> bool {
     let end = args.iter().position(|a| a == "--").unwrap_or(args.len());
     args[..end].iter().any(|a| a == flag)
+}
+
+#[cfg(test)]
+mod extra_args_tests {
+    use super::*;
+
+    fn strings(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| (*s).to_string()).collect()
+    }
+
+    #[test]
+    fn extra_args_literal_double_dash_appends_runner_args_verbatim() {
+        let mut args = strings(&["llvm-cov", "--json"]);
+        push_extra_args(
+            &mut args,
+            &strings(&["--features", "foo", "--", "--nocapture", "--test-threads=1"]),
+        );
+        assert_eq!(
+            args,
+            strings(&[
+                "llvm-cov",
+                "--json",
+                "--features",
+                "foo",
+                "--",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+        );
+    }
+
+    #[test]
+    fn extra_args_after_double_dash_bypass_singleton_dedup_and_preserve_existing_dd() {
+        let mut args = strings(&["llvm-cov", "--json", "--", "--test-threads=2"]);
+        push_extra_args(
+            &mut args,
+            &strings(&["--json", "--", "--json", "--nocapture"]),
+        );
+        assert_eq!(
+            args,
+            strings(&[
+                "llvm-cov",
+                "--json",
+                "--",
+                "--test-threads=2",
+                "--json",
+                "--nocapture",
+            ])
+        );
+
+        let mut pre = strings(&["llvm-cov", "--json"]);
+        push_extra_args(&mut pre, &strings(&["--", "--json"]));
+        assert_eq!(pre, strings(&["llvm-cov", "--json", "--", "--json"]));
+    }
 }
 
 fn push_before_separator(args: &mut Vec<String>, items: impl IntoIterator<Item = String>) {
@@ -107,6 +174,26 @@ fn map_spawn_error(program: &str, label: &str, err: std::io::Error) -> MetricErr
         MetricError::CommandFailed {
             command: label.to_string(),
             source: err,
+        }
+    }
+}
+
+/// Retry transient `ETXTBSY` (`ExecutableFileBusy`) on script spawn: under parallel
+/// test processes or CI shells another process may briefly hold an inherited write fd.
+fn spawn_with_etxtbsy_retry(
+    cmd: &mut Command,
+    program: &str,
+    label: &str,
+) -> Result<std::process::Child, MetricError> {
+    let mut attempt = 0u32;
+    loop {
+        match cmd.spawn() {
+            Ok(child) => return Ok(child),
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && attempt < 10 => {
+                attempt += 1;
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Err(e) => return Err(map_spawn_error(program, label, e)),
         }
     }
 }
@@ -321,9 +408,7 @@ pub fn run_command_with_timeout(
     configure_process_group(cmd);
 
     let program = cmd.get_program().to_string_lossy().into_owned();
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| map_spawn_error(&program, label, e))?;
+    let mut child = spawn_with_etxtbsy_retry(cmd, &program, label)?;
     let stdout_pipe = child.stdout.take().map(spawn_reader);
     let stderr_pipe = child.stderr.take().map(spawn_reader);
 
@@ -410,6 +495,25 @@ mod tests {
         std::fs::write(&path, body).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         path.to_string_lossy().into_owned()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn spawn_retries_transient_executable_file_busy() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = write_script(dir.path(), "busy.sh", "#!/bin/sh\nexit 0\n");
+        let writer = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&script)
+            .unwrap();
+        let handle = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(120));
+            drop(writer);
+        });
+        let out = run_command_with_timeout(&mut Command::new(&script), &script, "busy-test", 5)
+            .expect("spawn should retry ETXTBSY until writer closes");
+        handle.join().unwrap();
+        assert!(out.status.success());
     }
 
     #[cfg(unix)]

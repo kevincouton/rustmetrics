@@ -202,7 +202,11 @@ fn extra_args_and_command_argv_pass_discrete_argv_to_wrapper() {
         .with_branch_flag(false)
         .with_extra_args(vec!["--all-features".into(), "--features foo".into()]);
     let out = provider.collect(dir.path()).unwrap();
-    assert!(matches!(out, ProviderOutput::Coverage(_)));
+    assert!(matches!(
+        out,
+        ProviderOutput::CoverageDetailed { ref summary, .. }
+            if (summary.line_rate - 0.9).abs() < f64::EPSILON
+    ));
     let logged: Vec<String> = std::fs::read_to_string(&log)
         .unwrap()
         .lines()

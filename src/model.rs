@@ -235,6 +235,12 @@ pub struct ReportMeta {
     pub git_commit: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timings_ms: Option<TimingsMs>,
+    /// Logical coverage passes run by rustmetrics (a `--branch` pass that falls back
+    /// after nightly rejection counts as 1 logical pass; `0` when replaying
+    /// `--coverage-report` or when coverage is not run without a standalone diff pass;
+    /// a standalone LCOV diff fallback pass adds to the count).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coverage_invocations: Option<u32>,
     pub truncated: bool,
 }
 

@@ -166,6 +166,13 @@ pub fn stderr_tail(stderr: &str, max_lines: usize, max_chars: usize) -> String {
 pub enum ProviderOutput {
     Coverage(CoverageSummary),
     CoverageWithFiles(CoverageSummary, Vec<FileCoverage>),
+    /// Single-pass full JSON result: summary, optional per-file rows, and per-line segment hits
+    /// (`None` when the tool emitted no non-empty segments, e.g. a summary-only custom stub).
+    CoverageDetailed {
+        summary: CoverageSummary,
+        files: Option<Vec<FileCoverage>>,
+        line_hits: Option<coverage::LineHitMap>,
+    },
     DeadCode(Vec<DeadCodeItem>),
     FunctionSizes(Vec<FunctionMetric>),
     UnusedDeps(Vec<UnusedDependency>),

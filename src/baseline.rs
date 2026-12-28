@@ -297,7 +297,16 @@ fn verify_spliced_config(
 pub fn run_from_cli(config: &Config, args: &Args, mode: ExitCodeMode) -> Result<crate::RunStatus> {
     let opts = BaselineOptions::from_args(args, mode).map_err(anyhow::Error::new)?;
     let target = resolve_baseline_target(args, mode).map_err(anyhow::Error::new)?;
-    let runner = crate::Runner::new(config.clone(), args.clone());
+    let mut baseline_config = config.clone();
+    let mut baseline_args = args.clone();
+    // Unless pinning `min_diff_coverage`, baseline measurement must not require git or
+    // spawn diff coverage even when `diff_base` / `min_diff_coverage` are set in TOML.
+    if !opts.keys.iter().any(|key| key == "min_diff_coverage") {
+        baseline_config.diff_base = None;
+        baseline_config.thresholds.min_diff_coverage = None;
+        baseline_args.diff_base = None;
+    }
+    let runner = crate::Runner::new(baseline_config, baseline_args);
     let report = runner.run()?;
     let strict_config = args.strict_config.unwrap_or(config.strict_config);
     run_update(config, &report, mode, &target, &opts, strict_config)?;

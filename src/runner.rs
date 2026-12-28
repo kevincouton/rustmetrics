@@ -1,8 +1,8 @@
 use crate::cli::Args;
-use crate::config::{Config, ExitCodeMode};
-use crate::diff::DiffOptions;
+use crate::config::{Config, DiffMode, ExitCodeMode};
+use crate::diff::{DiffOptions, LineHitMap};
 use crate::errors::{ExitError, DIFF_REMEDIATION, TIMEOUT_REMEDIATION};
-use crate::model::{display_path, Report, ReportMeta, ThresholdViolation, TimingsMs};
+use crate::model::{display_path, DiffCoverage, Report, ReportMeta, ThresholdViolation, TimingsMs};
 use crate::partial;
 use crate::providers::exec::CargoOptions;
 use crate::providers::{
@@ -12,8 +12,18 @@ use crate::providers::{
 use anyhow::Result;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
+
+const SUMMARY_ONLY_DIFF_MSG: &str = "diff coverage requires per-line segments, but --coverage-report (or live coverage) has summary-only JSON with no non-empty files[].segments; regenerate full JSON with `cargo llvm-cov --json` WITHOUT `--summary-only` and pass it to --coverage-report";
+const SUMMARY_ONLY_DIFF_REMEDIATION: &str = "regenerate the artifact on the same checkout with `cargo llvm-cov --json` (omit `--summary-only`) and pass that file to --coverage-report";
+
+#[derive(Default)]
+struct CoveragePassState {
+    line_hits: Option<LineHitMap>,
+    failed: bool,
+}
 
 pub struct Runner {
     pub providers: Vec<Arc<dyn MetricProvider>>,
@@ -21,6 +31,8 @@ pub struct Runner {
     crate_root: PathBuf,
     format: String,
     diff_base_override: Option<String>,
+    coverage_report: Option<PathBuf>,
+    coverage_invocations: Arc<AtomicU32>,
     exit_mode: ExitCodeMode,
     diff_options: DiffOptions,
     file_filter: Option<String>,
@@ -36,7 +48,8 @@ impl Runner {
             config.runner.partial_on_error = true;
         }
         let cargo = CargoOptions::from_config_and_cli(&config.cargo, args.offline, args.frozen);
-        let providers = build_providers(&config, &args, &cargo);
+        let coverage_invocations = Arc::new(AtomicU32::new(0));
+        let providers = build_providers(&config, &args, &cargo, &coverage_invocations);
         let diff_options = diff_options_for(&config, &args, cargo);
         Self {
             providers,
@@ -44,6 +57,8 @@ impl Runner {
             crate_root: args.crate_root,
             format: args.format,
             diff_base_override: args.diff_base,
+            coverage_report: args.coverage_report,
+            coverage_invocations,
             exit_mode,
             diff_options,
             file_filter: args.file_filter,
@@ -57,13 +72,22 @@ impl Runner {
     }
 
     pub fn run(&self) -> Result<Report> {
+        self.preflight_diff_base()?;
         let mut report = Report::new(self.crate_root.clone());
         self.init_meta(&mut report);
         let mut unevaluated = BTreeSet::new();
-        self.collect_providers(&mut report, &mut unevaluated)?;
+        let mut cov_state = CoveragePassState::default();
+        self.collect_providers(&mut report, &mut unevaluated, &mut cov_state)?;
         normalize_report_paths(&mut report);
         self.apply_file_filter(&mut report);
-        self.attach_diff_coverage(&mut report, &mut unevaluated)?;
+        let extra = self.attach_diff_coverage(&mut report, &mut unevaluated, &cov_state)?;
+        if let Some(meta) = report.meta.as_mut() {
+            let count = self
+                .coverage_invocations
+                .load(Ordering::Relaxed)
+                .saturating_add(extra);
+            meta.coverage_invocations = Some(count);
+        }
         apply_thresholds(&mut report, &self.config, &unevaluated);
         Ok(report)
     }
@@ -78,6 +102,7 @@ impl Runner {
             git_commit: option_env!("RUSTMETRICS_GIT_COMMIT").map(str::to_string),
             timings_ms: self.include_timings.then(TimingsMs::default),
             truncated: false,
+            coverage_invocations: None,
         });
     }
 
@@ -85,18 +110,28 @@ impl Runner {
         &self,
         report: &mut Report,
         unevaluated: &mut BTreeSet<String>,
+        cov_state: &mut CoveragePassState,
     ) -> Result<()> {
         for provider in &self.providers {
             let started = Instant::now();
             let collected = provider.collect(&self.crate_root);
             self.record_timing(report, provider.name(), started.elapsed().as_millis());
             match collected {
-                Ok(output) => absorb_output(report, output),
+                Ok(output) => absorb_output(report, output, cov_state),
                 Err(e) if !self.config.runner.partial_on_error => {
                     return Err(self.fail_fast_error(provider.name(), &e).into());
                 }
                 Err(e) => {
-                    let info = partial::from_metric_error(provider.name(), &e, &self.config);
+                    let mut info = partial::from_metric_error(provider.name(), &e, &self.config);
+                    if provider.name() == "coverage" {
+                        cov_state.failed = true;
+                        if self.want_diff() {
+                            extend_unique(
+                                &mut info.affected_thresholds,
+                                partial::diff_affected_thresholds(&self.config),
+                            );
+                        }
+                    }
                     unevaluated.extend(info.affected_thresholds.iter().cloned());
                     report.errors.push(info);
                 }
@@ -159,30 +194,131 @@ impl Runner {
         }
     }
 
+    fn want_diff(&self) -> bool {
+        self.diff_base_override.is_some()
+            || self.config.diff_base.is_some()
+            || self.config.thresholds.min_diff_coverage.is_some()
+    }
+
+    /// Validate diff base ref (and merge-base with `HEAD` in merge-base mode) BEFORE
+    /// running providers or spawning live coverage. Placed inside `Runner::run` so
+    /// early-exit paths in `lib.rs` never trigger git (`--update-baseline` clears diff
+    /// config before `Runner::new` unless pinning `min_diff_coverage`). Never routed
+    /// through partial-on-error so bad refs are never swallowed by fail-open.
+    fn preflight_diff_base(&self) -> Result<()> {
+        if !self.want_diff() {
+            return Ok(());
+        }
+        let base = crate::diff::resolve_base_ref(&self.crate_root, self.configured_diff_base());
+        crate::diff::preflight_diff_base(&self.crate_root, &base, self.diff_options.diff_mode)
+            .map(|_| ())
+            .map_err(|e| diff_error_exit(&e, self.exit_mode).into())
+    }
+
+    fn shared_line_hits(
+        &self,
+        cov_state: &CoveragePassState,
+    ) -> Result<Option<LineHitMap>, MetricError> {
+        if let Some(hits) = &cov_state.line_hits {
+            return Ok(Some(hits.clone()));
+        }
+        match &self.coverage_report {
+            Some(path) => CoverageProvider::line_hits_from_report(path, &self.crate_root),
+            None => Ok(None),
+        }
+    }
+
+    /// Returns how many standalone diff LCOV passes were spawned (0 on single-pass sharing).
     fn attach_diff_coverage(
         &self,
         report: &mut Report,
         unevaluated: &mut BTreeSet<String>,
-    ) -> Result<()> {
-        let want_diff = self.diff_base_override.is_some()
-            || self.config.diff_base.is_some()
-            || self.config.thresholds.min_diff_coverage.is_some();
-        if !want_diff {
-            return Ok(());
+        cov_state: &CoveragePassState,
+    ) -> Result<u32> {
+        if !self.want_diff() || cov_state.failed {
+            // Coverage failure in partial mode already unevaluates diff gates on its own error.
+            return Ok(0);
         }
-        let configured = self
-            .diff_base_override
-            .as_deref()
-            .or(self.config.diff_base.as_deref());
-        let base = crate::diff::resolve_base_ref(&self.crate_root, configured);
         let started = Instant::now();
+        let shared_hits = match self.shared_line_hits(cov_state) {
+            Ok(hits) => hits,
+            Err(e) => {
+                self.record_diff_timing(report, started.elapsed().as_millis());
+                return self.handle_diff_outcome(
+                    Err(anyhow::Error::new(e)),
+                    0,
+                    report,
+                    unevaluated,
+                );
+            }
+        };
+        if let Some(hits) = shared_hits {
+            let collected = crate::diff::collect_from_line_hits(
+                &self.crate_root,
+                &crate::diff::resolve_base_ref(&self.crate_root, self.configured_diff_base()),
+                &hits,
+                &self.diff_options,
+            );
+            self.record_diff_timing(report, started.elapsed().as_millis());
+            return self.handle_diff_outcome(collected, 0, report, unevaluated);
+        }
+        if self.coverage_report.is_some() {
+            self.record_diff_timing(report, started.elapsed().as_millis());
+            return self.summary_only_diff_error(report, unevaluated);
+        }
+        // Fallback: coverage disabled (`--no-coverage`) or live custom command emitted no segments.
+        let base = crate::diff::resolve_base_ref(&self.crate_root, self.configured_diff_base());
         let collected =
             crate::diff::collect_with_options(&self.crate_root, &base, &self.diff_options);
         self.record_diff_timing(report, started.elapsed().as_millis());
+        let spawned = if collected.is_ok() || err_spawned_lcov(&collected) {
+            1
+        } else {
+            0
+        };
+        self.handle_diff_outcome(collected, spawned, report, unevaluated)
+    }
+
+    fn configured_diff_base(&self) -> Option<&str> {
+        self.diff_base_override
+            .as_deref()
+            .or(self.config.diff_base.as_deref())
+    }
+
+    fn summary_only_diff_error(
+        &self,
+        report: &mut Report,
+        unevaluated: &mut BTreeSet<String>,
+    ) -> Result<u32> {
+        if !self.config.runner.partial_on_error {
+            return Err(
+                ExitError::tool(SUMMARY_ONLY_DIFF_MSG, SUMMARY_ONLY_DIFF_REMEDIATION)
+                    .with_mode(self.exit_mode)
+                    .into(),
+            );
+        }
+        let mut info = partial::from_diff_error(SUMMARY_ONLY_DIFF_MSG, &self.config);
+        info.kind = partial::KIND_PARSE_FAILED.to_string();
+        info.remediation = SUMMARY_ONLY_DIFF_REMEDIATION.to_string();
+        unevaluated.extend(info.affected_thresholds.iter().cloned());
+        report.errors.push(info);
+        Ok(0)
+    }
+
+    fn handle_diff_outcome(
+        &self,
+        collected: Result<DiffCoverage>,
+        spawned: u32,
+        report: &mut Report,
+        unevaluated: &mut BTreeSet<String>,
+    ) -> Result<u32> {
         match collected {
-            Ok(dc) => report.diff_coverage = Some(dc),
+            Ok(dc) => {
+                report.diff_coverage = Some(dc);
+                Ok(spawned)
+            }
             Err(e) if !self.config.runner.partial_on_error => {
-                return Err(diff_error_exit(&e, self.exit_mode).into());
+                Err(diff_error_exit(&e, self.exit_mode).into())
             }
             Err(e) => {
                 let mut info = partial::from_diff_error(&format!("{e:#}"), &self.config);
@@ -192,9 +328,33 @@ impl Runner {
                 }
                 unevaluated.extend(info.affected_thresholds.iter().cloned());
                 report.errors.push(info);
+                Ok(spawned)
             }
         }
-        Ok(())
+    }
+}
+
+fn err_spawned_lcov(res: &Result<DiffCoverage>) -> bool {
+    res.as_ref().err().is_some_and(|e| {
+        e.chain().any(|c| {
+            matches!(
+                c.downcast_ref::<MetricError>(),
+                Some(
+                    MetricError::Timeout { .. }
+                        | MetricError::CommandFailed { .. }
+                        | MetricError::CommandExit { .. }
+                        | MetricError::ToolNotFound { .. }
+                )
+            )
+        })
+    })
+}
+
+fn extend_unique(target: &mut Vec<String>, items: Vec<String>) {
+    for item in items {
+        if !target.contains(&item) {
+            target.push(item);
+        }
     }
 }
 
@@ -202,6 +362,7 @@ fn build_providers(
     config: &Config,
     args: &Args,
     cargo: &CargoOptions,
+    cov_counter: &Arc<AtomicU32>,
 ) -> Vec<Arc<dyn MetricProvider>> {
     let mut providers: Vec<Arc<dyn MetricProvider>> = Vec::new();
     let is_agent = matches!(
@@ -222,7 +383,10 @@ fn build_providers(
                 .with_timeout_secs(timeout_for(cov.timeout_secs))
                 .with_cargo_options(cargo.clone())
                 .with_per_file(per_file, uncovered_lines)
-                .with_quiet(quiet),
+                .with_quiet(quiet)
+                .with_report_path(args.coverage_report.clone())
+                .with_keep_artifacts(args.keep_coverage_artifacts)
+                .with_invocation_counter(Arc::clone(cov_counter)),
         ));
     }
 
@@ -265,6 +429,12 @@ fn diff_options_for(config: &Config, args: &Args, cargo: CargoOptions) -> DiffOp
         timeout_secs: args.timeout.unwrap_or(cov.timeout_secs),
         cargo,
         quiet: args.quiet,
+        diff_mode: if args.diff_merge_base {
+            DiffMode::MergeBase
+        } else {
+            args.diff_mode.unwrap_or(config.diff_mode)
+        },
+        include_untracked: args.include_untracked || config.include_untracked,
     }
 }
 
@@ -330,12 +500,23 @@ fn normalize_report_paths(report: &mut Report) {
     });
 }
 
-fn absorb_output(report: &mut Report, output: ProviderOutput) {
+fn absorb_output(report: &mut Report, output: ProviderOutput, cov_state: &mut CoveragePassState) {
     match output {
         ProviderOutput::Coverage(summary) => report.coverage = Some(summary),
         ProviderOutput::CoverageWithFiles(summary, files) => {
             report.coverage = Some(summary);
             report.file_coverage = files;
+        }
+        ProviderOutput::CoverageDetailed {
+            summary,
+            files,
+            line_hits,
+        } => {
+            report.coverage = Some(summary);
+            if let Some(files) = files {
+                report.file_coverage = files;
+            }
+            cov_state.line_hits = line_hits;
         }
         ProviderOutput::DeadCode(items) => report.dead_code.extend(items),
         ProviderOutput::FunctionSizes(metrics) => report.function_sizes.extend(metrics),

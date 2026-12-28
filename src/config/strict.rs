@@ -5,6 +5,8 @@ use toml::Value;
 const TOP_LEVEL_KEYS: &[&str] = &[
     "strict_config",
     "diff_base",
+    "diff_mode",
+    "include_untracked",
     "providers",
     "thresholds",
     "exit_codes",
