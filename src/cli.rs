@@ -23,6 +23,23 @@ pub struct Args {
     #[arg(default_value = ".")]
     pub crate_root: PathBuf,
 
+    /// Run per-member gates across Cargo workspace members via one shared llvm-cov --workspace pass (also implied by --package/--exclude).
+    #[arg(long)]
+    pub workspace: bool,
+
+    /// Restrict workspace mode to these package names (repeatable or comma-separated; implies --workspace).
+    #[arg(
+        short = 'p',
+        long = "package",
+        value_name = "NAME",
+        value_delimiter = ','
+    )]
+    pub package: Vec<String>,
+
+    /// Exclude these package names from workspace mode (repeatable or comma-separated; implies --workspace).
+    #[arg(long = "exclude", value_name = "NAME", value_delimiter = ',')]
+    pub exclude: Vec<String>,
+
     /// Output format: human, json, junit, markdown (or md), html, sarif, or agent (alias llm).
     #[arg(short, long, default_value = "human")]
     pub format: String,
@@ -265,6 +282,34 @@ mod tests {
         let q = Args::try_parse_from(["rustmetrics", "-q", "--max-rows", "2"]).unwrap();
         assert!(q.quiet);
         assert_eq!(q.max_rows, Some(2));
+    }
+
+    #[test]
+    fn workspace_and_package_selection_flags_parse() {
+        let single = Args::try_parse_from(["rustmetrics"]).unwrap();
+        assert!(!single.workspace && single.package.is_empty() && single.exclude.is_empty());
+        let ws = Args::try_parse_from([
+            "rustmetrics",
+            "--workspace",
+            "-p",
+            "alpha,beta",
+            "--package",
+            "gamma",
+            "--exclude",
+            "delta",
+        ])
+        .unwrap();
+        assert!(ws.workspace);
+        assert_eq!(ws.package, ["alpha", "beta", "gamma"]);
+        assert_eq!(ws.exclude, ["delta"]);
+        assert!(crate::workspace::is_workspace_run(&ws));
+        assert!(crate::workspace::is_workspace_run(
+            &Args::try_parse_from(["rustmetrics", "-p", "alpha"]).unwrap()
+        ));
+        assert!(crate::workspace::is_workspace_run(
+            &Args::try_parse_from(["rustmetrics", "--exclude", "alpha"]).unwrap()
+        ));
+        assert!(!crate::workspace::is_workspace_run(&single));
     }
 
     #[test]

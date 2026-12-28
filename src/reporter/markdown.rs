@@ -19,6 +19,7 @@ impl MarkdownReporter {
         max_rows: Option<usize>,
     ) -> String {
         let mut lines = summary_section(report);
+        lines.extend(members_section(report));
         lines.extend(errors_section(report));
         lines.extend(violations_section(report));
         lines.extend(lowest_files_section(report, min_lines, max_rows));
@@ -240,6 +241,31 @@ fn unused_deps_section(report: &Report, max_rows: Option<usize>) -> Vec<String> 
     out
 }
 
+fn members_section(report: &Report) -> Vec<String> {
+    if report.members.is_empty() {
+        return Vec::new();
+    }
+    let mut out = vec![
+        String::new(),
+        "### Per-crate gate summary".to_string(),
+        String::new(),
+        "| Crate | Line cov (gate) | Dead code | Size fails | Unused deps | Status |".to_string(),
+        "| --- | --- | ---: | ---: | ---: | --- |".to_string(),
+    ];
+    for row in crate::reporter::member_summary_rows(report) {
+        out.push(format!(
+            "| `{}` | {} | {} | {} | {} | {} |",
+            md_cell(&row.name),
+            md_cell(&row.line_cov),
+            row.dead_code,
+            row.size_fails,
+            row.unused_deps,
+            row.status
+        ));
+    }
+    out
+}
+
 fn violations_section(report: &Report) -> Vec<String> {
     let mut out = vec![
         String::new(),
@@ -250,18 +276,35 @@ fn violations_section(report: &Report) -> Vec<String> {
         out.push("None.".to_string());
         return out;
     }
-    out.extend([
-        "| Threshold | Detail | Actual | Limit |".to_string(),
-        "| --- | --- | ---: | ---: |".to_string(),
-    ]);
-    for v in &report.threshold_violations {
-        out.push(format!(
-            "| `{}` | {} | {} | {} |",
-            md_cell(&v.threshold),
-            md_cell(&v.detail),
-            v.actual,
-            v.limit
-        ));
+    if report.members.is_empty() {
+        out.extend([
+            "| Threshold | Detail | Actual | Limit |".to_string(),
+            "| --- | --- | ---: | ---: |".to_string(),
+        ]);
+        for v in &report.threshold_violations {
+            out.push(format!(
+                "| `{}` | {} | {} | {} |",
+                md_cell(&v.threshold),
+                md_cell(&v.detail),
+                v.actual,
+                v.limit
+            ));
+        }
+    } else {
+        out.extend([
+            "| Crate | Threshold | Detail | Actual | Limit |".to_string(),
+            "| --- | --- | --- | ---: | ---: |".to_string(),
+        ]);
+        for v in &report.threshold_violations {
+            out.push(format!(
+                "| `{}` | `{}` | {} | {} | {} |",
+                md_cell(v.member.as_deref().unwrap_or("-")),
+                md_cell(&v.threshold),
+                md_cell(&v.detail),
+                v.actual,
+                v.limit
+            ));
+        }
     }
     out
 }

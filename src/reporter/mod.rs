@@ -13,6 +13,119 @@ pub trait Reporter {
     fn render(&self, report: &Report) -> String;
 }
 
+/// One row of the workspace Per-crate gate summary table.
+pub(crate) struct MemberSummaryRow {
+    pub name: String,
+    pub line_cov: String,
+    pub dead_code: String,
+    pub size_fails: usize,
+    pub unused_deps: String,
+    pub status: &'static str,
+}
+
+/// Per-crate summary rows sorted failing-first (`passed == false` before `true`), then name.
+pub(crate) fn member_summary_rows(report: &Report) -> Vec<MemberSummaryRow> {
+    let mut members: Vec<&crate::model::MemberReport> = report.members.iter().collect();
+    members.sort_by(|a, b| a.passed.cmp(&b.passed).then_with(|| a.name.cmp(&b.name)));
+    members
+        .into_iter()
+        .map(|m| {
+            let line_cov = match (&m.coverage, m.thresholds.min_line_coverage) {
+                (Some(c), Some(g)) => {
+                    format!("{:.1}% (>= {:.1}%)", c.line_rate * 100.0, g * 100.0)
+                }
+                (Some(c), None) => format!("{:.1}% (no gate)", c.line_rate * 100.0),
+                (None, _) => "n/a".to_string(),
+            };
+            let size_fails = m
+                .violations
+                .iter()
+                .filter(|v| {
+                    v.threshold == "max_function_lines" || v.threshold == "max_function_statements"
+                })
+                .count();
+            let status = if !m.violations.is_empty() {
+                "FAIL"
+            } else if !m.passed {
+                "PARTIAL"
+            } else {
+                "PASS"
+            };
+            MemberSummaryRow {
+                name: m.name.clone(),
+                line_cov,
+                dead_code: m.dead_code.len().to_string(),
+                size_fails,
+                unused_deps: m.unused_deps.len().to_string(),
+                status,
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod member_summary_tests {
+    use super::*;
+    use crate::config::Thresholds;
+    use crate::model::{CoverageSummary, MemberReport, ThresholdViolation};
+
+    #[test]
+    fn rows_sorted_failing_first_and_render_metrics() {
+        let mk = |name: &str, passed: bool, viol: usize, rate: Option<f64>| MemberReport {
+            name: name.to_string(),
+            manifest_dir: ".".into(),
+            thresholds: Thresholds {
+                min_line_coverage: Some(0.8),
+                ..Thresholds::default()
+            },
+            coverage: rate.map(|r| CoverageSummary {
+                line_rate: r,
+                branch_rate: None,
+                function_rate: None,
+                lines_covered: 1,
+                lines_total: 2,
+            }),
+            dead_code: Vec::new(),
+            function_sizes: Vec::new(),
+            unused_deps: Vec::new(),
+            diff_coverage: None,
+            violations: (0..viol)
+                .map(|_| ThresholdViolation {
+                    threshold: "max_function_lines".into(),
+                    actual: 120.0,
+                    limit: 100.0,
+                    detail: "d".into(),
+                    file: None,
+                    line: None,
+                    member: None,
+                })
+                .collect(),
+            passed,
+        };
+        let mut report = Report::new(".".into());
+        report.members = vec![
+            mk("z-pass", true, 0, Some(1.0)),
+            mk("b-fail", false, 2, Some(0.4)),
+            mk("a-fail", false, 1, None),
+        ];
+        let rows = member_summary_rows(&report);
+        assert_eq!(rows[0].name, "a-fail");
+        assert_eq!(rows[0].status, "FAIL");
+        assert_eq!(rows[0].line_cov, "n/a");
+        assert_eq!(rows[1].name, "b-fail");
+        assert_eq!(rows[1].size_fails, 2);
+        assert_eq!(rows[1].line_cov, "40.0% (>= 80.0%)");
+        assert_eq!(rows[2].name, "z-pass");
+        assert_eq!(rows[2].status, "PASS");
+        assert!(!rows[2].line_cov.contains("no gate"));
+
+        let mut no_gate = Report::new(".".into());
+        no_gate.members = vec![mk("c", true, 0, Some(0.9))];
+        no_gate.members[0].thresholds.min_line_coverage = None;
+        assert_eq!(member_summary_rows(&no_gate)[0].line_cov, "90.0% (no gate)");
+    }
+}
+
 /// Shared `--max-rows` omission notice used by human, Markdown, and HTML.
 pub fn cap_notice(shown: usize, total: usize) -> String {
     let omitted = total.saturating_sub(shown);

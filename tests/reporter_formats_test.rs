@@ -34,6 +34,7 @@ fn sample_report() -> Report {
         detail: "huge_fn has 126 lines".to_string(),
         file: None,
         line: None,
+        member: None,
     });
     report
 }

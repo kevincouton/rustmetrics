@@ -1,3 +1,4 @@
+use crate::config::Thresholds;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -176,6 +177,9 @@ pub struct ThresholdViolation {
     pub file: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<usize>,
+    /// Workspace member package name for per-crate gate violations (`None` in single-crate mode).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -257,6 +261,38 @@ fn serialize_crate_root_dot<S: serde::Serializer>(
     serializer.serialize_str(".")
 }
 
+/// Per-member gate results in workspace mode. All `file` / `manifest_path` paths inside
+/// this struct are workspace-root-relative POSIX paths so they resolve directly against
+/// `Report::crate_root` (the workspace root).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
+pub struct MemberReport {
+    /// Cargo package name.
+    pub name: String,
+    /// Manifest directory relative to workspace root (`/` separators; `"."` for root package).
+    pub manifest_dir: String,
+    /// Effective thresholds after applying ordered `[[overrides]]` rules.
+    #[serde(default)]
+    pub thresholds: Thresholds,
+    /// Member line coverage sliced from the shared workspace line-hit table (branch/function rates unmeasured in v1).
+    #[serde(default)]
+    pub coverage: Option<CoverageSummary>,
+    /// Dead-code items found in this member (paths relative to workspace root).
+    #[serde(default)]
+    pub dead_code: Vec<DeadCodeItem>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub function_sizes: Vec<FunctionMetric>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unused_deps: Vec<UnusedDependency>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diff_coverage: Option<DiffCoverage>,
+    /// Gate violations measured on this member (also present in top-level `threshold_violations`).
+    #[serde(default)]
+    pub violations: Vec<ThresholdViolation>,
+    /// True when this member has no threshold violations and no member-local provider failure.
+    pub passed: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct Report {
@@ -283,6 +319,9 @@ pub struct Report {
     pub file_coverage: Vec<FileCoverage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meta: Option<ReportMeta>,
+    /// Per-member results when running in `--workspace` mode (empty and omitted in single-crate mode).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub members: Vec<MemberReport>,
 }
 
 /// Pretty JSON Schema (Draft 2020-12) for the versioned `Report` JSON payload.
@@ -304,6 +343,7 @@ impl Report {
             errors: Vec::new(),
             file_coverage: Vec::new(),
             meta: None,
+            members: Vec::new(),
         }
     }
 }
@@ -424,6 +464,7 @@ mod tests {
             detail: "function foo is too large".into(),
             file: None,
             line: None,
+            member: None,
         };
 
         let json = serde_json::to_string(&violation).unwrap();

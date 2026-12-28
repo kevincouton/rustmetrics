@@ -13,6 +13,7 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "cargo",
     "runner",
     "governance",
+    "overrides",
 ];
 pub(crate) const PROVIDER_KEYS: &[&str] =
     &["coverage", "dead_code", "function_size", "unused_deps"];
@@ -47,6 +48,20 @@ const EXIT_CODES_KEYS: &[&str] = &["mode"];
 const GOVERNANCE_KEYS: &[&str] = &["verify_against", "allow_relax", "protected_keys"];
 const RUNNER_KEYS: &[&str] = &["partial_on_error", "partial_on_error_fail_open"];
 pub(crate) const THRESHOLD_KEYS: &[&str] = &[
+    "min_line_coverage",
+    "max_function_lines",
+    "max_dead_code_items",
+    "min_branch_coverage",
+    "min_function_coverage",
+    "max_function_statements",
+    "max_unused_deps",
+    "min_diff_coverage",
+];
+
+/// Keys accepted inside each `[[overrides]]` array-of-tables element.
+pub(crate) const OVERRIDE_KEYS: &[&str] = &[
+    "match",
+    "package",
     "min_line_coverage",
     "max_function_lines",
     "max_dead_code_items",
@@ -102,6 +117,34 @@ pub(super) fn check_tables(root: &Value, strict: bool) -> Result<(), String> {
     if strict {
         for (path, table) in &tables {
             check_unknown_keys(path, table)?;
+        }
+        check_overrides_entries(root_table)?;
+    }
+    Ok(())
+}
+
+fn check_overrides_entries(root_table: &toml::Table) -> Result<(), String> {
+    let Some(overrides) = root_table.get("overrides") else {
+        return Ok(());
+    };
+    let array = overrides
+        .as_array()
+        .ok_or_else(|| "`overrides` must be an array of tables (`[[overrides]]`)".to_string())?;
+    for (idx, item) in array.iter().enumerate() {
+        let table = item.as_table().ok_or_else(|| {
+            format!(
+                "`[[overrides]]` entry #{} must be a table of threshold overrides",
+                idx + 1
+            )
+        })?;
+        for key in table.keys() {
+            if !OVERRIDE_KEYS.contains(&key.as_str()) {
+                return Err(format!(
+                    "unknown key `{key}` in `[[overrides]]` entry #{}{}",
+                    idx + 1,
+                    suggestion_suffix(key, OVERRIDE_KEYS)
+                ));
+            }
         }
     }
     Ok(())
@@ -274,5 +317,16 @@ mod tests {
                 "{table} registered"
             );
         }
+        let override_keys: BTreeSet<String> =
+            OVERRIDE_KEYS.iter().map(|s| (*s).to_string()).collect();
+        assert_eq!(
+            override_keys,
+            schema_property_keys::<OverrideConfig>(),
+            "OVERRIDE_KEYS must match OverrideConfig schemars properties"
+        );
+        assert!(
+            !KNOWN_TABLES.contains(&"overrides"),
+            "`overrides` is an array of tables and must not be in KNOWN_TABLES"
+        );
     }
 }

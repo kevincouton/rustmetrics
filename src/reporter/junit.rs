@@ -168,9 +168,13 @@ fn failure_case(v: &crate::model::ThresholdViolation, crate_root: &Path) -> Stri
             None => body.push_str(&format!(" ({f})")),
         }
     }
+    let case_name = v
+        .member
+        .as_deref()
+        .map_or_else(|| v.threshold.clone(), |m| format!("{} [{m}]", v.threshold));
     format!(
         "{open}><failure message=\"{msg}\" type=\"{ty}\">{body}</failure></testcase>",
-        open = tag_open_case(&v.threshold, "rustmetrics", rel_file.as_deref(), v.line),
+        open = tag_open_case(&case_name, "rustmetrics", rel_file.as_deref(), v.line),
         msg = escape_xml(&v.detail, true),
         ty = escape_xml(&v.threshold, true),
         body = escape_xml(&body, false),
@@ -432,6 +436,7 @@ mod tests {
             detail: "big".into(),
             file: None,
             line: None,
+            member: None,
         });
         let xml2 =
             JUnitReporter::with_gates(flags_with(&[("coverage", true), ("function_size", true)]))
@@ -442,5 +447,29 @@ mod tests {
             xml2.contains("name=\"coverage_gate\" time=\"0\" />"),
             "{xml2}"
         );
+    }
+}
+
+#[cfg(test)]
+mod member_case_tests {
+    use super::*;
+
+    #[test]
+    fn member_field_adds_suffix_only_when_present() {
+        let mut v = crate::model::ThresholdViolation {
+            threshold: "min_line_coverage".to_string(),
+            actual: 0.5,
+            limit: 0.8,
+            detail: "low".to_string(),
+            file: None,
+            line: None,
+            member: None,
+        };
+        let single = failure_case(&v, Path::new("."));
+        assert!(single.contains("name=\"min_line_coverage\""));
+        assert!(!single.contains('['));
+        v.member = Some("a<b".to_string());
+        let ws = failure_case(&v, Path::new("."));
+        assert!(ws.contains("name=\"min_line_coverage [a&lt;b]\""), "{ws}");
     }
 }

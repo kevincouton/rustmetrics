@@ -193,7 +193,7 @@ impl AgentReporter {
             }
         }
 
-        if !files_rendered {
+        if !files_rendered && report.members.is_empty() {
             let uncovered_block = offending_files_block(self, report);
             if !uncovered_block.is_empty() {
                 push_blank(&mut lines);
@@ -226,22 +226,25 @@ impl AgentReporter {
                 groups.push((tag, vec![v]));
             }
         }
-        // Synthesize groups from report arrays when fixtures/limits exceed without explicit entries.
-        if !groups.iter().any(|(t, _)| t == "dead_code")
-            && self
-                .options
-                .max_dead_code_items
-                .is_some_and(|max| report.dead_code.len() > max)
-        {
-            groups.push(("dead_code".to_string(), Vec::new()));
-        }
-        if !groups.iter().any(|(t, _)| t == "function_size")
-            && report
-                .function_sizes
-                .iter()
-                .any(|f| self.function_violates(report, f))
-        {
-            groups.push(("function_size".to_string(), Vec::new()));
+        // Synthesize groups from report arrays only in single-crate mode (in workspace
+        // mode members have their own effective overrides, not root limits).
+        if report.members.is_empty() {
+            if !groups.iter().any(|(t, _)| t == "dead_code")
+                && self
+                    .options
+                    .max_dead_code_items
+                    .is_some_and(|max| report.dead_code.len() > max)
+            {
+                groups.push(("dead_code".to_string(), Vec::new()));
+            }
+            if !groups.iter().any(|(t, _)| t == "function_size")
+                && report
+                    .function_sizes
+                    .iter()
+                    .any(|f| self.function_violates(report, f))
+            {
+                groups.push(("function_size".to_string(), Vec::new()));
+            }
         }
         for (_, list) in &mut groups {
             list.sort_by(|a, b| {
@@ -383,7 +386,36 @@ fn install_command_for(e: &crate::model::ProviderErrorInfo) -> Option<&'static s
     }
 }
 
+fn workspace_summary_section(report: &Report) -> Vec<String> {
+    let mut scope = "Scope: workspace".to_string();
+    if let Some(dc) = &report.diff_coverage {
+        scope.push_str(&format!(" | base_diff: {}", clean_inline(&dc.base_ref)));
+    }
+    let mut out = vec![
+        scope,
+        String::new(),
+        "Crate | Line cov (gate) | Dead code | Size fails | Unused deps | Status".to_string(),
+        "--- | --- | --- | --- | --- | ---".to_string(),
+    ];
+    for row in crate::reporter::member_summary_rows(report) {
+        out.push(format!(
+            "{} | {} | {} | {} | {} | {}",
+            clean_inline(&row.name),
+            row.line_cov,
+            row.dead_code,
+            row.size_fails,
+            row.unused_deps,
+            row.status
+        ));
+    }
+    out.push(String::new());
+    out
+}
+
 fn summary_section(reporter: &AgentReporter, report: &Report) -> Vec<String> {
+    if !report.members.is_empty() {
+        return workspace_summary_section(report);
+    }
     let mut out = Vec::new();
     let scope = match &report.diff_coverage {
         Some(dc) => format!("Scope: . | base_diff: {}", clean_inline(&dc.base_ref)),
@@ -566,20 +598,26 @@ fn render_group(
         "{item_no}. [{tag}] {}",
         group_summary(reporter, report, tag, violations)
     ));
-    match tag {
-        "coverage" => {
-            let rendered = offending_files_block(reporter, report);
-            if !rendered.is_empty() {
-                out.extend(rendered);
-                *files_rendered = true;
-            }
+    if !report.members.is_empty() {
+        if tag != "diff_coverage" {
+            out.extend(workspace_violation_bullets(reporter, violations));
         }
-        // DiffCoverage has aggregate line counts only: never show whole-crate ranges as diff lines.
-        "diff_coverage" => {}
-        "dead_code" => out.extend(dead_code_block(reporter, report)),
-        "function_size" => out.extend(function_size_block(reporter, report)),
-        "unused_deps" => out.extend(unused_deps_block(reporter, report)),
-        _ => out.extend(generic_group_bullets(reporter, report, violations)),
+    } else {
+        match tag {
+            "coverage" => {
+                let rendered = offending_files_block(reporter, report);
+                if !rendered.is_empty() {
+                    out.extend(rendered);
+                    *files_rendered = true;
+                }
+            }
+            // DiffCoverage has aggregate line counts only: never show whole-crate ranges as diff lines.
+            "diff_coverage" => {}
+            "dead_code" => out.extend(dead_code_block(reporter, report)),
+            "function_size" => out.extend(function_size_block(reporter, report)),
+            "unused_deps" => out.extend(unused_deps_block(reporter, report)),
+            _ => out.extend(generic_group_bullets(reporter, report, violations)),
+        }
     }
     if reporter.options.remediation {
         out.push(group_fix_line(tag).to_string());
@@ -593,7 +631,7 @@ fn group_summary(
     tag: &str,
     violations: &[&ThresholdViolation],
 ) -> String {
-    if tag == "function_size" {
+    if tag == "function_size" && report.members.is_empty() {
         let k = report
             .function_sizes
             .iter()
@@ -661,6 +699,38 @@ fn generic_group_bullets(
     out
 }
 
+fn workspace_violation_bullets(
+    reporter: &AgentReporter,
+    violations: &[&ThresholdViolation],
+) -> Vec<String> {
+    let limit = reporter.options.max_findings;
+    let mut out: Vec<String> = violations
+        .iter()
+        .take(limit)
+        .map(|v| {
+            format!(
+                "   - {}: {}{}",
+                v.threshold,
+                format_violation_line(v, tag_name(v)),
+                v.file.as_ref().map_or_else(String::new, |f| {
+                    let path = f.to_string_lossy().replace('\\', "/");
+                    match v.line {
+                        Some(l) => format!(" [{path}:{l}]"),
+                        None => format!(" [{path}]"),
+                    }
+                })
+            )
+        })
+        .collect();
+    if violations.len() > limit {
+        out.push(format!(
+            "   ... and {} more violations omitted (increase --max-findings)",
+            violations.len() - limit
+        ));
+    }
+    out
+}
+
 fn tag_name(v: &ThresholdViolation) -> &str {
     group_tag(&v.threshold)
 }
@@ -688,13 +758,17 @@ fn group_fix_line(tag: &str) -> &'static str {
 }
 
 fn format_violation_line(v: &ThresholdViolation, tag: &str) -> String {
-    if v.threshold == tag {
+    let body = if v.threshold == tag {
         format!("{} (actual={}, limit={})", v.detail, v.actual, v.limit)
     } else {
         format!(
             "{}: {} (actual={}, limit={})",
             v.threshold, v.detail, v.actual, v.limit
         )
+    };
+    match &v.member {
+        Some(m) => format!("[{m}] {body}"),
+        None => body,
     }
 }
 

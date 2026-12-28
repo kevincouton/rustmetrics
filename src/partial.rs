@@ -28,7 +28,12 @@ pub fn canonical_provider_name(name: &str) -> &str {
 /// Configured thresholds that depend on the given provider's metrics. Only
 /// thresholds explicitly set (non-`None`) in `[thresholds]` are listed.
 pub fn affected_thresholds(provider_key: &str, config: &Config) -> Vec<String> {
-    let t = &config.thresholds;
+    affected_thresholds_for(&config.thresholds, provider_key)
+}
+
+/// Same as `affected_thresholds` but for an arbitrary effective `Thresholds` snapshot
+/// (used by per-member workspace gates with `[[overrides]]`).
+pub fn affected_thresholds_for(t: &Thresholds, provider_key: &str) -> Vec<String> {
     let mut keys = Vec::new();
     let mut push_if = |name: &str, enabled: bool| {
         if enabled {
@@ -57,7 +62,12 @@ pub fn affected_thresholds(provider_key: &str, config: &Config) -> Vec<String> {
 
 /// Configured thresholds affected when diff-coverage collection fails.
 pub fn diff_affected_thresholds(config: &Config) -> Vec<String> {
-    if config.thresholds.min_diff_coverage.is_some() {
+    diff_affected_thresholds_for(&config.thresholds)
+}
+
+/// `min_diff_coverage` presence from an effective `Thresholds` snapshot.
+pub fn diff_affected_thresholds_for(t: &Thresholds) -> Vec<String> {
+    if t.min_diff_coverage.is_some() {
         vec!["min_diff_coverage".to_string()]
     } else {
         Vec::new()
@@ -110,7 +120,12 @@ pub fn unevaluated_set(errors: &[ProviderErrorInfo]) -> BTreeSet<String> {
 /// never evaluate missing/empty data as a pass (and never emit `None` fail-closed
 /// violations that would mask provider exit code 3 with exit code 1).
 pub fn thresholds_excluding(config: &Config, unevaluated: &BTreeSet<String>) -> Thresholds {
-    let mut t = config.thresholds.clone();
+    thresholds_value_excluding(&config.thresholds, unevaluated)
+}
+
+/// Clear unevaluated gate fields on an arbitrary `Thresholds` value.
+pub fn thresholds_value_excluding(base: &Thresholds, unevaluated: &BTreeSet<String>) -> Thresholds {
+    let mut t = base.clone();
     for key in unevaluated {
         match key.as_str() {
             "min_line_coverage" => t.min_line_coverage = None,
