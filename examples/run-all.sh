@@ -2,11 +2,11 @@
 # Run standalone examples against a rustmetrics binary and fail on any mismatch.
 #
 # Default binary: target/debug/rustmetrics (override with RUSTMETRICS_BIN).
-# Capability probes against `--help` decide whether Wave B scenarios (#40 agent format,
-# #47 --update-baseline, #55 --workspace overrides) can run. Missing capabilities print
-# explicit SKIP lines to stderr (plus a summary) and exit 0 locally — NEVER because a
-# scenario failed. Set RUSTMETRICS_EXAMPLES_REQUIRE_ALL=1 or pass --require-all (CI does)
-# to turn every capability skip into a hard failure.
+# Capability probes against `--help` decide whether optional scenarios (agent format,
+# --update-baseline, --workspace overrides — all merged on main) can run. Missing
+# capabilities print explicit SKIP lines to stderr (plus a summary) and exit 0 locally
+# on older binaries — NEVER because a scenario failed. Set RUSTMETRICS_EXAMPLES_REQUIRE_ALL=1
+# or pass --require-all (CI does) to turn every capability skip into a hard failure.
 set -euo pipefail
 
 RUSTMETRICS_BIN="${RUSTMETRICS_BIN:-target/debug/rustmetrics}"
@@ -75,9 +75,9 @@ assert d["coverage"] is not None and d["coverage"]["line_rate"] >= 0.90, d.get("
 PY
 
 HELP_TEXT="$("$BIN" --help)"
-FORMAT_LINE="$(printf '%s\n' "$HELP_TEXT" | grep -- '--format <' || true)"
 has_agent_format() {
-  printf '%s\n' "$FORMAT_LINE" | grep -q 'agent'
+  # clap wraps the long --format value list onto following indented lines.
+  printf '%s\n' "$HELP_TEXT" | grep -A 5 -- '--format <' | grep -q 'agent'
 }
 has_update_baseline() {
   printf '%s\n' "$HELP_TEXT" | grep -q -- '--update-baseline' \
@@ -101,7 +101,7 @@ PY
 if has_update_baseline; then
   RUSTMETRICS_BIN="$BIN" bash "$ROOT/examples/brownfield-ratchet/verify-ratchet-walkthrough.sh"
 else
-  skip_or_fail "requires --update-baseline (lands in #47); initial 0.55 brownfield gate ran for real"
+  skip_or_fail "requires --update-baseline (merged on main, absent on older binaries); initial 0.55 brownfield gate ran for real"
 fi
 
 echo "== Scenario: monorepo-overrides =="
@@ -155,7 +155,7 @@ assert d["threshold_violations"], "expected threshold_violations without overrid
 PY
   echo "   monorepo per-crate override positive + negative control checks passed"
 else
-  skip_or_fail "requires --workspace per-member overrides (lands in #55); monorepo base gate ran for real"
+  skip_or_fail "requires --workspace per-member overrides (merged on main, absent on older binaries); monorepo base gate ran for real"
 fi
 
 echo "== Scenario: llm-loop =="
@@ -165,7 +165,7 @@ if has_agent_format; then
   [ "$LAST_RC" -eq 1 ] || fail "llm-loop expected exit 1 on intentional violations, got $LAST_RC"
   python3 "$LLM_DIR/check_golden.py" "$TMP_DIR/llm-loop.agent.md" "$LLM_DIR/expected-first-run.agent.md"
 else
-  # Real fallback check before #40: verify actual 3-violation JSON findings, never a fake pass.
+  # Real fallback check for binaries without --format agent: verify 3-violation JSON findings, never a fake pass.
   capture_rc "$BIN" "$LLM_DIR" --no-coverage --format json --output "$TMP_DIR/llm-json.json"
   [ "$LAST_RC" -eq 1 ] || fail "llm-loop JSON fallback expected exit 1 on intentional violations, got $LAST_RC"
   python3 - "$TMP_DIR/llm-json.json" <<'PY'
@@ -174,7 +174,7 @@ d = json.load(open(sys.argv[1], encoding="utf-8"))
 v = d["threshold_violations"]
 assert len(v) == 3, f"expected exactly 3 llm-loop violations, got {len(v)}: {v}"
 PY
-  skip_or_fail "requires --format agent (lands in #40); real JSON 3-violation findings verified above"
+  skip_or_fail "requires --format agent (merged on main, absent on older binaries); real JSON 3-violation findings verified above"
 fi
 
 echo "examples/run-all.sh: all non-skipped scenarios passed (skips=$SKIPS)"

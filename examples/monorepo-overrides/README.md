@@ -28,6 +28,6 @@ When the built binary advertises `--workspace` in `--help` (issue #55), `run-all
 
 2. **Negative control (identical root thresholds, NO `[[overrides]]`):** written to a temp config and run with `--workspace` and coverage enabled. It **must exit `1`** with non-empty `threshold_violations` (`legacy-adapter` fails root `0.80`). If overrides were silently ignored, run 1 would also exit `1` (caught); if the workspace runner never gated coverage, run 2 would exit `0` (caught).
 
-Until #55 lands on the built binary, `run-all.sh` prints `SKIP: requires --workspace per-member overrides (lands in #55)...` on stderr (still running the base monorepo gate for real). With `RUSTMETRICS_EXAMPLES_REQUIRE_ALL=1` (CI default on `main` once merged), that skip is a hard failure instead.
+#55 is merged on `main` (including `overrides` / `match` / `package` allowlists in `src/config/strict.rs`), so on binaries built from `main` both the positive run and the negative control run for real with `skips=0`. Only on an older binary without `--workspace`, `run-all.sh` prints `SKIP: requires --workspace per-member overrides...` on stderr (still running the base monorepo gate for real); with `RUSTMETRICS_EXAMPLES_REQUIRE_ALL=1` (set in CI's `test` job), any such skip is a hard failure.
 
-Note for config strictness (`strict_config = true` on Wave A `main`): `--config rustmetrics-overrides.toml` explicitly loads `[[overrides]]`, so the #55 track must also allowlist `overrides` / `match` (and `package` if supported) in `src/config/strict.rs`.
+Note for config strictness (`strict_config = true` by default): `--config rustmetrics-overrides.toml` explicitly loads `[[overrides]]`, which passes strict mode and `--check-config`.

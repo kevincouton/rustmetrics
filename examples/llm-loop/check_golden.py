@@ -22,6 +22,8 @@ def normalize(text: str) -> str:
             line = re.sub(r"base_diff:\s*\S+", "base_diff: <base>", line)
             line = re.sub(r"Scope:\s*[^|]+", "Scope: . ", line)
         line = line.replace("./Cargo.toml", "Cargo.toml")
+        # Auto-derived rerun command embeds absolute crate_root; normalize only that path token.
+        line = re.sub(r"^(\d+\.\s+Run:\s+rustmetrics\s+)\S*/examples/llm-loop\b", r"\1.", line)
         line = re.sub(r"rustmetrics\s+v?\d+\.\d+\.\d+", "rustmetrics <version>", line)
         lines.append(line.rstrip())
     return "\n".join(lines).strip() + "\n"

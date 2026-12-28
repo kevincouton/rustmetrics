@@ -18,6 +18,14 @@ inputs:
     description: "Release tag to download (e.g. v0.2.1), or 'source' to build from github.action_path (useful for testing local action changes)."
     required: false
     default: "v0.2.1"
+  require-checksum:
+    description: "Fail installation when the release .sha256 asset is missing or mismatched. Set 'false' only for custom forks that publish no checksums."
+    required: false
+    default: "true"
+  commit-sha:
+    description: "Optional full 40-character commit SHA used via --rev (instead of mutable --tag) when cargo install git fallback runs."
+    required: false
+    default: ""
   install-llvm-cov:
     description: "On Linux and macOS (x86_64/aarch64), install sha256-verified cargo-llvm-cov and llvm-tools-preview if missing."
     required: false
@@ -30,22 +38,46 @@ inputs:
     description: "Git ref to diff against for changed-line coverage (e.g. origin/main). Passed as --diff-base."
     required: false
     default: ""
+  extra-args:
+    description: "Space-separated extra CLI flags (e.g. '--verify-gates-against origin/main' or '--no-coverage'). Split on whitespace only via read -r -a (no shell quoting or eval)."
+    required: false
+    default: ""
+  timeout-seconds:
+    description: "Positive integer seconds budget for the main rustmetrics run via timeout/gtimeout; timeout exit 124 maps to exit-code 4."
+    required: false
+    default: "600"
+  annotate:
+    description: "Pass --annotate to emit GitHub Actions workflow annotations on stderr without altering report bytes."
+    required: false
+    default: "true"
   upload-sarif:
-    description: "Upload results to GitHub Code Scanning (requires security-events: write)."
+    description: "Generate SARIF and upload to Code Scanning (needs security-events: write; upload is skipped with a notice on fork PRs)."
     required: false
     default: "false"
   sarif-file:
     description: "Path for the generated SARIF file."
     required: false
     default: "rustmetrics.sarif"
+  upload-report-artifact:
+    description: "Run rustmetrics again for JSON and HTML outputs and upload them (plus SARIF path) with actions/upload-artifact on success or failure (not cancelled runs)."
+    required: false
+    default: "false"
+  artifact-name:
+    description: "Artifact name when upload-report-artifact is 'true'."
+    required: false
+    default: "rustmetrics-report"
   fail-on-violation:
-    description: "Fail the job when thresholds are violated (set false for informational-only runs)."
+    description: "Fail the job on threshold violations (exit code 1). Set 'false' for informational-only threshold gating: ONLY exit code 1 is swallowed, while config/CLI (2), provider/tool/git (3), and timeout (4) errors still fail the job unless continue-on-tool-error is 'true'."
     required: false
     default: "true"
+  continue-on-tool-error:
+    description: "Also tolerate non-violation exit codes 2 (config/CLI error), 3 (provider/tool/git failure), 4 (timeout), and unexpected non-zero codes. Default 'false' keeps config and environment failures blocking even when fail-on-violation is 'false'."
+    required: false
+    default: "false"
 
 outputs:
   exit-code:
-    description: "Exit code returned by rustmetrics (0 = pass, 1 = violations or error)."
+    description: "Normalized exit code from the main rustmetrics run (standard mode: 0 = pass, 1 = threshold/governance violations, 2 = CLI/config error, 3 = provider/tool/git failure, 4 = timeout incl. wrapper 124; in legacy mode non-zero failures return 1)."
     value: ${{ steps.run-metrics.outputs.exit-code }}
 
 runs:
@@ -55,120 +87,14 @@ runs:
       shell: bash
       env:
         RM_VERSION: ${{ inputs.version }}
+        RM_REQUIRE_CHECKSUM: ${{ inputs.require-checksum }}
+        RM_COMMIT_SHA: ${{ inputs.commit-sha }}
         RM_INSTALL_LLVM_COV: ${{ inputs.install-llvm-cov }}
         RM_INSTALL_MACHETE: ${{ inputs.install-machete }}
+        RM_ACTION_PATH: ${{ github.action_path }}
       run: |
         set -euo pipefail
-        BIN_DIR="$RUNNER_TEMP/rustmetrics-tool/bin"
-        mkdir -p "$BIN_DIR" "$HOME/.cargo/bin"
-        VERSION_NUM="${RM_VERSION#v}"
-        ARCH="$(uname -m)"
-        OS="$(uname -s)"
-
-        TRIPLE=""
-        LLVM_COV_SHA=""
-        MACHETE_SHA=""
-        case "$OS/$ARCH" in
-          Linux/x86_64)
-            TRIPLE="x86_64-unknown-linux-musl"
-            LLVM_COV_SHA="bbb821cd0a04d712d80a667724b86139373fdf534e51cdbf158ece6d90613267"
-            MACHETE_SHA="785d381985140ffa172246d82089adeb7f2eb9c774d961c48f77a4494023afb5"
-            ;;
-          Linux/aarch64|Linux/arm64)
-            TRIPLE="aarch64-unknown-linux-musl"
-            LLVM_COV_SHA="b167ba9b715c7d250583b39e7f5c69ede91e68eafe0d40d2b447b13bb4278505"
-            MACHETE_SHA="32271da65eee1b52af60aad7ed34c0466d05b58988fbaeadda510bcef5765282"
-            ;;
-          Darwin/x86_64)
-            TRIPLE="x86_64-apple-darwin"
-            LLVM_COV_SHA="00bd9128d1212c7643f7a9251313999f38d4ffa0dc1de309b8a83e92b7c54683"
-            MACHETE_SHA="19c7384d636a27032ff0b4695b67e79b75a366e5c0573b220bd12bc71b59b435"
-            ;;
-          Darwin/arm64)
-            TRIPLE="aarch64-apple-darwin"
-            LLVM_COV_SHA="9e913b05b0c9760dd1149be824af3f57aa2f5123d546f6a15f200bd24f48ae21"
-            MACHETE_SHA="0659860970e26179d730d1a2e99fc6513e41fea122ad5451d7ae43234fc1ebab"
-            ;;
-        esac
-
-        sha256_of() {
-          if command -v sha256sum >/dev/null 2>&1; then
-            sha256sum "$1" | cut -d' ' -f1
-          else
-            shasum -a 256 "$1" | cut -d' ' -f1
-          fi
-        }
-        verify_sha() {
-          local file="$1" expected="$2" actual
-          actual="$(sha256_of "$file")"
-          if [ "$actual" != "$expected" ]; then
-            echo "::error::sha256 mismatch for $file: expected $expected, got $actual" >&2
-            exit 1
-          fi
-        }
-
-        if [ "$RM_VERSION" = "source" ]; then
-          echo "Building rustmetrics from source in $GITHUB_ACTION_PATH..."
-          CARGO_TARGET_DIR="$GITHUB_ACTION_PATH/target" cargo build --release --locked --manifest-path "$GITHUB_ACTION_PATH/Cargo.toml"
-          cp "$GITHUB_ACTION_PATH/target/release/rustmetrics" "$BIN_DIR/rustmetrics"
-          chmod +x "$BIN_DIR/rustmetrics"
-        else
-          INSTALLED=0
-          if [ -n "$TRIPLE" ]; then
-            ASSET="rustmetrics-${VERSION_NUM}-${TRIPLE}.tar.gz"
-            URL="https://github.com/kevincouton/rustmetrics/releases/download/${RM_VERSION}/${ASSET}"
-            if curl -fsSL "$URL" -o "$RUNNER_TEMP/$ASSET"; then
-              # Checksum verification is mandatory once the tarball downloads: fail closed.
-              curl -fsSL "${URL}.sha256" -o "$RUNNER_TEMP/${ASSET}.sha256"
-              (cd "$RUNNER_TEMP" && if command -v sha256sum >/dev/null 2>&1; then sha256sum -c "${ASSET}.sha256"; else shasum -a 256 -c "${ASSET}.sha256"; fi)
-              tar -xzf "$RUNNER_TEMP/$ASSET" -C "$BIN_DIR" rustmetrics
-              chmod +x "$BIN_DIR/rustmetrics"
-              INSTALLED=1
-            else
-              echo "::notice::Prebuilt asset $ASSET unavailable at $RM_VERSION; falling back to cargo install."
-            fi
-          fi
-          if [ "$INSTALLED" -ne 1 ]; then
-            echo "Building rustmetrics with cargo install for tag $RM_VERSION..."
-            cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag "$RM_VERSION" --root "$RUNNER_TEMP/rustmetrics-tool"
-          fi
-        fi
-
-        if [ "$RM_INSTALL_LLVM_COV" = "true" ]; then
-          if command -v rustup >/dev/null 2>&1; then
-            rustup component add llvm-tools-preview
-          fi
-          if ! command -v cargo-llvm-cov >/dev/null 2>&1; then
-            if [ -n "$LLVM_COV_SHA" ]; then
-              echo "Installing cargo-llvm-cov v0.9.4 prebuilt binary (sha256-verified)..."
-              LLVM_NAME="cargo-llvm-cov-$TRIPLE"
-              curl -fsSL "https://github.com/taiki-e/cargo-llvm-cov/releases/download/v0.9.4/${LLVM_NAME}.tar.gz" -o "$RUNNER_TEMP/${LLVM_NAME}.tar.gz"
-              verify_sha "$RUNNER_TEMP/${LLVM_NAME}.tar.gz" "$LLVM_COV_SHA"
-              tar -xzf "$RUNNER_TEMP/${LLVM_NAME}.tar.gz" -C "$HOME/.cargo/bin" cargo-llvm-cov
-              chmod +x "$HOME/.cargo/bin/cargo-llvm-cov"
-            else
-              cargo install --locked --version 0.9.4 cargo-llvm-cov
-            fi
-          fi
-        fi
-
-        if [ "$RM_INSTALL_MACHETE" = "true" ] && ! command -v cargo-machete >/dev/null 2>&1; then
-          if [ -n "$MACHETE_SHA" ]; then
-            echo "Installing cargo-machete v0.10.1 prebuilt binary (sha256-verified)..."
-            MACHETE_NAME="cargo-machete-v0.10.1-$TRIPLE"
-            curl -fsSL "https://github.com/bnjbvr/cargo-machete/releases/download/v0.10.1/${MACHETE_NAME}.tar.gz" -o "$RUNNER_TEMP/${MACHETE_NAME}.tar.gz"
-            verify_sha "$RUNNER_TEMP/${MACHETE_NAME}.tar.gz" "$MACHETE_SHA"
-            mkdir -p "$RUNNER_TEMP/machete-x"
-            tar -xzf "$RUNNER_TEMP/${MACHETE_NAME}.tar.gz" -C "$RUNNER_TEMP/machete-x"
-            cp "$RUNNER_TEMP/machete-x/${MACHETE_NAME}/cargo-machete" "$HOME/.cargo/bin/cargo-machete"
-            chmod +x "$HOME/.cargo/bin/cargo-machete"
-          else
-            cargo install --locked --version 0.10.1 cargo-machete
-          fi
-        fi
-
-        export PATH="$HOME/.cargo/bin:$PATH"
-        "$BIN_DIR/rustmetrics" --help >/dev/null
+        bash "$RM_ACTION_PATH/scripts/ci/install-action-binary.sh"
 
     - name: Run rustmetrics and write Job Summary
       id: run-metrics
@@ -177,27 +103,98 @@ runs:
         RM_CRATE_ROOT: ${{ inputs.crate-root }}
         RM_CONFIG: ${{ inputs.config }}
         RM_DIFF_BASE: ${{ inputs.diff-base }}
+        RM_EXTRA_ARGS: ${{ inputs.extra-args }}
+        RM_TIMEOUT_SECONDS: ${{ inputs.timeout-seconds }}
+        RM_ANNOTATE: ${{ inputs.annotate }}
+        RM_UPLOAD_REPORT_ARTIFACT: ${{ inputs.upload-report-artifact }}
       run: |
         set -uo pipefail
         export PATH="$HOME/.cargo/bin:$PATH"
         BIN="$RUNNER_TEMP/rustmetrics-tool/bin/rustmetrics"
-        ARGS=("$RM_CRATE_ROOT" "--format" "markdown" "--output" "$RUNNER_TEMP/rustmetrics-summary.md")
-        if [ -n "$RM_CONFIG" ]; then
-          ARGS+=("--config" "$RM_CONFIG")
+        TIMEOUT_SECS="${RM_TIMEOUT_SECONDS:-600}"
+        if [[ ! "$TIMEOUT_SECS" =~ ^[1-9][0-9]*$ ]]; then
+          echo "::error::invalid timeout-seconds '$TIMEOUT_SECS' (expected a positive integer)" >&2
+          echo "exit-code=2" >> "$GITHUB_OUTPUT"
+          exit 0
         fi
-        if [ -n "$RM_DIFF_BASE" ]; then
-          ARGS+=("--diff-base" "$RM_DIFF_BASE")
+        EXTRA=()
+        if [ -n "${RM_EXTRA_ARGS:-}" ]; then
+          read -r -a EXTRA <<< "$RM_EXTRA_ARGS"
         fi
-        "$BIN" "${ARGS[@]}"
-        RC=$?
+        build_args() {
+          local fmt="$1" out="$2" ann="$3"
+          ARGS=("$RM_CRATE_ROOT" "--format" "$fmt" "--output" "$out")
+          if [ -n "${RM_CONFIG:-}" ]; then
+            ARGS+=("--config" "$RM_CONFIG")
+          fi
+          if [ -n "${RM_DIFF_BASE:-}" ]; then
+            ARGS+=("--diff-base" "$RM_DIFF_BASE")
+          fi
+          if [ "$ann" = "true" ]; then
+            ARGS+=("--annotate")
+          fi
+          local merged=() a seen_ddash=0
+          for a in "${ARGS[@]}"; do
+            if [ "$a" = "--" ] && [ "$seen_ddash" -eq 0 ]; then
+              if [ "${#EXTRA[@]}" -gt 0 ]; then
+                merged+=("${EXTRA[@]}")
+              fi
+              seen_ddash=1
+            fi
+            merged+=("$a")
+          done
+          if [ "$seen_ddash" -eq 0 ] && [ "${#EXTRA[@]}" -gt 0 ]; then
+            merged+=("${EXTRA[@]}")
+          fi
+          ARGS=("${merged[@]}")
+        }
+        run_wrapped() {
+          if command -v timeout >/dev/null 2>&1; then
+            timeout "$TIMEOUT_SECS" "$@"
+          elif command -v gtimeout >/dev/null 2>&1; then
+            gtimeout "$TIMEOUT_SECS" "$@"
+          else
+            echo "::warning::timeout command not found; running without timeout wrapper" >&2
+            "$@"
+          fi
+        }
+        ANN="${RM_ANNOTATE:-true}"
+        if [ "$ANN" = "true" ] && ! "$BIN" --help 2>/dev/null | grep -q -- '--annotate'; then
+          echo "::notice::installed rustmetrics binary does not support --annotate (older release); skipping inline annotations" >&2
+          ANN=false
+        fi
+        build_args markdown "$RUNNER_TEMP/rustmetrics-summary.md" "$ANN"
+        RAW_RC=0
+        run_wrapped "$BIN" "${ARGS[@]}" || RAW_RC=$?
+        RC="$RAW_RC"
+        if [ "$RAW_RC" = "124" ]; then
+          RC=4
+          echo "::error::rustmetrics timed out after ${TIMEOUT_SECS}s (wrapper exit 124 mapped to exit-code 4 = timeout)" >&2
+        fi
         echo "exit-code=$RC" >> "$GITHUB_OUTPUT"
         if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "$RUNNER_TEMP/rustmetrics-summary.md" ]; then
           cat "$RUNNER_TEMP/rustmetrics-summary.md" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
         fi
+        if [ "${RM_UPLOAD_REPORT_ARTIFACT:-false}" = "true" ] && [ "$RAW_RC" != "124" ]; then
+          rm -f "$RUNNER_TEMP/rustmetrics-report.json" "$RUNNER_TEMP/rustmetrics-report.html"
+          build_args json "$RUNNER_TEMP/rustmetrics-report.json" false
+          SIDE_RC=0
+          "$BIN" "${ARGS[@]}" || SIDE_RC=$?
+          if [ "$SIDE_RC" != "0" ] && [ "$SIDE_RC" != "1" ]; then
+            echo "::warning::JSON report generation exited $SIDE_RC; report artifact may miss JSON" >&2
+          fi
+          build_args html "$RUNNER_TEMP/rustmetrics-report.html" false
+          SIDE_RC=0
+          "$BIN" "${ARGS[@]}" || SIDE_RC=$?
+          if [ "$SIDE_RC" != "0" ] && [ "$SIDE_RC" != "1" ]; then
+            echo "::warning::HTML report generation exited $SIDE_RC; report artifact may miss HTML" >&2
+          fi
+        fi
         exit 0
 
     - name: Generate SARIF
+      id: generate-sarif
       if: ${{ inputs.upload-sarif == 'true' }}
       shell: bash
       env:
@@ -205,34 +202,96 @@ runs:
         RM_CONFIG: ${{ inputs.config }}
         RM_DIFF_BASE: ${{ inputs.diff-base }}
         RM_SARIF: ${{ inputs.sarif-file }}
+        RM_EXTRA_ARGS: ${{ inputs.extra-args }}
       run: |
         set -uo pipefail
         export PATH="$HOME/.cargo/bin:$PATH"
         BIN="$RUNNER_TEMP/rustmetrics-tool/bin/rustmetrics"
+        EXTRA=()
+        if [ -n "${RM_EXTRA_ARGS:-}" ]; then
+          read -r -a EXTRA <<< "$RM_EXTRA_ARGS"
+        fi
         ARGS=("$RM_CRATE_ROOT" "--format" "sarif" "--output" "$RM_SARIF")
-        if [ -n "$RM_CONFIG" ]; then
+        if [ -n "${RM_CONFIG:-}" ]; then
           ARGS+=("--config" "$RM_CONFIG")
         fi
-        if [ -n "$RM_DIFF_BASE" ]; then
+        if [ -n "${RM_DIFF_BASE:-}" ]; then
           ARGS+=("--diff-base" "$RM_DIFF_BASE")
         fi
+        if [ "${#EXTRA[@]}" -gt 0 ]; then
+          ARGS+=("${EXTRA[@]}")
+        fi
         "$BIN" "${ARGS[@]}" || true
-        test -s "$RM_SARIF"
+        SARIF_PRESENT=false
+        if [ -s "$RM_SARIF" ]; then
+          SARIF_PRESENT=true
+        fi
+        echo "sarif-present=$SARIF_PRESENT" >> "$GITHUB_OUTPUT"
+        if [ "$SARIF_PRESENT" != "true" ]; then
+          echo "::notice::SARIF output missing or empty; skipping Code Scanning upload"
+        fi
 
     - name: Upload SARIF to Code Scanning
-      if: ${{ inputs.upload-sarif == 'true' }}
+      if: ${{ inputs.upload-sarif == 'true' && steps.generate-sarif.outputs.sarif-present == 'true' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) }}
       uses: github/codeql-action/upload-sarif@ce28f5bb42b7a9f2c824e633a3f6ee835bab6858 # v3.39.7
       with:
         sarif_file: ${{ inputs.sarif-file }}
+
+    - name: Notice fork SARIF upload skipped
+      if: ${{ inputs.upload-sarif == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork }}
+      shell: bash
+      run: |
+        echo "::notice::Skipping SARIF upload to Code Scanning on fork PR due to token permissions"
 
     - name: Enforce thresholds
       if: ${{ always() }}
       shell: bash
       env:
         FAIL_ON_VIOLATION: ${{ inputs.fail-on-violation }}
+        CONTINUE_ON_TOOL_ERROR: ${{ inputs.continue-on-tool-error }}
         RM_RC: ${{ steps.run-metrics.outputs.exit-code }}
       run: |
-        if [ "$FAIL_ON_VIOLATION" = "true" ] && [ "${RM_RC:-0}" -ne 0 ]; then
-          echo "::error::rustmetrics failed (exit code ${RM_RC:-0}); see Job Summary for details."
-          exit "$RM_RC"
+        set -uo pipefail
+        if [ -z "${RM_RC:-}" ]; then
+          echo "::error::run-metrics produced no exit code (step failed or skipped); failing closed." >&2
+          exit 1
         fi
+        RC="$RM_RC"
+        case "$RC" in
+          *[!0-9]*|0[0-9]*)
+            echo "::error::invalid rustmetrics exit code '$RC' (expected integer 0..255)." >&2
+            exit 1
+            ;;
+        esac
+        if [ "${#RC}" -gt 3 ] || [ "$RC" -gt 255 ]; then
+          echo "::error::rustmetrics exit code '$RC' out of range (expected integer 0..255)." >&2
+          exit 1
+        fi
+        if [ "$RC" = "0" ]; then
+          exit 0
+        fi
+        if [ "$RC" = "1" ]; then
+          if [ "$FAIL_ON_VIOLATION" = "true" ]; then
+            echo "::error::rustmetrics threshold violations (exit code 1); see Job Summary for details."
+            exit 1
+          fi
+          echo "::notice::rustmetrics threshold violations (exit code 1) tolerated because fail-on-violation is 'false'."
+          exit 0
+        fi
+        if [ "$CONTINUE_ON_TOOL_ERROR" = "true" ]; then
+          echo "::warning::rustmetrics failed with exit code $RC; tolerated by continue-on-tool-error."
+          exit 0
+        fi
+        echo "::error::rustmetrics failed with non-violation exit code $RC (2=config/CLI, 3=tool/provider/git, 4=timeout); failing job (set continue-on-tool-error to 'true' to tolerate)."
+        exit "$RC"
+
+    - name: Upload report artifact
+      if: ${{ inputs.upload-report-artifact == 'true' && (success() || failure()) }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: |
+          ${{ runner.temp }}/rustmetrics-report.json
+          ${{ runner.temp }}/rustmetrics-report.html
+          ${{ inputs.sarif-file }}
+        if-no-files-found: warn

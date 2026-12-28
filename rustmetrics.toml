@@ -1,5 +1,5 @@
 [providers]
-coverage = { enabled = true, command = "cargo-llvm-cov" }
+coverage = { enabled = true, command = "cargo-llvm-cov", branch = true }
 dead_code = { enabled = true, rustflags = "-W dead_code" }
 function_size = { enabled = true }
 unused_deps = { enabled = true, command = "cargo-machete" }

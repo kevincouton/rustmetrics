@@ -46,7 +46,7 @@ set -euo pipefail
 TARGET_BRANCH="${CHANGE_TARGET:-main}"
 # Fetch target branch explicitly on shallow Jenkins checkouts (fail closed if fetch fails).
 git fetch --no-tags origin "+refs/heads/${TARGET_BRANCH}:refs/remotes/origin/${TARGET_BRANCH}"
-# --format junit requires issue #45; on v0.2.1 run --format json --output rustmetrics.json and exit-code gating.
+# --format junit is merged on main (v0.3.0 line); on published v0.2.1 run --format json --output rustmetrics.json and exit-code gating.
 rustmetrics . --format junit --output rustmetrics-junit.xml --diff-base "origin/${TARGET_BRANCH}"
                 '''
             }
@@ -85,4 +85,4 @@ Notes for Jenkins admins:
 - Target branch defaults to Jenkins multibranch's `CHANGE_TARGET` env var (for example `main` when a PR targets `main`), falling back to `main` on branch jobs. Set `TARGET_BRANCH` differently if your default branch is `master`/`trunk`. `git fetch` intentionally has **no** `|| true`: a failed target-branch fetch fails the step closed instead of silently diffing a stale base.
 - Jenkins multibranch shallow clones (checkout depth limited to `1` or `2` in `GitSCM` shallow settings) miss `origin/main` and other target branches. Either disable shallow clone for this job or keep the explicit `refs/remotes/origin/<branch>` refspec fetch above. If you enforce `min_diff_coverage`, also set `diff_base = "origin/main"` or pass `--diff-base` consistently with merge-base depth.
 - Jenkins reports only see `<testcase>` results from JUnit files. Keep `allowEmptyResults: false` so a broken CLI invocation (exit `2`/`3`) does not produce a green JUnit widget with zero tests — the `sh` step itself will already fail the build on non-zero exit codes.
-- If you use `version: source` builds or `--format json` on `v0.2.1`, convert the JSON or use exit-code gating until `--format junit` (issue #45) is in your installed build.
+- `--format junit` (issue #45) is merged on `main` (`version: source` builds and source builds on `main` include it). On the published `v0.2.1` tag where `--format junit` is absent, use `--format json` or exit-code gating.

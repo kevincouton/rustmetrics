@@ -57,3 +57,78 @@ fn test_parse_unused_deps_and_diff_flags() {
     let args2 = Args::parse_from(["rustmetrics", "--no-unused-deps"]);
     assert!(args2.no_unused_deps);
 }
+
+#[test]
+fn test_config_diagnostic_flags_and_strict_config_option() {
+    let defaults = Args::parse_from(["rustmetrics"]);
+    assert_eq!(defaults.strict_config, None);
+    assert!(!defaults.check_config);
+    assert!(!defaults.print_effective_config);
+    assert!(!defaults.config_schema);
+
+    let flags = Args::parse_from(["rustmetrics", "--check-config", "--strict-config=false"]);
+    assert!(flags.check_config);
+    assert_eq!(flags.strict_config, Some(false));
+
+    let bare_strict = Args::parse_from(["rustmetrics", "--strict-config"]);
+    assert_eq!(bare_strict.strict_config, Some(true));
+}
+
+#[test]
+fn test_exit_code_mode_flag_parsing() {
+    use rustmetrics::config::ExitCodeMode;
+    let defaults = Args::parse_from(["rustmetrics"]);
+    assert_eq!(defaults.exit_code_mode, None);
+
+    let standard = Args::parse_from(["rustmetrics", "--exit-code-mode", "standard"]);
+    assert_eq!(standard.exit_code_mode, Some(ExitCodeMode::Standard));
+
+    let legacy = Args::parse_from(["rustmetrics", "--exit-code-mode", "legacy"]);
+    assert_eq!(legacy.exit_code_mode, Some(ExitCodeMode::Legacy));
+}
+
+#[test]
+fn test_agent_and_per_file_flags_defaults_and_overrides() {
+    let defaults = Args::parse_from(["rustmetrics"]);
+    assert!(!defaults.per_file_coverage);
+    assert!(!defaults.uncovered_lines);
+    assert!(defaults.file_filter.is_none());
+    assert!(defaults.max_findings.is_none());
+    assert!(defaults.top_functions.is_none());
+    assert!(!defaults.include_nonviolating);
+    assert!(!defaults.with_remediation);
+    assert!(!defaults.no_remediation);
+    assert!(defaults.rerun_command.is_none());
+    assert!(!defaults.include_snippets);
+
+    let parsed = Args::parse_from([
+        "rustmetrics",
+        "--format",
+        "agent",
+        "--per-file-coverage",
+        "--uncovered-lines",
+        "--file-filter",
+        "src/**",
+        "--max-findings",
+        "5",
+        "--top-functions",
+        "3",
+        "--include-nonviolating",
+        "--no-remediation",
+        "--rerun-command=cargo test",
+        "--include-snippets",
+    ]);
+    assert_eq!(parsed.format, "agent");
+    assert!(parsed.per_file_coverage);
+    assert!(parsed.uncovered_lines);
+    assert_eq!(parsed.file_filter.as_deref(), Some("src/**"));
+    assert_eq!(parsed.max_findings, Some(5));
+    assert_eq!(parsed.top_functions, Some(3));
+    assert!(parsed.include_nonviolating);
+    assert!(parsed.no_remediation);
+    assert_eq!(parsed.rerun_command.as_deref(), Some("cargo test"));
+    assert!(parsed.include_snippets);
+
+    let bare_rerun = Args::parse_from(["rustmetrics", "--rerun-command"]);
+    assert_eq!(bare_rerun.rerun_command.as_deref(), Some(""));
+}

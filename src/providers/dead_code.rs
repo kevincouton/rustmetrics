@@ -1,4 +1,8 @@
+use crate::config::DEFAULT_TIMEOUT_SECS;
 use crate::model::DeadCodeItem;
+use crate::providers::exec::{
+    apply_jobs_env, push_extra_args, push_unique_flag, run_command_with_timeout, CargoOptions,
+};
 use crate::providers::{MetricError, MetricProvider, ProviderOutput};
 use serde::Deserialize;
 use std::collections::BTreeSet;
@@ -7,11 +11,97 @@ use std::process::Command;
 
 pub struct DeadCodeProvider {
     rustflags: String,
+    command_argv: Option<Vec<String>>,
+    extra_args: Vec<String>,
+    timeout_secs: u64,
+    cargo: CargoOptions,
+    quiet: bool,
+    workspace: bool,
+    jobs: Option<usize>,
 }
 
 impl DeadCodeProvider {
     pub fn new(rustflags: String) -> Self {
-        Self { rustflags }
+        Self {
+            rustflags,
+            command_argv: None,
+            extra_args: Vec::new(),
+            timeout_secs: DEFAULT_TIMEOUT_SECS,
+            cargo: CargoOptions::default(),
+            quiet: false,
+            workspace: true,
+            jobs: None,
+        }
+    }
+
+    /// Control `--workspace` on `cargo check` (default true; per-member workspace runs disable it).
+    pub fn with_workspace(mut self, workspace: bool) -> Self {
+        self.workspace = workspace;
+        self
+    }
+
+    pub fn with_command_argv(mut self, command_argv: Option<Vec<String>>) -> Self {
+        self.command_argv = command_argv;
+        self
+    }
+
+    pub fn with_extra_args(mut self, extra_args: Vec<String>) -> Self {
+        self.extra_args = extra_args;
+        self
+    }
+
+    pub fn with_timeout_secs(mut self, timeout_secs: u64) -> Self {
+        self.timeout_secs = timeout_secs;
+        self
+    }
+
+    pub fn with_cargo_options(mut self, cargo: CargoOptions) -> Self {
+        self.cargo = cargo;
+        self
+    }
+
+    pub fn with_quiet(mut self, quiet: bool) -> Self {
+        self.quiet = quiet;
+        self
+    }
+
+    /// Set `--jobs` cargo parallelism budget (applied as `CARGO_BUILD_JOBS` unless explicit `-j`/`--jobs` in args).
+    pub fn with_jobs(mut self, jobs: Option<usize>) -> Self {
+        self.jobs = jobs;
+        self
+    }
+
+    /// Build the exact `cargo check` `Command` (public for inspection/tests).
+    pub fn command_for(&self, crate_root: &Path) -> Command {
+        let (program, mut args) = match &self.command_argv {
+            Some(argv) => (argv[0].clone(), argv[1..].to_vec()),
+            None => ("cargo".to_string(), vec!["check".to_string()]),
+        };
+        for default_arg in ["--workspace", "--all-targets", "--message-format=json"] {
+            if default_arg == "--workspace" && !self.workspace {
+                continue;
+            }
+            push_unique_flag(&mut args, default_arg);
+        }
+        let is_cargo_check =
+            program == "cargo" && args.first().map(String::as_str) == Some("check");
+        if is_cargo_check {
+            for flag in self.cargo.network_flags() {
+                push_unique_flag(&mut args, flag);
+            }
+            push_extra_args(&mut args, &self.cargo.extra_args);
+        }
+        push_extra_args(&mut args, &self.extra_args);
+
+        let mut cmd = Command::new(program);
+        cmd.args(&args)
+            .current_dir(crate_root)
+            .env("RUSTFLAGS", self.rustflags_env())
+            .env("CARGO_TARGET_DIR", dead_code_target_dir(crate_root));
+        self.cargo.apply_offline_env(&mut cmd);
+        apply_jobs_env(&mut cmd, self.jobs);
+        crate::providers::sanitize_nested_coverage_env(&mut cmd);
+        cmd
     }
 
     pub fn parse_messages(&self, jsonl: &str, crate_root: PathBuf) -> Vec<DeadCodeItem> {
@@ -164,21 +254,9 @@ impl MetricProvider for DeadCodeProvider {
     }
 
     fn collect(&self, crate_root: &Path) -> Result<ProviderOutput, MetricError> {
-        let output = Command::new("cargo")
-            .args([
-                "check",
-                "--workspace",
-                "--all-targets",
-                "--message-format=json",
-            ])
-            .current_dir(crate_root)
-            .env("RUSTFLAGS", self.rustflags_env())
-            .env("CARGO_TARGET_DIR", dead_code_target_dir(crate_root))
-            .output()
-            .map_err(|e| MetricError::CommandFailed {
-                command: "cargo check".to_string(),
-                source: e,
-            })?;
+        let mut cmd = self.command_for(crate_root);
+        let output =
+            run_command_with_timeout(&mut cmd, "cargo check", "dead_code", self.timeout_secs)?;
 
         let stdout = String::from_utf8_lossy(&output.stdout);
         let (items, has_error) = self.parse_output(&stdout, crate_root.to_path_buf());
@@ -192,7 +270,9 @@ impl MetricProvider for DeadCodeProvider {
             });
         }
 
-        eprintln!("dead_code: found {} dead-code item(s)", items.len());
+        if !self.quiet {
+            eprintln!("dead_code: found {} dead-code item(s)", items.len());
+        }
         Ok(ProviderOutput::DeadCode(items))
     }
 }

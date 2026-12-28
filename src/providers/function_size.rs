@@ -3,7 +3,9 @@ use crate::providers::{MetricError, MetricProvider, ProviderOutput};
 use std::path::{Path, PathBuf};
 use tree_sitter::{Node, Parser, Query, QueryCursor, StreamingIterator};
 
-pub struct FunctionSizeProvider;
+pub struct FunctionSizeProvider {
+    quiet: bool,
+}
 
 impl Default for FunctionSizeProvider {
     fn default() -> Self {
@@ -13,7 +15,12 @@ impl Default for FunctionSizeProvider {
 
 impl FunctionSizeProvider {
     pub fn new() -> Self {
-        Self
+        Self { quiet: false }
+    }
+
+    pub fn with_quiet(mut self, quiet: bool) -> Self {
+        self.quiet = quiet;
+        self
     }
 
     pub fn analyze_source(&self, source: &str, file: PathBuf) -> Vec<FunctionMetric> {
@@ -27,10 +34,12 @@ impl FunctionSizeProvider {
         let tree = match parser.parse(source, None) {
             Some(tree) => tree,
             None => {
-                eprintln!(
-                    "warning: failed to parse Rust source in '{}'",
-                    file.display()
-                );
+                if !self.quiet {
+                    eprintln!(
+                        "warning: failed to parse Rust source in '{}'",
+                        file.display()
+                    );
+                }
                 return Vec::new();
             }
         };
@@ -39,11 +48,13 @@ impl FunctionSizeProvider {
         let query = match Query::new(&language, query_str) {
             Ok(q) => q,
             Err(e) => {
-                eprintln!(
-                    "warning: failed to build tree-sitter query for '{}': {}",
-                    file.display(),
-                    e
-                );
+                if !self.quiet {
+                    eprintln!(
+                        "warning: failed to build tree-sitter query for '{}': {}",
+                        file.display(),
+                        e
+                    );
+                }
                 return Vec::new();
             }
         };
@@ -161,7 +172,9 @@ impl MetricProvider for FunctionSizeProvider {
             let source = match std::fs::read_to_string(path) {
                 Ok(s) => s,
                 Err(e) => {
-                    eprintln!("warning: failed to read '{}': {}", path.display(), e);
+                    if !self.quiet {
+                        eprintln!("warning: failed to read '{}': {}", path.display(), e);
+                    }
                     continue;
                 }
             };
@@ -171,7 +184,9 @@ impl MetricProvider for FunctionSizeProvider {
             metrics.extend(self.analyze_source(&source, relative));
         }
 
-        eprintln!("function_size: scanned {files_scanned} source files");
+        if !self.quiet {
+            eprintln!("function_size: scanned {files_scanned} source files");
+        }
         Ok(ProviderOutput::FunctionSizes(metrics))
     }
 }

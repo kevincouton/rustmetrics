@@ -39,7 +39,7 @@ steps:
         git fetch --depth=50 origin "+refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}"
         BASE="origin/${BRANCH}"
       fi
-      # --format junit requires issue #45. On v0.2.1 run instead:
+      # --format junit is merged on main (v0.3.0 line). On published v0.2.1 run instead:
       # rustmetrics . --format markdown --output rustmetrics.md --diff-base "$BASE"
       rustmetrics . --format junit --output rustmetrics-junit.xml --diff-base "$BASE"
     displayName: Run rustmetrics gate
@@ -68,5 +68,5 @@ steps:
 Notes:
 
 - Azure DevOps exposes `System.PullRequest.TargetBranch` as `refs/heads/main`; the script strips `refs/heads/` so `--diff-base` becomes `origin/main`, and fetches `refs/remotes/origin/<branch>` explicitly for shallow PR checkouts.
-- `--format junit` lands with issue #45. On `v0.2.1`, gate on the exit code with `--format markdown --output rustmetrics.md` (commented in the script step) and publish `rustmetrics.md` via `PublishBuildArtifacts@1` instead of `PublishTestResults@2`.
+- `--format junit` is merged on `main` (in the `v0.3.0` milestone line; use `version: source` or a source build on `main` until `v0.3.0` is released). On the published `v0.2.1` tag, gate on the exit code with `--format markdown --output rustmetrics.md` and publish `rustmetrics.md` via `PublishBuildArtifacts@1` instead of `PublishTestResults@2`.
 - `failTaskOnFailedTests: false` avoids a redundant second failure because the `rustmetrics` script step already fails the job on non-zero exit codes. Set it to `true` and `continueOnError: true` on the gate script only if you want `PublishTestResults@2` to be the step that marks the build failed. Remember that tool/config errors (exit `2`/`3`/`4` in standard mode) must not be mistaken for ordinary JUnit test failures when configuring `continueOnError`.

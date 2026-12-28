@@ -10,7 +10,8 @@ fn test_json_reporter_outputs_valid_json() {
     let reporter = reporter_for("json");
     let output = reporter.render(&report);
     let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
-    assert_eq!(parsed["crate_root"], "/tmp/crate");
+    assert_eq!(parsed["crate_root"], ".");
+    assert_eq!(parsed["schema_version"], 1);
 }
 
 #[test]
@@ -79,6 +80,9 @@ fn test_human_reporter_with_threshold_violations() {
         actual: 120.0,
         limit: 100.0,
         detail: "big_fn has 120 lines".into(),
+        file: None,
+        line: None,
+        member: None,
     });
     let reporter = reporter_for("human");
     let output = reporter.render(&report);

@@ -1,6 +1,6 @@
-# Spec #55 monorepo per-crate overrides config. Named `rustmetrics-overrides.toml` (not auto-loaded)
-# so base binaries with deny_unknown_fields (issue #36) never reject `[[overrides]]`.
-# Pass explicitly once issue #55 lands:
+# Monorepo per-crate overrides config (#55, merged on main). Named `rustmetrics-overrides.toml`
+# (not auto-loaded) so it is only applied when passed explicitly via --config.
+# Pass explicitly with:
 #   rustmetrics examples/monorepo-overrides --workspace --config examples/monorepo-overrides/rustmetrics-overrides.toml
 
 [thresholds]

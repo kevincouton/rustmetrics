@@ -30,7 +30,7 @@ jobs:
           fail-on-violation: "true"
 ```
 
-For `upload-sarif: "true"` on non-fork PRs you also need `permissions: security-events: write` at job level. Recent `action.yml` versions skip fork SARIF uploads automatically when enabled (tracked in issue #51); the expression above keeps the workflow safe regardless. Without GitHub Advanced Security on private repos, use `--annotate` (issue #45) or the Markdown Job Summary instead of Code Scanning.
+For `upload-sarif: "true"` on non-fork PRs you also need `permissions: security-events: write` at job level. `action.yml` on `main` skips fork SARIF uploads automatically when enabled (#51 merged); the expression above keeps the workflow safe regardless. Without GitHub Advanced Security on private repos, use `--annotate` (merged on `main`) or the Markdown Job Summary instead of Code Scanning.
 
 ## Merge queue (`merge_group`) support
 

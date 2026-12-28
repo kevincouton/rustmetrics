@@ -61,9 +61,9 @@ echo "exit=$?"   # 0 after all three fixes
 
 1. Runs `rustmetrics <abs-path-to-llm-loop> --format agent --no-coverage --output <tmp>` and asserts **exit code exactly `1`** (not `0` and not a tool/config code `2/3/4`).
 2. Runs `check_golden.py` which verifies contract invariants on every run (expected findings present, only violating functions listed, anti-gaming rules and re-run command present, zero source-code body leakage) and compares normalized output byte-for-byte against `expected-first-run.agent.md`.
-3. Normalization only touches non-deterministic presentation fields: crate-root `Scope:` path, `base_diff` label, `./Cargo.toml` → `Cargo.toml`, and any embedded `rustmetrics X.Y.Z` version string.
+3. Normalization only touches non-deterministic presentation fields: crate-root `Scope:` path, `base_diff` label, `./Cargo.toml` → `Cargo.toml`, any embedded `rustmetrics X.Y.Z` version string, and the absolute crate-root path token in the auto-derived `2. Run: rustmetrics ...` line (normalized to `.` so goldens are checkout-directory independent). `check_contract` runs on the raw report and is never relaxed.
 
-If upstream #40 changes cosmetic layout intentionally after Wave B rebase, review the printed diff and regenerate once with:
+The committed golden was generated from merged `main` (`#40` agent reporter). If upstream later changes cosmetic layout intentionally, review the printed diff (confirming `check_contract` still passes) and regenerate once with:
 
 ```bash
 UPDATE_GOLDEN=1 bash examples/run-all.sh

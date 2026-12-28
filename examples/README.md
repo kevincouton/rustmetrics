@@ -13,7 +13,7 @@ Standalone tiny Rust crates analyzed **by the built `rustmetrics` binary from ou
 
 Supporting files:
 
-- [`run-all.sh`](run-all.sh) — runs scenarios against the built binary and fails on any unexpected exit code, JSON metric, or golden mismatch. Wave B-only flags are probed via `--help` (see below).
+- [`run-all.sh`](run-all.sh) — runs scenarios against the built binary and fails on any unexpected exit code, JSON metric, or golden mismatch. Capability flags (all merged on `main`) are probed via `--help` (see below).
 - [`../scripts/test_examples_stub.sh`](../scripts/test_examples_stub.sh) — verifies `run-all.sh` control flow with a spec-conformant stub binary: full stub strict pass with 0 skips, partial stub strict FAIL on skips, partial stub non-strict pass with explicit SKIP notices, and fail-closed negative tests (greenfield failure, walkthrough failure).
 - [`brownfield-ratchet/verify-ratchet-walkthrough.sh`](brownfield-ratchet/verify-ratchet-walkthrough.sh) — executes the brownfield README steps on a **temporary copy** (never mutates the checked-in example).
 - [`llm-loop/check_golden.py`](llm-loop/check_golden.py) — normalizes volatile fields, asserts anti-gaming / scope invariants (only over-limit functions listed, no source code bodies leaked, never edit thresholds), and compares against the golden.
@@ -44,23 +44,23 @@ RUSTMETRICS_EXAMPLES_REQUIRE_ALL=1 bash examples/run-all.sh
 # equivalent flag: bash examples/run-all.sh --require-all
 ```
 
-Stub logic check (independent of whether Wave B is in your built binary):
+Stub logic check (independent of which flags are in your built binary):
 
 ```bash
 bash scripts/test_examples_stub.sh
 ```
 
-### Pre-rebase vs post-rebase behavior of `run-all.sh`
+### Behavior of `run-all.sh` on merged `main` vs older binaries
 
 `run-all.sh` never silently passes a broken or failed scenario. It probes `"$BIN" --help` **only** for three capabilities and skips a scenario **only when its required flag is absent from `--help`** — once a flag exists, any non-zero exit or golden/assertion mismatch fails the script immediately. Missing capabilities print `SKIP: requires ...` to **stderr** plus a closing `NOTE: skipped scenarios...` list, and `run-all.sh` exits `0` when every non-skipped check passes:
 
-- **Pre-rebase (base binary `40dce10` / `v0.2.1`, before #40/#47/#55):**
+- **Older binary without #40/#47/#55 flags (e.g. published tag `v0.2.1`):**
   - Always run for real: `cargo check` on all 4 manifests, `greenfield` coverage gate (`>= 0.90`, measured `1.0`), brownfield initial `0.55` coverage gate, monorepo base gate (`--no-coverage`), and `llm-loop --no-coverage --format json` asserting **exactly 3** `threshold_violations` with exit `1`.
-  - Skips reported explicitly on stderr (3 skips total): `brownfield-ratchet` full `--update-baseline` walkthrough (#47), `monorepo-overrides` `--workspace` per-crate override checks (#55), and `llm-loop --format agent` golden (#40).
+  - Skips reported explicitly on stderr (up to 3 skips): `brownfield-ratchet` full `--update-baseline` walkthrough (#47), `monorepo-overrides` `--workspace` per-crate override checks (#55), and `llm-loop --format agent` golden (#40).
   - Result: `bash examples/run-all.sh` exits **`0`** with `skips=3` and explicit stderr notes. `RUSTMETRICS_EXAMPLES_REQUIRE_ALL=1 bash examples/run-all.sh` exits **non-zero** on the first skip (fail-closed).
-- **Post-rebase (merged binary with #40 and #47 and #55):**
+- **Merged binary from `main` (with #40, #47, and #55 — the current repo state):**
   - Full brownfield walkthrough, full `--workspace` monorepo override positive+negative-control checks (coverage enabled), and real `--format agent` `llm-loop` golden comparison all run.
-  - With `RUSTMETRICS_EXAMPLES_REQUIRE_ALL=1`, `run-all.sh` requires `skips=0` and exits `1` if ANY capability is missing. **CI's `test` job (`.github/workflows/rustmetrics.yml`) sets `RUSTMETRICS_EXAMPLES_REQUIRE_ALL: "1"`** — so C1's `test` job is only green on `main` once #40, #47, and #55 are all merged into `main` (or skip policy is deliberately adjusted by the controller).
+  - Both plain `bash examples/run-all.sh` and `RUSTMETRICS_EXAMPLES_REQUIRE_ALL=1 bash examples/run-all.sh` exit **`0`** with `skips=0` and zero `SKIP:` lines. **CI's `test` job (`.github/workflows/rustmetrics.yml`) sets `RUSTMETRICS_EXAMPLES_REQUIRE_ALL: "1"`**, which is green now that #40, #47, and #55 are all merged into `main`.
 
 Individual scenario commands (`run-all.sh` runs all of these):
 
@@ -71,11 +71,11 @@ Individual scenario commands (`run-all.sh` runs all of these):
 ./target/debug/rustmetrics examples/llm-loop --format agent --no-coverage
 ```
 
-### Which flags depend on Wave B (not in base `v0.2.1`)
+### Capability flags probed (all merged on `main`, not in published `v0.2.1` tag)
 
-- `--format agent` — issue #40 (`llm-loop` golden). `run-all.sh` probes the `--format` help line for `agent`. The golden in this branch is written to the #40 spec layout and structurally verified; after rebasing onto merged #40, first run `bash examples/run-all.sh` (and `python3 examples/llm-loop/check_golden.py <real-output> examples/llm-loop/expected-first-run.agent.md`) to compare against real output, and only if the real formatter differs cosmetically while satisfying `check_golden.py` contract invariants, run `UPDATE_GOLDEN=1 bash examples/run-all.sh`, review the golden diff, commit it, and re-run without `UPDATE_GOLDEN`.
-- `--update-baseline` (probes `--update-baseline`, `--baseline-keys`, `--allow-lower`) — issue #47 (`brownfield-ratchet` walkthrough). `verify-ratchet-walkthrough.sh` runs once those flags are in `--help`; it asserts **full-file byte equality of everything except the numeric `min_line_coverage` token** (masking only `min_line_coverage = <NUM>`, preserving inline `# ratchet baseline` comment and inline tables) and checks refused-lowering SHA-256 byte identity via Python `hashlib` (portable across Linux/macOS).
-- `--workspace` per-crate `[[overrides]]` — issue #55 (`monorepo-overrides`). When `--workspace` is present, `run-all.sh` runs **with coverage enabled** (no `--no-coverage`): positive config `rustmetrics-overrides.toml` (legacy floor `0.10` vs root `0.80`) must exit `0`, and a generated negative-control config with identical root `0.80` floor and **no `[[overrides]]`** must exit `1` with non-empty `threshold_violations`. The override TOML lives in `rustmetrics-overrides.toml` (not auto-loaded) so base binaries never reject `[[overrides]]` as an unknown key — but the #55 track must add `overrides`/`match` to `src/config/strict.rs` allowlists on Wave A `main` for the explicit `--config` run under `strict_config = true`.
+- `--format agent` — issue #40, merged on `main` (`llm-loop` golden). `run-all.sh` probes the `--format` help block (`grep -A 5 -- '--format <'`, because clap wraps the format list onto following lines) for `agent`. The committed golden matches merged `main` output and passes `check_golden.py` contract invariants. If a future formatter changes cosmetic layout intentionally, verify the diff against real output passes `check_golden.py` invariants, run `UPDATE_GOLDEN=1 bash examples/run-all.sh`, review the golden diff, commit it, and re-run without `UPDATE_GOLDEN`.
+- `--update-baseline` (probes `--update-baseline`, `--baseline-keys`, `--allow-lower`) — issue #47, merged on `main` (`brownfield-ratchet` walkthrough). `verify-ratchet-walkthrough.sh` runs when those flags are in `--help` (on `main` always); it asserts **full-file byte equality of everything except the numeric `min_line_coverage` token** (masking only `min_line_coverage = <NUM>`, preserving inline `# ratchet baseline` comment and inline tables) and checks refused-lowering SHA-256 byte identity via Python `hashlib` (portable across Linux/macOS), and runs on a temporary copy so the checked-in `rustmetrics.toml` is byte-untouched.
+- `--workspace` per-crate `[[overrides]]` — issue #55, merged on `main` (`monorepo-overrides`). When `--workspace` is present, `run-all.sh` runs **with coverage enabled** (no `--no-coverage`): positive config `rustmetrics-overrides.toml` (legacy floor `0.10` vs root `0.80`) must exit `0`, and a generated negative-control config with identical root `0.80` floor and **no `[[overrides]]`** must exit `1` with non-empty `threshold_violations`. The override TOML lives in `rustmetrics-overrides.toml` (not auto-loaded) and passes `strict_config = true` plus `--check-config` because `overrides`/`match`/`package` are allowlisted in `src/config/strict.rs`.
 
 ## Repository integration gotchas (why the manifests look like this)
 

@@ -2,7 +2,7 @@
 
 This directory contains official, copy-paste agent instructions and tested shell scripts so coding agents fix Rust quality-gate findings **without weakening thresholds or adding `#[allow]` suppressions**.
 
-Requires a `rustmetrics` build with `--format agent` (issue #40) and standard exit codes `0/1/2/3/4` (issue #37) for the full closed loop. Both ship in the `v0.3.0` milestone line; on older builds use `--format markdown --output report.md` and expect exit `1` on both violations and execution errors.
+Requires a `rustmetrics` build with `--format agent` (issue #40, merged on `main`) and standard exit codes `0/1/2/3/4` (issue #37, merged on `main`) for the full closed loop. Both are merged on `main` in the `v0.3.0` milestone line; on older builds (such as the published `v0.2.1` tag) use `--format markdown --output report.md` and expect exit `1` on both violations and execution errors.
 
 ## Verbatim snippets
 

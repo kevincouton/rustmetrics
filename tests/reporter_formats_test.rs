@@ -1,5 +1,5 @@
 use rustmetrics::model::{
-    CoverageSummary, DeadCodeItem, FunctionMetric, Report, ThresholdViolation,
+    CoverageSummary, DeadCodeItem, FunctionMetric, ProviderErrorInfo, Report, ThresholdViolation,
 };
 use rustmetrics::reporter::{is_supported_format, reporter_for};
 
@@ -32,6 +32,9 @@ fn sample_report() -> Report {
         actual: 126.0,
         limit: 100.0,
         detail: "huge_fn has 126 lines".to_string(),
+        file: None,
+        line: None,
+        member: None,
     });
     report
 }
@@ -40,7 +43,7 @@ use std::path::PathBuf;
 
 #[test]
 fn supported_formats_are_recognized() {
-    for f in ["human", "json", "markdown", "md", "html", "sarif"] {
+    for f in ["human", "json", "junit", "markdown", "md", "html", "sarif"] {
         assert!(is_supported_format(f), "{f} should be supported");
     }
     assert!(!is_supported_format("xml"));
@@ -109,4 +112,123 @@ fn html_reporter_handles_skipped_coverage() {
     let out = reporter_for("html").render(&report);
     assert!(out.contains("PASS"));
     assert!(out.contains("skipped"));
+}
+
+#[test]
+fn reporters_render_partial_errors_and_escape_html_and_pipes() {
+    let mut report = Report::new(PathBuf::from("/tmp/partial"));
+    report.errors.push(ProviderErrorInfo {
+        provider: "unused_deps".into(),
+        kind: "tool_not_found".into(),
+        tool: "cargo-machete".into(),
+        message: "tool `<script>` is missing | yes".into(),
+        remediation: "install `cargo-machete` or pass --no-unused-deps".into(),
+        affected_thresholds: vec!["max_unused_deps".into()],
+    });
+
+    let clean = Report::new(PathBuf::from("/tmp/clean"));
+    assert!(!reporter_for("human")
+        .render(&clean)
+        .contains("Errors (incomplete"));
+    assert!(!reporter_for("markdown")
+        .render(&clean)
+        .contains("Errors — partial"));
+    assert!(!reporter_for("html")
+        .render(&clean)
+        .contains("Errors — partial"));
+    let clean_sarif: serde_json::Value =
+        serde_json::from_str(&reporter_for("sarif").render(&clean)).unwrap();
+    assert!(clean_sarif["runs"][0]["results"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+
+    let human = reporter_for("human").render(&report);
+    assert!(human.contains("PARTIAL RESULTS"));
+    assert!(human.contains("max_unused_deps"));
+    assert!(human.contains("Remediation:"));
+
+    let md = reporter_for("markdown").render(&report);
+    assert!(md.contains("PARTIAL / INCOMPLETE"));
+    assert!(md.contains("is missing \\| yes"), "{md}");
+    assert!(md.contains("max_unused_deps"));
+    assert!(!md.contains("| Branch coverage"));
+
+    let html = reporter_for("html").render(&report);
+    assert!(html.contains("Errors — partial results"));
+    assert!(html.contains("&lt;script&gt;"));
+    assert!(!html.contains("tool `<script>`"));
+
+    let sarif: serde_json::Value =
+        serde_json::from_str(&reporter_for("sarif").render(&report)).unwrap();
+    let results = sarif["runs"][0]["results"].as_array().unwrap();
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0]["ruleId"], "provider_error");
+    assert_eq!(results[0]["level"], "error");
+}
+
+#[test]
+fn failed_providers_render_explicit_unevaluated_labels_not_zero() {
+    let mut report = Report::new(PathBuf::from("/tmp/failed-labels"));
+    for (provider, kind, tool, affected) in [
+        (
+            "dead_code",
+            "tool_not_found",
+            "cargo",
+            vec!["max_dead_code_items"],
+        ),
+        (
+            "function_size",
+            "parse_failed",
+            "tree-sitter",
+            vec!["max_function_lines"],
+        ),
+        (
+            "unused_deps",
+            "tool_not_found",
+            "cargo-machete",
+            vec!["max_unused_deps"],
+        ),
+    ] {
+        report.errors.push(ProviderErrorInfo {
+            provider: provider.into(),
+            kind: kind.into(),
+            tool: tool.into(),
+            message: "provider failed".into(),
+            remediation: "check tool".into(),
+            affected_thresholds: affected.into_iter().map(str::to_string).collect(),
+        });
+    }
+
+    let human = reporter_for("human").render(&report);
+    assert!(
+        human.contains("(unevaluated — dead_code provider failed)"),
+        "{human}"
+    );
+    assert!(
+        human.contains("(unevaluated — function_size provider failed)"),
+        "{human}"
+    );
+    assert!(
+        human.contains("(unevaluated — unused_deps provider failed)"),
+        "{human}"
+    );
+
+    let html = reporter_for("html").render(&report);
+    assert!(html.contains("n/a (provider failed)"), "{html}");
+    assert!(html.contains("provider failed — unevaluated"), "{html}");
+}
+
+#[test]
+fn branch_rate_none_renders_na_never_zero_percent() {
+    let mut report = sample_report();
+    report.coverage.as_mut().unwrap().branch_rate = None;
+    let md = reporter_for("markdown").render(&report);
+    assert!(md.contains("| Branch coverage | n/a |"), "{md}");
+    assert!(!md.contains("| Branch coverage | 0.0%"), "{md}");
+    let html = reporter_for("html").render(&report);
+    assert!(
+        html.contains("Branch coverage</div><div class=\"value\">n/a</div>"),
+        "{html}"
+    );
 }

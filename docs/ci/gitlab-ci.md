@@ -35,7 +35,7 @@ rustmetrics:
     - echo "bbb821cd0a04d712d80a667724b86139373fdf534e51cdbf158ece6d90613267  /tmp/llvm-cov.tar.gz" | sha256sum -c -
     - tar -xzf /tmp/llvm-cov.tar.gz -C /usr/local/bin cargo-llvm-cov
   script:
-    # --format junit requires the build with issue #45. On v0.2.1 use --format html --output rustmetrics.html instead.
+    # --format junit is merged on main (v0.3.0 line). On published v0.2.1 use --format html --output rustmetrics.html instead.
     - |
       BASE=""
       if [ -n "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" ]; then

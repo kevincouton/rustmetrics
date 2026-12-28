@@ -31,7 +31,7 @@ jobs:
             export PATH="$HOME/.local/bin:$PATH"
             git fetch --depth=50 origin "+refs/heads/main:refs/remotes/origin/main" || echo "origin/main already present or fetch skipped"
             set +e
-            # --format junit requires issue #45. On v0.2.1 use --format json --output test-results/rustmetrics.json.
+            # --format junit is merged on main (v0.3.0 line). On published v0.2.1 use --format json --output test-results/rustmetrics.json.
             rustmetrics . --format junit --output test-results/rustmetrics.xml --diff-base origin/main
             RC=$?
             set -e
