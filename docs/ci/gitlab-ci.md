@@ -24,10 +24,11 @@ rustmetrics:
     - if [ -n "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" ]; then git fetch --depth=50 origin "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:refs/remotes/origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}"; fi
     # Equivalent simple form on non-single-branch clones: git fetch origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
     - export RM_VERSION="0.2.1"
-    - curl -fsSL "https://github.com/kevincouton/rustmetrics/releases/download/v${RM_VERSION}/rustmetrics-${RM_VERSION}-x86_64-unknown-linux-musl.tar.gz" -o /tmp/rustmetrics.tar.gz
-    - curl -fsSL "https://github.com/kevincouton/rustmetrics/releases/download/v${RM_VERSION}/rustmetrics-${RM_VERSION}-x86_64-unknown-linux-musl.tar.gz.sha256" -o /tmp/rustmetrics.tar.gz.sha256
-    - (cd /tmp && sha256sum -c rustmetrics.tar.gz.sha256)
-    - tar -xzf /tmp/rustmetrics.tar.gz -C /usr/local/bin rustmetrics
+    - export RM_ARCHIVE="rustmetrics-${RM_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+    - curl -fsSL "https://github.com/kevincouton/rustmetrics/releases/download/v${RM_VERSION}/${RM_ARCHIVE}" -o "/tmp/${RM_ARCHIVE}"
+    - curl -fsSL "https://github.com/kevincouton/rustmetrics/releases/download/v${RM_VERSION}/${RM_ARCHIVE}.sha256" -o "/tmp/${RM_ARCHIVE}.sha256"
+    - (cd /tmp && sha256sum -c "${RM_ARCHIVE}.sha256")
+    - tar -xzf "/tmp/${RM_ARCHIVE}" -C /usr/local/bin rustmetrics
     - chmod +x /usr/local/bin/rustmetrics
     # cargo-llvm-cov v0.9.4 prebuilt (same pinned sha256 as rustmetrics' own CI).
     - curl -fsSL "https://github.com/taiki-e/cargo-llvm-cov/releases/download/v0.9.4/cargo-llvm-cov-x86_64-unknown-linux-musl.tar.gz" -o /tmp/llvm-cov.tar.gz
@@ -52,7 +53,7 @@ rustmetrics:
       - rustmetrics-junit.xml
 ```
 
-If your runner uses a prebuilt image with `rustmetrics` already installed, you can drop the tarball download lines from `before_script`. Keep `sha256sum -c` verification when downloading release tarballs (supply-chain policy, issue #31).
+If your runner uses a prebuilt image with `rustmetrics` already installed, you can drop the tarball download lines from `before_script`. Keep `sha256sum -c` verification when downloading release tarballs (supply-chain policy, hardened in #31): the sidecar file records the exact release asset name (`rustmetrics-<version>-<triple>.tar.gz`), so `RM_ARCHIVE` must keep that exact filename and `sha256sum -c` must run from the directory holding the archive (`/tmp`) — never rename the archive before verification.
 
 ## Alternative: source install with cargo-machete
 

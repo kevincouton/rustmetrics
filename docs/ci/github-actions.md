@@ -81,7 +81,17 @@ Notes on `concurrency`:
 
 Under the distinct exit-code taxonomy (issue #37, `--exit-code-mode standard`, default in `0.3.0`), `fail-on-violation: "false"` swallows **only** exit code `1`; exit codes `2`, `3`, and `4` still fail the step unless an explicit tool-error opt-out is configured. On older `v0.2.x` builds, all errors exited `1`, so `fail-on-violation: "false"` also swallowed missing-tool/config failures — upgrade before relying on informational mode for branch safety.
 
-Some teams look for a `fail-on-tool-error` boolean input on actions. `rustmetrics` keeps tool errors failing closed by default instead of exposing a switch that turns them into passes: use standard mode (exit `1` vs `2/3/4`) or `--exit-code-mode legacy` only when migrating legacy scripts that expect `1` on all failures. For CLI-based GitHub steps (no action), use the exit code directly:
+**Tool-error switch (`continue-on-tool-error`, default `"false"`):** on `action.yml` versions that ship Wave A (issue #37), `fail-on-violation: "false"` swallows **only** exit code `1`; exit codes `2` (config/CLI), `3` (provider/tool/git), `4` (timeout), and unexpected non-zero codes still fail the job. The action also exposes `continue-on-tool-error` (default `"false"`). Setting `continue-on-tool-error: "true"` additionally tolerates `2`/`3`/`4` and unexpected non-zero exit codes — **it CAN turn broken tool or config runs into non-blocking passes, so NEVER set it on a required gating job.** Keep it `"false"` (or omit it) for merge queues and required checks:
+
+```yaml
+      - uses: kevincouton/rustmetrics@v0.3.0 # Any tag/SHA containing Wave A action.yml; see note below
+        with:
+          diff-base: origin/main
+          fail-on-violation: "false"       # Informational thresholds only; 2/3/4 still block
+          continue-on-tool-error: "false"  # Default; never set "true" on gating jobs
+```
+
+> **Version note:** tag `v0.2.1`'s `action.yml` predates Wave A — it does not have `continue-on-tool-error`, and its `v0.2.1` binary maps all failures (threshold, config, tool) to exit `1`, so `fail-on-violation: "false"` at `v0.2.1` also hides config/tool failures. Pin an action ref containing Wave A (for example `v0.3.0` once released, or a merged post-Wave-A commit SHA) for split `1` vs `2/3/4` semantics. For CLI-based GitHub steps (no action), use the exit code directly:
 
 ```yaml
 steps:

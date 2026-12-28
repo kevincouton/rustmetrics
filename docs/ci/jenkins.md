@@ -4,7 +4,7 @@ Jenkins core (with the bundled JUnit plugin) ingests JUnit XML via the `junit` p
 
 ## Credentials-free binary install (bash)
 
-Download both the tarball and its published `.sha256` checksum from public GitHub Releases and verify before unpacking (Linux x86_64 musl static binary needs no glibc match on agent):
+Download both the tarball and its published `.sha256` checksum from public GitHub Releases and verify before unpacking (Linux x86_64 musl static binary needs no glibc match on agent). Keep the exact release asset filename so the checksum sidecar (which names the tarball) verifies cleanly:
 
 ```bash
 #!/usr/bin/env bash
@@ -30,6 +30,8 @@ export PATH="$WORKSPACE/.tools/bin:$PATH"
 
 ## Declarative Pipeline (Jenkinsfile, Groovy)
 
+By default Jenkins `sh` runs `/bin/sh` (on Debian/Ubuntu that is `dash`, which rejects `set -o pipefail`). Put `#!/usr/bin/env bash` as the **very first characters** inside the opening `sh '''` delimiter so Jenkins' durable task executes the script with bash. The script body itself uses only POSIX-compatible commands and fails closed on any error:
+
 ```groovy
 pipeline {
     agent any
@@ -39,12 +41,13 @@ pipeline {
     stages {
         stage('rustmetrics gate') {
             steps {
-                sh '''
-                    set -euo pipefail
-                    # Fetch target branch explicitly on shallow Jenkins checkouts.
-                    git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main || true
-                    # --format junit requires issue #45; on v0.2.1 run --format json --output report.json.
-                    rustmetrics . --format junit --output rustmetrics-junit.xml --diff-base origin/main
+                sh '''#!/usr/bin/env bash
+set -euo pipefail
+TARGET_BRANCH="${CHANGE_TARGET:-main}"
+# Fetch target branch explicitly on shallow Jenkins checkouts (fail closed if fetch fails).
+git fetch --no-tags origin "+refs/heads/${TARGET_BRANCH}:refs/remotes/origin/${TARGET_BRANCH}"
+# --format junit requires issue #45; on v0.2.1 run --format json --output rustmetrics.json and exit-code gating.
+rustmetrics . --format junit --output rustmetrics-junit.xml --diff-base "origin/${TARGET_BRANCH}"
                 '''
             }
         }
@@ -78,6 +81,8 @@ post {
 
 Notes for Jenkins admins:
 
-- Jenkins multibranch shallow clones (checkout depth limited to `1` or `2` in `GitSCM` shallow settings) miss `origin/main` and other target branches. Either disable shallow clone for this job or fetch the explicit `refs/remotes/origin/<branch>` refspec above.
+- `#!/usr/bin/env bash` immediately after `sh '''` is required for `set -euo pipefail`: without it, `/bin/sh` on Ubuntu/Debian is `dash` and fails with `Illegal option -o pipefail` before rustmetrics runs. (Even so, the body avoids `[[` and other bash-only syntax.)
+- Target branch defaults to Jenkins multibranch's `CHANGE_TARGET` env var (for example `main` when a PR targets `main`), falling back to `main` on branch jobs. Set `TARGET_BRANCH` differently if your default branch is `master`/`trunk`. `git fetch` intentionally has **no** `|| true`: a failed target-branch fetch fails the step closed instead of silently diffing a stale base.
+- Jenkins multibranch shallow clones (checkout depth limited to `1` or `2` in `GitSCM` shallow settings) miss `origin/main` and other target branches. Either disable shallow clone for this job or keep the explicit `refs/remotes/origin/<branch>` refspec fetch above. If you enforce `min_diff_coverage`, also set `diff_base = "origin/main"` or pass `--diff-base` consistently with merge-base depth.
 - Jenkins reports only see `<testcase>` results from JUnit files. Keep `allowEmptyResults: false` so a broken CLI invocation (exit `2`/`3`) does not produce a green JUnit widget with zero tests — the `sh` step itself will already fail the build on non-zero exit codes.
 - If you use `version: source` builds or `--format json` on `v0.2.1`, convert the JSON or use exit-code gating until `--format junit` (issue #45) is in your installed build.

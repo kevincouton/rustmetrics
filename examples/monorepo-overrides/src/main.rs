@@ -3,3 +3,11 @@ fn main() {
     let legacy = legacy_adapter::legacy_tax(subtotal);
     println!("total={}", subtotal + legacy);
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn runs_main() {
+        super::main();
+    }
+}

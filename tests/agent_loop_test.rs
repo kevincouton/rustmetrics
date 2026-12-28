@@ -1,8 +1,9 @@
+#![cfg(unix)]
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-#[cfg(unix)]
 fn make_executable(path: &Path) {
     use std::os::unix::fs::PermissionsExt;
     let mut perms = fs::metadata(path).unwrap().permissions();
@@ -37,6 +38,7 @@ if [ "$rc" = "0" ] || [ "$rc" = "1" ]; then
 else
   printf 'stub simulated failure on exit %s\n' "$rc" >&2
 fi
+printf 'stub stdout noise %s\n' "$n"
 exit "$rc"
 "#;
 
@@ -47,6 +49,15 @@ struct LoopCase {
 }
 
 fn run_loop(tmp: &Path, seq: &str, max_iterations: Option<&str>) -> LoopCase {
+    run_loop_with_fixer(tmp, seq, max_iterations, None)
+}
+
+fn run_loop_with_fixer(
+    tmp: &Path,
+    seq: &str,
+    max_iterations: Option<&str>,
+    fixer: Option<&str>,
+) -> LoopCase {
     let stub_path = tmp.join("rustmetrics-stub.sh");
     fs::write(&stub_path, STUB_BODY).unwrap();
     make_executable(&stub_path);
@@ -66,6 +77,9 @@ fn run_loop(tmp: &Path, seq: &str, max_iterations: Option<&str>) -> LoopCase {
         .env("REPORT_FILE", &report_file)
         .env("DIFF_BASE", "origin/main")
         .env_remove("AGENT_FIX_CMD");
+    if let Some(f) = fixer {
+        cmd.env("AGENT_FIX_CMD", f);
+    }
     if let Some(max) = max_iterations {
         cmd.env("MAX_ITERATIONS", max);
     } else {
@@ -160,7 +174,9 @@ fn agent_loop_fails_fast_on_2_3_and_4() {
         ("4", 4, "status=timeout"),
     ] {
         let tmp = tempfile::tempdir().unwrap();
-        let case = run_loop(tmp.path(), seq, Some("10"));
+        let marker = tmp.path().join("fixer_ran.txt");
+        let fixer_cmd = format!("touch '{}'", marker.display());
+        let case = run_loop_with_fixer(tmp.path(), seq, Some("10"), Some(&fixer_cmd));
         assert_eq!(case.output.status.code(), Some(expected_rc));
         assert_eq!(attempts(&case), 1, "exit {seq} must not be retried");
         let line = status_line(&case);
@@ -168,11 +184,66 @@ fn agent_loop_fails_fast_on_2_3_and_4() {
             line.contains(expected_status) && line.contains(&format!("exit_code={expected_rc}")),
             "{line}"
         );
-        assert!(!case.report_file.exists() || seq != "2");
+        assert!(
+            !marker.exists(),
+            "fail-fast on exit {seq} must never invoke AGENT_FIX_CMD"
+        );
+        let stderr = String::from_utf8_lossy(&case.output.stderr);
+        assert!(stderr.contains("agent-loop.sh:"), "{stderr}");
     }
 }
 
-#[cfg(unix)]
+#[test]
+fn agent_loop_stdout_is_pure_with_noisy_binary_and_fixer() {
+    let tmp = tempfile::tempdir().unwrap();
+    let fixer = r#"printf 'fixer noise 1\n'; printf 'fixer noise 2\n'"#;
+    let case = run_loop_with_fixer(tmp.path(), "1,1,0", None, Some(fixer));
+    assert!(case.output.status.success(), "{:?}", case.output.stderr);
+    assert_eq!(attempts(&case), 3);
+    let line = status_line(&case);
+    assert!(
+        line.contains("status=pass attempt=3 max_iterations=3 exit_code=0"),
+        "{line}"
+    );
+    let stderr = String::from_utf8_lossy(&case.output.stderr);
+    for expected in ["stub stdout noise 1", "fixer noise 1", "fixer noise 2"] {
+        assert!(
+            stderr.contains(expected),
+            "expected {expected:?} on stderr: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn agent_loop_quotes_report_path_with_spaces_in_status() {
+    let tmp = tempfile::tempdir().unwrap();
+    let stub_path = tmp.path().join("rustmetrics-stub.sh");
+    fs::write(&stub_path, STUB_BODY).unwrap();
+    make_executable(&stub_path);
+    let loop_script = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/agent-loop.sh");
+    let report = tmp.path().join("my report=1.llm.md");
+    let out = Command::new("bash")
+        .arg(&loop_script)
+        .current_dir(tmp.path())
+        .env("RUSTMETRICS_BIN", &stub_path)
+        .env("STUB_COUNTER", tmp.path().join("counter.txt"))
+        .env("STUB_SEQ", "0")
+        .env("REPORT_FILE", &report)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(stdout.lines().count(), 1, "{stdout}");
+    assert!(
+        !stdout.contains("my report=1"),
+        "space must be shell-escaped: {stdout}"
+    );
+    assert!(
+        stdout.contains("my\\ report"),
+        "expected %q backslash-escaped space: {stdout}"
+    );
+}
+
 #[test]
 fn agent_loop_runs_fix_command_between_retries() {
     let tmp = tempfile::tempdir().unwrap();

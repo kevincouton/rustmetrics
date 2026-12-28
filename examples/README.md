@@ -7,14 +7,14 @@ Standalone tiny Rust crates analyzed **by the built `rustmetrics` binary from ou
 | Scenario | Directory | Demonstrates | Expected result |
 | --- | --- | --- | --- |
 | Greenfield | [`greenfield/`](greenfield/) | Strict thresholds on a new crate (`min_line_coverage = 0.90`, `max_function_lines = 60`, `max_dead_code_items = 0`) with `tests/` coverage | Exit `0`, `0` violations, line coverage `100%` (`1.0`) |
-| Brownfield ratchet | [`brownfield-ratchet/`](brownfield-ratchet/) | Starting at today's measured floor (`min_line_coverage = 0.55`), pinning and raising it with `--update-baseline` after adding tests, refusing to lower without `--allow-lower` | Walkthrough raises floor `0.55` → `0.56` → `0.86` (measured coverage `56.76%` → `86.49%`), comment/formatting preservation verified |
-| Monorepo overrides | [`monorepo-overrides/`](monorepo-overrides/) | Root package plus member crates (`crates/core-calc`, `crates/legacy-adapter`) in a workspace, base thresholds + per-crate `[[overrides]]` config | Base gate exits `0`; per-crate override gate runs when `--workspace` is supported (`--help` probe) |
+| Brownfield ratchet | [`brownfield-ratchet/`](brownfield-ratchet/) | Starting at today's measured floor (`min_line_coverage = 0.55`), pinning and raising it with `--update-baseline` after adding tests, refusing to lower without `--allow-lower` | Initial `0.55` gate always verified; walkthrough (`--update-baseline`) raises floor `0.55` → `0.56` → `0.86` with full-file masked byte equality on everything except the numeric token |
+| Monorepo overrides | [`monorepo-overrides/`](monorepo-overrides/) | Root package plus member crates (`crates/core-calc`, `crates/legacy-adapter`) in a workspace, base thresholds + per-crate `[[overrides]]` config | Base gate always verified; with `--workspace`, coverage-enabled positive run (override floor `0.10` on legacy) + negative control without `[[overrides]]` (must exit `1` at root `0.80`) |
 | LLM loop | [`llm-loop/`](llm-loop/) | Intentional oversized function (138 lines > 100), unused private fn `unused_cache_key`, and unused dependency `itoa` under `--format agent --no-coverage` | Exit `1` with exactly 3 finding groups; matches golden [`expected-first-run.agent.md`](llm-loop/expected-first-run.agent.md) and contract checks |
 
 Supporting files:
 
-- [`run-all.sh`](run-all.sh) — runs all scenarios against the built binary and fails on any unexpected exit code, JSON metric, or golden mismatch.
-- [`../scripts/test_examples_stub.sh`](../scripts/test_examples_stub.sh) — verifies `run-all.sh` control flow with a spec-conformant stub binary (for branches before Wave B lands), including a fail-closed negative test.
+- [`run-all.sh`](run-all.sh) — runs scenarios against the built binary and fails on any unexpected exit code, JSON metric, or golden mismatch. Wave B-only flags are probed via `--help` (see below).
+- [`../scripts/test_examples_stub.sh`](../scripts/test_examples_stub.sh) — verifies `run-all.sh` control flow with a spec-conformant stub binary: full stub strict pass with 0 skips, partial stub strict FAIL on skips, partial stub non-strict pass with explicit SKIP notices, and fail-closed negative tests (greenfield failure, walkthrough failure).
 - [`brownfield-ratchet/verify-ratchet-walkthrough.sh`](brownfield-ratchet/verify-ratchet-walkthrough.sh) — executes the brownfield README steps on a **temporary copy** (never mutates the checked-in example).
 - [`llm-loop/check_golden.py`](llm-loop/check_golden.py) — normalizes volatile fields, asserts anti-gaming / scope invariants (only over-limit functions listed, no source code bodies leaked, never edit thresholds), and compares against the golden.
 - [`hooks/`](hooks/) — thin wrappers pointing at the canonical `../pre-commit.sh` and `../pre-push.sh` scripts, plus `lefthook.yml`.
@@ -37,11 +37,30 @@ RUSTMETRICS_BIN="${RUSTMETRICS_BIN:-target/debug/rustmetrics}"
 
 Override `RUSTMETRICS_BIN` to point at a release binary or an installed `rustmetrics` on `PATH`. Pass **absolute crate paths** (or run from repo root with `run-all.sh`, which resolves absolute paths itself): the `dead_code` provider spawns `cargo check` with a crate-relative target dir, and passing a relative crate path from another working directory can produce nested `examples/foo/examples/foo/target` paths.
 
-Pre-Wave-B check (works even when `--format agent` / `--update-baseline` are not in the binary yet):
+Strict check that forbids any capability skip (what CI runs):
+
+```bash
+RUSTMETRICS_EXAMPLES_REQUIRE_ALL=1 bash examples/run-all.sh
+# equivalent flag: bash examples/run-all.sh --require-all
+```
+
+Stub logic check (independent of whether Wave B is in your built binary):
 
 ```bash
 bash scripts/test_examples_stub.sh
 ```
+
+### Pre-rebase vs post-rebase behavior of `run-all.sh`
+
+`run-all.sh` never silently passes a broken or failed scenario. It probes `"$BIN" --help` **only** for three capabilities and skips a scenario **only when its required flag is absent from `--help`** — once a flag exists, any non-zero exit or golden/assertion mismatch fails the script immediately. Missing capabilities print `SKIP: requires ...` to **stderr** plus a closing `NOTE: skipped scenarios...` list, and `run-all.sh` exits `0` when every non-skipped check passes:
+
+- **Pre-rebase (base binary `40dce10` / `v0.2.1`, before #40/#47/#55):**
+  - Always run for real: `cargo check` on all 4 manifests, `greenfield` coverage gate (`>= 0.90`, measured `1.0`), brownfield initial `0.55` coverage gate, monorepo base gate (`--no-coverage`), and `llm-loop --no-coverage --format json` asserting **exactly 3** `threshold_violations` with exit `1`.
+  - Skips reported explicitly on stderr (3 skips total): `brownfield-ratchet` full `--update-baseline` walkthrough (#47), `monorepo-overrides` `--workspace` per-crate override checks (#55), and `llm-loop --format agent` golden (#40).
+  - Result: `bash examples/run-all.sh` exits **`0`** with `skips=3` and explicit stderr notes. `RUSTMETRICS_EXAMPLES_REQUIRE_ALL=1 bash examples/run-all.sh` exits **non-zero** on the first skip (fail-closed).
+- **Post-rebase (merged binary with #40 and #47 and #55):**
+  - Full brownfield walkthrough, full `--workspace` monorepo override positive+negative-control checks (coverage enabled), and real `--format agent` `llm-loop` golden comparison all run.
+  - With `RUSTMETRICS_EXAMPLES_REQUIRE_ALL=1`, `run-all.sh` requires `skips=0` and exits `1` if ANY capability is missing. **CI's `test` job (`.github/workflows/rustmetrics.yml`) sets `RUSTMETRICS_EXAMPLES_REQUIRE_ALL: "1"`** — so C1's `test` job is only green on `main` once #40, #47, and #55 are all merged into `main` (or skip policy is deliberately adjusted by the controller).
 
 Individual scenario commands (`run-all.sh` runs all of these):
 
@@ -54,9 +73,9 @@ Individual scenario commands (`run-all.sh` runs all of these):
 
 ### Which flags depend on Wave B (not in base `v0.2.1`)
 
-- `--format agent` — issue #40 (`llm-loop` golden). The golden in this branch is written to the #40 spec layout and structurally verified; after rebasing onto the merged #40 implementation, run real `bash examples/run-all.sh` and, only if the real formatter differs cosmetically from the spec golden, regenerate with `UPDATE_GOLDEN=1 bash examples/run-all.sh` and review the diff.
-- `--update-baseline` (with `--baseline-keys`, `--precision`, `--allow-lower`) — issue #47 (`brownfield-ratchet` walkthrough). Base `v0.2.1` does not support it; `verify-ratchet-walkthrough.sh` exercises it once #47 is in the binary, and `scripts/test_examples_stub.sh` verifies the walkthrough script logic with a spec stub before then.
-- `--workspace` per-crate `[[overrides]]` — issue #55 (`monorepo-overrides`). `run-all.sh` probes `--help` for `--workspace`: when absent it reports that per-member overrides are inactive and still verifies workspace `cargo check` and the base monorepo gate. The override TOML lives in `rustmetrics-overrides.toml` (not auto-loaded) so base binaries never reject `[[overrides]]` as an unknown key.
+- `--format agent` — issue #40 (`llm-loop` golden). `run-all.sh` probes the `--format` help line for `agent`. The golden in this branch is written to the #40 spec layout and structurally verified; after rebasing onto merged #40, first run `bash examples/run-all.sh` (and `python3 examples/llm-loop/check_golden.py <real-output> examples/llm-loop/expected-first-run.agent.md`) to compare against real output, and only if the real formatter differs cosmetically while satisfying `check_golden.py` contract invariants, run `UPDATE_GOLDEN=1 bash examples/run-all.sh`, review the golden diff, commit it, and re-run without `UPDATE_GOLDEN`.
+- `--update-baseline` (probes `--update-baseline`, `--baseline-keys`, `--allow-lower`) — issue #47 (`brownfield-ratchet` walkthrough). `verify-ratchet-walkthrough.sh` runs once those flags are in `--help`; it asserts **full-file byte equality of everything except the numeric `min_line_coverage` token** (masking only `min_line_coverage = <NUM>`, preserving inline `# ratchet baseline` comment and inline tables) and checks refused-lowering SHA-256 byte identity via Python `hashlib` (portable across Linux/macOS).
+- `--workspace` per-crate `[[overrides]]` — issue #55 (`monorepo-overrides`). When `--workspace` is present, `run-all.sh` runs **with coverage enabled** (no `--no-coverage`): positive config `rustmetrics-overrides.toml` (legacy floor `0.10` vs root `0.80`) must exit `0`, and a generated negative-control config with identical root `0.80` floor and **no `[[overrides]]`** must exit `1` with non-empty `threshold_violations`. The override TOML lives in `rustmetrics-overrides.toml` (not auto-loaded) so base binaries never reject `[[overrides]]` as an unknown key — but the #55 track must add `overrides`/`match` to `src/config/strict.rs` allowlists on Wave A `main` for the explicit `--config` run under `strict_config = true`.
 
 ## Repository integration gotchas (why the manifests look like this)
 
@@ -79,7 +98,7 @@ Root `.gitignore` ignores `examples/*/target/`, `examples/**/target/` (also cove
 - **Function-size audit (`src/providers/function_size.rs`):** `should_skip_file` strips `crate_root` and skips any file with a path component in `["target", "tests", "examples", "benches", "fixtures"]`. Therefore root self-check never counts `examples/<name>/src/*.rs` or `examples/*/target/` functions as duplicate or oversized root functions. Scenario `function_size` runs inside each scenario pass its own `crate_root` (`.../examples/greenfield`), where relative paths are `src/...` and are measured normally.
 - **Dead-code provider:** runs `cargo check --workspace --all-targets` for the target `crate_root`; root Cargo ignores `examples/` packages because of their `[workspace]` tables, so example code is not compiled into root self-check.
 - **`run-all.sh` unsets `RUSTC_WRAPPER`, `CARGO_LLVM_COV`, `LLVM_PROFILE_FILE`, etc.** before invoking `cargo check` or `rustmetrics` so outer coverage wrappers never leak into scenario builds.
-- **Root `.ignore` excludes `examples/` from `cargo-machete`:** the root `unused_deps` provider runs `cargo machete --json .`, which recursively finds every `Cargo.toml` on disk. `llm-loop` intentionally declares an unused `itoa` dependency, so without the root `.ignore` file (honored by cargo-machete's filesystem walker without affecting git tracking) root `max_unused_deps = 0` self-check fails. Each example still gates its own unused deps when its own `rustmetrics.toml` enables `unused_deps` (as `llm-loop` does).
+- **Root `.ignore` excludes ONLY `/examples/llm-loop/` from root `cargo-machete`:** the root `unused_deps` provider runs `cargo machete --json .` from repo root, and cargo-machete's `ignore` walker honors `.ignore`. `llm-loop` intentionally declares unused `itoa`, so the anchored directory line `/examples/llm-loop/` keeps root `max_unused_deps = 0` green **while greenfield, brownfield-ratchet, and monorepo-overrides remain checked by root machete** (and root `cargo machete` still scans them). Do **not** use `/examples/llm-loop/Cargo.toml` (file-level ignore breaks running machete inside `llm-loop` with `found no Cargo.toml in .`) and do not ignore `itoa` via machete metadata (which would blind `llm-loop`'s own check). `llm-loop` still gates its own `unused_deps` (`max_unused_deps = 0`) when `run-all.sh` runs its scenario. **ripgrep caveat:** `rg` also honors `.ignore`, so from repo root `rg` skips `examples/llm-loop/` by default (`rg` still searches all other examples normally) — pass `rg --no-ignore` or an explicit `examples/llm-loop` path to search `llm-loop` from root.
 
 ## Agent loop and local hooks
 

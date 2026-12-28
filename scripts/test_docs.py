@@ -65,6 +65,31 @@ def check_ci_yaml_blocks() -> None:
     )
     gl = (ci_dir / "gitlab-ci.md").read_text(encoding="utf-8")
     assert "CI_MERGE_REQUEST_TARGET_BRANCH_NAME" in gl and "GIT_DEPTH" in gl
+    assert "rustmetrics.tar.gz" not in gl, "gitlab tarball must keep exact asset filename for sidecar"
+    assert 'RM_ARCHIVE="rustmetrics-${RM_VERSION}-x86_64-unknown-linux-musl.tar.gz"' in gl
+    assert '(cd /tmp && sha256sum -c "${RM_ARCHIVE}.sha256")' in first_gl
+
+    hooks_md = (ci_dir / "local-hooks.md").read_text(encoding="utf-8")
+    for block in extract_yaml_blocks(hooks_md):
+        parsed = yaml.safe_load(block)
+        if isinstance(parsed, dict) and isinstance(parsed.get("repos"), list):
+            for entry in parsed["repos"]:
+                if isinstance(entry, dict) and "repo" in entry:
+                    rev = entry.get("rev")
+                    assert isinstance(rev, str) and rev != "v0.2.1", (
+                        f"pre-commit rev {rev!r} lacks .pre-commit-hooks.yaml (use >= v0.3.0 or merged SHA)"
+                    )
+    rev_yaml_pin = re.compile(r"(?m)^\s*rev:\s*['\"]?v0\.2\.1\b")
+    for md in docs + [ROOT / "README.md"]:
+        assert not rev_yaml_pin.search(md.read_text(encoding="utf-8")), f"{md}: rev v0.2.1 has no manifest"
+
+    jenkins_md = (ci_dir / "jenkins.md").read_text(encoding="utf-8")
+    sh_blocks = re.findall(r"(?m)^\s*sh\s*'''(.*?)'''", jenkins_md, flags=re.S)
+    assert sh_blocks, "jenkins.md missing sh '''...''' block"
+    for script in sh_blocks:
+        assert script.startswith("#!/usr/bin/env bash"), f"jenkins sh block missing bash shebang: {script[:40]!r}"
+        assert script.index("git fetch") < script.index("--diff-base")
+        subprocess.run(["bash", "-n"], input=script, text=True, check=True)
 
 
 def check_precommit_and_lefthook() -> None:
@@ -89,27 +114,60 @@ def check_precommit_and_lefthook() -> None:
 def check_issue_templates() -> None:
     tpl_dir = ROOT / ".github" / "ISSUE_TEMPLATE"
     config = yaml.safe_load((tpl_dir / "config.yml").read_text(encoding="utf-8"))
-    assert config.get("blank_issues_enabled") is False
-    assert isinstance(config.get("contact_links"), list) and config["contact_links"]
+    assert isinstance(config, dict) and set(config).issubset({"blank_issues_enabled", "contact_links"})
+    assert config.get("blank_issues_enabled") is False and isinstance(config["blank_issues_enabled"], bool)
+    links = config.get("contact_links")
+    assert isinstance(links, list) and links
+    for link in links:
+        assert isinstance(link, dict) and set(link).issubset({"name", "url", "about"})
+        for key in ("name", "url", "about"):
+            assert isinstance(link.get(key), str) and link[key].strip(), f"contact link {key}"
+        assert link["url"].startswith("https://"), link["url"]
 
     bug = yaml.safe_load((tpl_dir / "bug_report.yml").read_text(encoding="utf-8"))
     feature = yaml.safe_load((tpl_dir / "feature_request.yml").read_text(encoding="utf-8"))
     for name, form in (("bug_report.yml", bug), ("feature_request.yml", feature)):
+        assert isinstance(form, dict), f"{name}: top level must be mapping"
         assert isinstance(form.get("name"), str) and form["name"]
         assert isinstance(form.get("description"), str) and form["description"]
         body = form.get("body")
         assert isinstance(body, list) and len(body) >= 4, f"{name}: body list missing/short"
         seen_ids: set[str] = set()
         for item in body:
+            assert isinstance(item, dict), f"{name}: body item must be mapping, got {item!r}"
             assert item.get("type") in VALID_FORM_TYPES, f"{name}: bad type {item.get('type')}"
-            attrs = item.get("attributes", {})
+            attrs = item.get("attributes")
+            assert isinstance(attrs, dict), f"{name}: attributes must be mapping"
+            validations = item.get("validations")
+            if validations is not None:
+                assert isinstance(validations, dict), f"{name}: validations must be mapping"
+                if "required" in validations:
+                    assert isinstance(validations["required"], bool), f"{name}: validations.required bool"
             if item["type"] == "markdown":
+                assert isinstance(attrs.get("value"), str) and attrs["value"], f"{name}: markdown value"
                 continue
             item_id = item.get("id", "")
-            assert ID_RE.match(item_id), f"{name}: invalid id {item_id!r}"
+            assert isinstance(item_id, str) and ID_RE.match(item_id), f"{name}: invalid id {item_id!r}"
             assert item_id not in seen_ids, f"{name}: duplicate id {item_id!r}"
             seen_ids.add(item_id)
             assert isinstance(attrs.get("label"), str) and attrs["label"], f"{name} {item_id} label"
+            if item["type"] == "dropdown":
+                opts = attrs.get("options")
+                assert isinstance(opts, list) and opts and all(
+                    isinstance(o, str) and o.strip() for o in opts
+                ), f"{name} {item_id}: dropdown options must be non-empty strings"
+                if "default" in attrs:
+                    d = attrs["default"]
+                    assert isinstance(d, int) and not isinstance(d, bool) and 0 <= d < len(opts), (
+                        f"{name} {item_id}: dropdown default out of bounds: {d!r}"
+                    )
+            if item["type"] == "checkboxes":
+                opts = attrs.get("options")
+                assert isinstance(opts, list) and opts, f"{name} {item_id}: checkboxes options"
+                for opt in opts:
+                    assert isinstance(opt, dict) and isinstance(opt.get("label"), str) and opt["label"]
+                    if "required" in opt:
+                        assert isinstance(opt["required"], bool)
         if name == "bug_report.yml":
             required_ids = {"version", "os", "install_method", "config", "repro", "expected", "actual"}
             assert required_ids.issubset(seen_ids), f"bug form missing ids: {required_ids - seen_ids}"
@@ -135,6 +193,12 @@ def check_workflow_and_cursor() -> None:
         "python3 scripts/test_docs.py",
     ):
         assert needle in test_runs, f"test job missing step command: {needle}"
+    wf_text = (ROOT / ".github" / "workflows" / "rustmetrics.yml").read_text(encoding="utf-8")
+    assert "pip install" not in wf_text and "pyyaml" not in wf_text.lower(), "CI must use preinstalled PyYAML (no unpinned pip)"
+    example_steps = [s for s in jobs["test"]["steps"] if "bash examples/run-all.sh" in str(s.get("run", ""))]
+    assert example_steps and all(
+        str(s.get("env", {}).get("RUSTMETRICS_EXAMPLES_REQUIRE_ALL")) == "1" for s in example_steps
+    ), "real examples CI step must set RUSTMETRICS_EXAMPLES_REQUIRE_ALL: '1'"
 
     mdc = (ROOT / "docs" / "agents" / "snippets" / ".cursor" / "rules" / "rustmetrics.mdc").read_text(
         encoding="utf-8"
@@ -211,6 +275,19 @@ def check_site_and_shell() -> None:
     ):
         assert needle in html, f"docs/index.html missing {needle!r}"
     assert "__AGENT_CLAUDE_SNIPPET__" not in html, "unreplaced snippet placeholder in index.html"
+    template = (ROOT / "tools" / "site_template.html").read_text(encoding="utf-8")
+    for label, markup in (("index.html", html), ("site_template.html", template)):
+        assert markup.count("<section") == markup.count("</section>"), (
+            f"{label}: unbalanced <section> ({markup.count('<section')}) vs </section> ({markup.count('</section>')})"
+        )
+        assert "</section>\n\n  </section>" not in markup, f"{label}: duplicate adjacent </section>"
+
+    ignore_lines = [
+        ln.strip()
+        for ln in (ROOT / ".ignore").read_text(encoding="utf-8").splitlines()
+        if ln.strip() and not ln.strip().startswith("#")
+    ]
+    assert ignore_lines == ["/examples/llm-loop/"], f".ignore must exclude only llm-loop dir: {ignore_lines}"
 
     for script_dir in ("examples", "scripts"):
         for sh in sorted((ROOT / script_dir).rglob("*.sh")):

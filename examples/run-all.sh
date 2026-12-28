@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Run all standalone examples against a rustmetrics binary and fail on any mismatch.
+# Run standalone examples against a rustmetrics binary and fail on any mismatch.
 #
 # Default binary: target/debug/rustmetrics (override with RUSTMETRICS_BIN).
-# Requires a build with --format agent (issue #40) and --update-baseline (issue #47) for
-# llm-loop and brownfield-ratchet. When run before those Wave B features are in the binary,
-# run `bash scripts/test_examples_stub.sh` for the pre-Wave-B stubbed verification instead.
+# Capability probes against `--help` decide whether Wave B scenarios (#40 agent format,
+# #47 --update-baseline, #55 --workspace overrides) can run. Missing capabilities print
+# explicit SKIP lines to stderr (plus a summary) and exit 0 locally — NEVER because a
+# scenario failed. Set RUSTMETRICS_EXAMPLES_REQUIRE_ALL=1 or pass --require-all (CI does)
+# to turn every capability skip into a hard failure.
 set -euo pipefail
 
 RUSTMETRICS_BIN="${RUSTMETRICS_BIN:-target/debug/rustmetrics}"
@@ -12,14 +14,26 @@ RUSTMETRICS_BIN="${RUSTMETRICS_BIN:-target/debug/rustmetrics}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_LLVM_COV CARGO_LLVM_COV_TARGET_DIR LLVM_PROFILE_FILE
+
+fail() {
+  echo "examples/run-all.sh: FAIL: $*" >&2
+  exit 1
+}
+
+REQUIRE_ALL="${RUSTMETRICS_EXAMPLES_REQUIRE_ALL:-0}"
+for arg in "$@"; do
+  case "$arg" in
+    --require-all) REQUIRE_ALL=1 ;;
+    *) fail "unknown argument '$arg' (expected only --require-all)" ;;
+  esac
+done
+
 if [ -f "$RUSTMETRICS_BIN" ]; then
   BIN="$(cd "$(dirname "$RUSTMETRICS_BIN")" && pwd)/$(basename "$RUSTMETRICS_BIN")"
 else
   BIN="$RUSTMETRICS_BIN"
 fi
-
-# Never inherit an outer cargo llvm-cov rustc wrapper into example checks.
-unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_LLVM_COV CARGO_LLVM_COV_TARGET_DIR LLVM_PROFILE_FILE
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
@@ -32,9 +46,16 @@ capture_rc() {
   set -e
 }
 
-fail() {
-  echo "examples/run-all.sh: FAIL: $*" >&2
-  exit 1
+SKIPS=0
+SKIP_NOTES=()
+skip_or_fail() {
+  local reason="$1"
+  if [ "$REQUIRE_ALL" = "1" ]; then
+    fail "scenario skipped under strict mode (RUSTMETRICS_EXAMPLES_REQUIRE_ALL=1): $reason"
+  fi
+  SKIPS=$((SKIPS + 1))
+  SKIP_NOTES+=("$reason")
+  echo "SKIP: $reason" >&2
 }
 
 echo "== Checking Cargo manifests standalone ([workspace] present) =="
@@ -50,11 +71,38 @@ python3 - "$TMP_DIR/greenfield.json" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8"))
 assert d["threshold_violations"] == [], d["threshold_violations"]
-assert d["coverage"] is not None and d["coverage"]["line_rate"] >= 0.90
+assert d["coverage"] is not None and d["coverage"]["line_rate"] >= 0.90, d.get("coverage")
 PY
 
-echo "== Scenario: brownfield-ratchet (walkthrough incl. --update-baseline) =="
-RUSTMETRICS_BIN="$BIN" bash "$ROOT/examples/brownfield-ratchet/verify-ratchet-walkthrough.sh"
+HELP_TEXT="$("$BIN" --help)"
+FORMAT_LINE="$(printf '%s\n' "$HELP_TEXT" | grep -- '--format <' || true)"
+has_agent_format() {
+  printf '%s\n' "$FORMAT_LINE" | grep -q 'agent'
+}
+has_update_baseline() {
+  printf '%s\n' "$HELP_TEXT" | grep -q -- '--update-baseline' \
+    && printf '%s\n' "$HELP_TEXT" | grep -q -- '--baseline-keys' \
+    && printf '%s\n' "$HELP_TEXT" | grep -q -- '--allow-lower'
+}
+has_workspace() {
+  printf '%s\n' "$HELP_TEXT" | grep -q -- '--workspace'
+}
+
+echo "== Scenario: brownfield-ratchet =="
+BROWN_DIR="$ROOT/examples/brownfield-ratchet"
+capture_rc "$BIN" "$BROWN_DIR" --format json --output "$TMP_DIR/brown-base.json"
+[ "$LAST_RC" -eq 0 ] || fail "brownfield initial 0.55 gate expected exit 0, got $LAST_RC"
+python3 - "$TMP_DIR/brown-base.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+assert d["threshold_violations"] == [], d["threshold_violations"]
+assert d["coverage"] is not None and d["coverage"]["line_rate"] >= 0.55, d.get("coverage")
+PY
+if has_update_baseline; then
+  RUSTMETRICS_BIN="$BIN" bash "$ROOT/examples/brownfield-ratchet/verify-ratchet-walkthrough.sh"
+else
+  skip_or_fail "requires --update-baseline (lands in #47); initial 0.55 brownfield gate ran for real"
+fi
 
 echo "== Scenario: monorepo-overrides =="
 MONO_DIR="$ROOT/examples/monorepo-overrides"
@@ -65,24 +113,77 @@ import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8"))
 assert d["threshold_violations"] == [], d["threshold_violations"]
 PY
-HELP_TEXT="$("$BIN" --help)"
-if printf '%s\n' "$HELP_TEXT" | grep -q -- '--workspace'; then
-  capture_rc "$BIN" "$MONO_DIR" --workspace --no-coverage --config "$MONO_DIR/rustmetrics-overrides.toml" --format json --output "$TMP_DIR/mono-overrides.json"
-  [ "$LAST_RC" -eq 0 ] || fail "monorepo --workspace overrides gate expected exit 0, got $LAST_RC"
+if has_workspace; then
+  # Coverage enabled: legacy-adapter has real line rate below root 0.80, so this run
+  # only passes when [[overrides]] actually lowers its effective floor.
+  capture_rc "$BIN" "$MONO_DIR" --workspace --config "$MONO_DIR/rustmetrics-overrides.toml" --format json --output "$TMP_DIR/mono-overrides.json"
+  [ "$LAST_RC" -eq 0 ] || fail "monorepo --workspace override gate expected exit 0 (overrides must apply), got $LAST_RC"
   python3 - "$TMP_DIR/mono-overrides.json" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8"))
 assert d["threshold_violations"] == [], d["threshold_violations"]
+# Soft per-member introspection guarded by field presence (#55 schema may vary);
+# hard non-vacuity comes from negative control below (must exit 1 without overrides).
+members = d.get("members")
+if isinstance(members, list):
+    for m in members:
+        if not isinstance(m, dict) or m.get("name") != "legacy-adapter":
+            continue
+        cov = m.get("coverage")
+        if isinstance(cov, dict) and isinstance(cov.get("line_rate"), (int, float)):
+            assert cov["line_rate"] < 0.80, cov
+        th = m.get("thresholds")
+        if isinstance(th, dict) and isinstance(th.get("min_line_coverage"), (int, float)):
+            assert th["min_line_coverage"] < 0.80, th
 PY
-  echo "   monorepo --workspace per-crate override check passed"
+  # Negative control: identical root thresholds WITHOUT [[overrides]] MUST fail on legacy-adapter.
+  cat > "$TMP_DIR/mono-no-overrides.toml" <<'TOML'
+[thresholds]
+min_line_coverage = 0.80
+max_function_lines = 100
+max_dead_code_items = 0
+TOML
+  capture_rc "$BIN" "$MONO_DIR" --workspace --config "$TMP_DIR/mono-no-overrides.toml" --format json --output "$TMP_DIR/mono-no-overrides.json"
+  if [ "$LAST_RC" -eq 0 ]; then
+    fail "monorepo config without [[overrides]] unexpectedly passed — overrides cannot be proven non-vacuous"
+  fi
+  [ "$LAST_RC" -eq 1 ] || fail "monorepo negative control expected exit 1 (violations), got $LAST_RC"
+  python3 - "$TMP_DIR/mono-no-overrides.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+assert d["threshold_violations"], "expected threshold_violations without overrides"
+PY
+  echo "   monorepo per-crate override positive + negative control checks passed"
 else
-  echo "   note: binary does not advertise --workspace (issue #55 not merged); base monorepo gates above verified"
+  skip_or_fail "requires --workspace per-member overrides (lands in #55); monorepo base gate ran for real"
 fi
 
-echo "== Scenario: llm-loop (--format agent golden) =="
+echo "== Scenario: llm-loop =="
 LLM_DIR="$ROOT/examples/llm-loop"
-capture_rc "$BIN" "$LLM_DIR" --format agent --no-coverage --output "$TMP_DIR/llm-loop.agent.md"
-[ "$LAST_RC" -eq 1 ] || fail "llm-loop expected exit 1 on intentional violations, got $LAST_RC"
-python3 "$LLM_DIR/check_golden.py" "$TMP_DIR/llm-loop.agent.md" "$LLM_DIR/expected-first-run.agent.md"
+if has_agent_format; then
+  capture_rc "$BIN" "$LLM_DIR" --format agent --no-coverage --output "$TMP_DIR/llm-loop.agent.md"
+  [ "$LAST_RC" -eq 1 ] || fail "llm-loop expected exit 1 on intentional violations, got $LAST_RC"
+  python3 "$LLM_DIR/check_golden.py" "$TMP_DIR/llm-loop.agent.md" "$LLM_DIR/expected-first-run.agent.md"
+else
+  # Real fallback check before #40: verify actual 3-violation JSON findings, never a fake pass.
+  capture_rc "$BIN" "$LLM_DIR" --no-coverage --format json --output "$TMP_DIR/llm-json.json"
+  [ "$LAST_RC" -eq 1 ] || fail "llm-loop JSON fallback expected exit 1 on intentional violations, got $LAST_RC"
+  python3 - "$TMP_DIR/llm-json.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+v = d["threshold_violations"]
+assert len(v) == 3, f"expected exactly 3 llm-loop violations, got {len(v)}: {v}"
+PY
+  skip_or_fail "requires --format agent (lands in #40); real JSON 3-violation findings verified above"
+fi
 
-echo "examples/run-all.sh: ALL SCENARIOS PASSED"
+echo "examples/run-all.sh: all non-skipped scenarios passed (skips=$SKIPS)"
+if [ "$SKIPS" -gt 0 ]; then
+  echo "NOTE: skipped scenarios (set RUSTMETRICS_EXAMPLES_REQUIRE_ALL=1 to fail on skips):" >&2
+  for note in "${SKIP_NOTES[@]}"; do
+    echo "  - $note" >&2
+  done
+fi
+if [ "$SKIPS" -gt 0 ] && [ "$REQUIRE_ALL" = "1" ]; then
+  exit 1
+fi

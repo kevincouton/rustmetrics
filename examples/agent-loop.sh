@@ -21,17 +21,19 @@ RUSTMETRICS_BIN="${RUSTMETRICS_BIN:-rustmetrics}"
 DIFF_BASE="${DIFF_BASE:-}"
 AGENT_FIX_CMD="${AGENT_FIX_CMD:-}"
 
+report_token="$(printf '%q' "$REPORT_FILE")"
+
 case "$MAX_ITERATIONS" in
   ''|0|*[!0-9]*)
     echo "agent-loop.sh: MAX_ITERATIONS must be a positive integer (got '$MAX_ITERATIONS')" >&2
-    printf 'rustmetrics_loop status=invalid_budget attempt=0 max_iterations=0 exit_code=2 report=%s\n' "$REPORT_FILE"
+    printf 'rustmetrics_loop status=invalid_budget attempt=0 max_iterations=0 exit_code=2 report=%s\n' "$report_token"
     exit 2
     ;;
 esac
 
 emit_status() {
   printf 'rustmetrics_loop status=%s attempt=%s max_iterations=%s exit_code=%s report=%s\n' \
-    "$1" "$attempt" "$MAX_ITERATIONS" "$2" "$REPORT_FILE"
+    "$1" "$attempt" "$MAX_ITERATIONS" "$2" "$report_token"
 }
 
 cmd_args=("$CRATE_ROOT" "--format" "agent" "--output" "$REPORT_FILE")
@@ -42,7 +44,7 @@ fi
 attempt=1
 while [ "$attempt" -le "$MAX_ITERATIONS" ]; do
   rc=0
-  "$RUSTMETRICS_BIN" "${cmd_args[@]}" "$@" || rc=$?
+  "$RUSTMETRICS_BIN" "${cmd_args[@]}" "$@" 1>&2 || rc=$?
   case "$rc" in
     0)
       echo "agent-loop.sh: PASS on attempt $attempt" >&2
@@ -54,7 +56,7 @@ while [ "$attempt" -le "$MAX_ITERATIONS" ]; do
         echo "agent-loop.sh: violations on attempt $attempt/$MAX_ITERATIONS; report at $REPORT_FILE" >&2
         if [ -n "$AGENT_FIX_CMD" ]; then
           fix_rc=0
-          RUSTMETRICS_REPORT="$REPORT_FILE" bash -c "$AGENT_FIX_CMD" _ "$REPORT_FILE" || fix_rc=$?
+          RUSTMETRICS_REPORT="$REPORT_FILE" bash -c "$AGENT_FIX_CMD" _ "$REPORT_FILE" 1>&2 || fix_rc=$?
           if [ "$fix_rc" -ne 0 ]; then
             echo "agent-loop.sh: AGENT_FIX_CMD failed with exit $fix_rc" >&2
             emit_status fix_failed "$fix_rc"

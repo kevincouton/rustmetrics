@@ -31,7 +31,7 @@ body:
       description: How was rustmetrics installed or run?
       options:
         - GitHub Release prebuilt binary
-        - Composite GitHub Action (`uses: kevincouton/rustmetrics`)
+        - 'Composite GitHub Action (`uses: kevincouton/rustmetrics`)'
         - cargo install from git (`cargo install --locked --git ...`)
         - Built from source checkout (`cargo build`)
         - Other

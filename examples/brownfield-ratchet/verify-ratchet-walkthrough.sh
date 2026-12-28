@@ -56,13 +56,29 @@ PY
 }
 
 check_config_integrity() {
-  python3 - "$WORK/rustmetrics.toml" <<'PY'
-import sys
-text = open(sys.argv[1], encoding="utf-8").read()
-assert "# Floor comment above must survive baseline updates byte-for-byte." in text
-assert "# Brownfield ratchet floor: raise with tests, never lower without --allow-lower." in text
-assert "# ratchet baseline" in text, "inline comment lost"
-assert "coverage = { enabled = true, command = \"cargo-llvm-cov\" }" in text, "inline table formatting changed"
+  python3 - "$HERE/rustmetrics.toml" "$WORK/rustmetrics.toml" <<'PY'
+import difflib, re, sys
+orig_path, cur_path = sys.argv[1], sys.argv[2]
+orig = open(orig_path, encoding="utf-8").read()
+cur = open(cur_path, encoding="utf-8").read()
+pat = re.compile(r"(?m)^min_line_coverage\s*=\s*[0-9.]+")
+assert len(pat.findall(orig)) == 1, "pristine config must have one min_line_coverage"
+assert len(pat.findall(cur)) == 1, "updated config must have one min_line_coverage"
+mask = lambda s: pat.sub("min_line_coverage = <NUM>", s)
+masked_orig, masked_cur = mask(orig), mask(cur)
+if masked_cur != masked_orig:
+    diff = "\n".join(difflib.unified_diff(
+        masked_orig.splitlines(), masked_cur.splitlines(),
+        fromfile="pristine-masked", tofile="updated-masked", lineterm="",
+    ))
+    raise AssertionError(f"non-numeric config content changed outside min_line_coverage:\n{diff}")
+PY
+}
+
+sha256_file() {
+  python3 - "$1" <<'PY'
+import hashlib, pathlib, sys
+print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())
 PY
 }
 
@@ -94,12 +110,12 @@ run_expect 0 "$BIN" "$WORK"
 
 echo "4/5 lower measured coverage refuses --update-baseline without --allow-lower (bytes unchanged)"
 rm "$WORK/tests/extended.rs"
-BEFORE_SHA="$(sha256sum "$WORK/rustmetrics.toml" | cut -d' ' -f1)"
+BEFORE_SHA="$(sha256_file "$WORK/rustmetrics.toml")"
 if "$BIN" "$WORK" --update-baseline --baseline-keys min_line_coverage --precision 2 >/dev/null 2>"$TMP_DIR/refuse.err"; then
   echo "expected --update-baseline to refuse lowering gate" >&2
   exit 1
 fi
-AFTER_SHA="$(sha256sum "$WORK/rustmetrics.toml" | cut -d' ' -f1)"
+AFTER_SHA="$(sha256_file "$WORK/rustmetrics.toml")"
 if [ "$BEFORE_SHA" != "$AFTER_SHA" ]; then
   echo "rustmetrics.toml changed during refused baseline update" >&2
   exit 1

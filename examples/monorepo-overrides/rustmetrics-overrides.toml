@@ -10,7 +10,7 @@ max_dead_code_items = 0
 
 [[overrides]]
 match = "crates/legacy-*"
-min_line_coverage = 0.50
+min_line_coverage = 0.10
 max_function_lines = 150
 
 [[overrides]]

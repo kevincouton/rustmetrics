@@ -1,3 +1,7 @@
-# Keep cargo-machete from walking standalone scenario crates in examples/.
-# (Each example is gated independently by examples/run-all.sh, including llm-loop itoa.)
-examples/
+# Exclude ONLY llm-loop from root cargo-machete (it declares an intentional unused `itoa`).
+# llm-loop still gates its own unused_deps (max_unused_deps = 0) via examples/run-all.sh,
+# and other examples stay checked by root cargo-machete and visible to root rg.
+# Note: ripgrep also honors .ignore, so root `rg` skips llm-loop unless you pass
+# `rg --no-ignore` or an explicit `examples/llm-loop` path. Keep directory pattern
+# (NOT Cargo.toml file-level) so machete inside llm-loop still works.
+/examples/llm-loop/

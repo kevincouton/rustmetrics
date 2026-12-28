@@ -10,7 +10,7 @@ cd rustmetrics
 cargo test --workspace --locked
 ```
 
-MSRV is **Rust `1.90`** (stable only; see the MSRV policy in [`README.md`](README.md)). Install `llvm-tools-preview` and `cargo-llvm-cov` for coverage tests, and `cargo-machete` for unused-dependency checks. On Linux install Python 3 (stdlib `tomllib` requires Python 3.11+; PyYAML is needed only for `scripts/test_docs.py`).
+MSRV is **Rust `1.90`** (stable only; see the MSRV policy in [`README.md`](README.md)). Install `llvm-tools-preview` and `cargo-llvm-cov` for coverage tests, and `cargo-machete` for unused-dependency checks. On Linux install Python 3 (stdlib `tomllib` requires Python 3.11+; PyYAML is needed only for `scripts/test_docs.py`). CI uses `python3` with PyYAML preinstalled on GitHub's `ubuntu-latest` image (no pip step in CI); locally, if PyYAML is missing, install a pinned version (`python3 -m pip install --user pyyaml==6.0.3`, or your distro's `python3-yaml` package).
 
 ## Golden verification commands
 
@@ -27,24 +27,24 @@ Additional hygiene checks when touching docs, CI YAML, snippets, or examples:
 
 ```bash
 python3 scripts/generate_agent_snippets.py --check
-python3 scripts/test_docs.py          # requires PyYAML (python3 -m pip install --user pyyaml)
-bash scripts/test_examples_stub.sh     # stubbed examples runner check
+python3 scripts/test_docs.py          # requires PyYAML (preinstalled on CI ubuntu-latest; locally pyyaml==6.0.3 if missing)
+bash scripts/test_examples_stub.sh     # stubbed runner: strict zero-skip, partial-stub skip, fail-closed checks
 ```
 
-If you have a built debug binary, also run `bash examples/run-all.sh` (requires Wave B flags for full scenarios; see `examples/README.md`) and the binary self-check `cargo build --locked && ./target/debug/rustmetrics`.
+If you have a built debug binary, run `bash examples/run-all.sh` (capability-gated Wave B scenarios print explicit `SKIP` notes on binaries lacking #40/#47/#55; set `RUSTMETRICS_EXAMPLES_REQUIRE_ALL=1` to fail on any skip — CI always sets it) and the binary self-check `cargo build --locked && ./target/debug/rustmetrics`. See `examples/README.md` for pre- vs post-rebase expectations.
 
 ## Non-negotiable engineering invariants
 
 1. **Functions ≤ 100 lines (`max_function_lines`).** The repository self-gates with `max_function_lines = 100` (enforced by `metrics` / `Self-check via composite action`). Keep functions small and cohesive — including test helpers and Rust tests — and never raise the self-check limit to fit a PR. Never add `#[allow(...)]` to silence dead-code or clippy findings without a documented, reviewed reason (agent instructions explicitly forbid it).
 2. **Nested cargo isolation: `sanitize_nested_coverage_env`.** Every spawned `cargo`, `cargo llvm-cov`, or `cargo machete` / `cargo-machete` child command (in production code **and** integration tests) MUST pass through `rustmetrics::providers::sanitize_nested_coverage_env(&mut cmd)` — see `src/providers/mod.rs`. When rustmetrics runs inside an outer `cargo llvm-cov` test run, inherited `RUSTC_WRAPPER`, `CARGO_LLVM_COV`, and `LLVM_PROFILE_FILE` variables cause the child `cargo` to invoke the llvm-cov rustc wrapper recursively (fork-loop CPU load spikes and broken instrumentation). Shell scripts invoking cargo directly must likewise `unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_LLVM_COV LLVM_PROFILE_FILE`.
 3. **Stdout purity.** The report payload goes **only** to stdout (or to `--output <FILE>` when `-o` is passed); progress messages, diagnostics, and warnings go to **stderr**. Never print banners, timings, or logs to stdout in report modes (`json`, `agent`, `sarif`, `junit`, `markdown`), or machine consumers break.
-4. **Strict config (`deny_unknown_fields`).** Config structs must reject unknown TOML keys (`#[serde(deny_unknown_fields)]` across `src/config.rs` types — tracked/completed in issue #36) so a typo like `min_lien_coverage` fails fast instead of silently disabling a gate. Remember TOML nesting rules: top-level keys (`diff_base`) belong **before** `[providers]` or `[thresholds]` tables. Never remove `deny_unknown_fields` or add catch-all flatten maps to silence a config error.
+4. **Strict config (unknown-key rejection).** Unknown TOML keys must fail fast so a typo like `min_lien_coverage` never silently disables a gate. Wave A (#36, on `main`; arrives here on rebase) enforces this in `src/config/strict.rs` via a TOML pre-pass against explicit key/table allowlists (`TOP_LEVEL_KEYS`, table key lists, `KNOWN_TABLES`) with default `strict_config = true` (opt-out via `strict_config = false` in TOML or `--strict-config=false`), plus `#[schemars(deny_unknown_fields)]` for JSON-schema parity. **When adding a config key or table (for example `[[overrides]]` for #55), update BOTH the `src/config/strict.rs` allowlists AND the JSON schema.** Remember TOML nesting rules: top-level keys (`diff_base`) belong **before** `[providers]` or `[thresholds]` tables. Never disable `strict_config` by default or add catch-all flatten maps to silence a config error.
 5. **No unnecessary new dependencies.** Before adding or upgrading a crate:
    - Show reverse/duplicate impact with `cargo tree` (e.g. `cargo tree -d` for duplicate versions) in the PR description — justify why stdlib or an existing dep cannot do the job.
    - Confirm `rust-version` compatibility with **MSRV `1.90`** and keep `Cargo.lock` updated via `--locked`-compatible resolution.
    - Pass `cargo deny check` (`deny.toml` licenses, bans, advisories, sources) and `cargo machete` (zero unused deps).
    - Run `cargo +1.90 check --workspace --all-targets --locked` — MSRV bumps are not allowed outside minor releases with a release-note callout and maintainer agreement.
-6. **Runnable examples layout.** Every standalone crate in `examples/<name>/` has its own `[workspace]` table in `Cargo.toml` and its executable in `src/main.rs` (never `examples/<name>/main.rs`, which Cargo auto-discovers as a root package example target). Workspace member crates *inside* an example workspace must not have their own `[workspace]`. Do not commit `examples/**/target/` or `examples/*/Cargo.lock` (ignored in `.gitignore`), and document expected exit codes/goldens in `examples/README.md`. Audit `function_size` path skipping when adding new top-level directories, and keep `examples/` listed in root `.ignore` so `cargo-machete` never scans `llm-loop`'s intentional unused `itoa` dependency during root self-check.
+6. **Runnable examples layout.** Every standalone crate in `examples/<name>/` has its own `[workspace]` table in `Cargo.toml` and its executable in `src/main.rs` (never `examples/<name>/main.rs`, which Cargo auto-discovers as a root package example target). Workspace member crates *inside* an example workspace must not have their own `[workspace]`. Do not commit `examples/**/target/` or `examples/*/Cargo.lock` (ignored in `.gitignore`), and document expected exit codes/goldens in `examples/README.md`. Audit `function_size` path skipping when adding new top-level directories, and keep root `.ignore` narrow (`/examples/llm-loop/` directory pattern ONLY): that excludes only `llm-loop`'s intentional unused `itoa` from root `cargo-machete` while other examples stay machete-checked and visible to root `rg`. Note `rg` also skips `examples/llm-loop/` from root unless `--no-ignore` or an explicit `examples/llm-loop` path is passed.
 7. **Exit-code and threshold contract.** Configured gates fail closed on missing metrics. Documented exit codes (`0` pass, `1` threshold violations, `2` config/CLI error, `3` tool/git error, `4` timeout in standard mode) must match `src/main.rs` and the snippets generated by `scripts/generate_agent_snippets.py`. Never lower default thresholds to make a test pass.
 8. **Licensing & licenses.** `LICENSE-APACHE` and `LICENSE-MIT` are canonical verbatim texts guarded by `tests/license_test.rs` — never edit or paraphrase them.
 
@@ -61,7 +61,7 @@ GitHub Pages serves `docs/` from `main`. Two different processes update files th
 GitHub Actions runs on **GitHub-hosted runners only** (`ubuntu-latest`, plus `macos-26-intel` for the macOS test job — never `macos-latest` while arm64 capacity is constrained, and never attach self-hosted runners):
 
 - `metrics` (`Self-check via composite action`) — composite action self-gate: 0 dead code, 0 functions > 100 lines, 0 unused deps, line coverage above `min_line_coverage`.
-- `test` (`Format, clippy, and tests`, on `ubuntu-latest`) — fmt, clippy `-D warnings`, `cargo test --workspace --locked`, `scripts/test_docs.py` (PyYAML), stub-verified and real `examples/run-all.sh`.
+- `test` (`Format, clippy, and tests`, on `ubuntu-latest`) — fmt, clippy `-D warnings`, `cargo test --workspace --locked`, `scripts/test_docs.py` (using preinstalled PyYAML, no pip install), `scripts/test_examples_stub.sh`, and real `examples/run-all.sh` with `RUSTMETRICS_EXAMPLES_REQUIRE_ALL=1` (zero skips allowed — requires #40, #47, and #55 on main).
 - `test-macos` (`macOS format, clippy, and tests`, on `macos-26-intel`) — fmt, clippy, `cargo test --workspace --locked` on macOS.
 - `msrv` (`MSRV (Rust 1.90)`, on `ubuntu-latest`) — `cargo +1.90 check --workspace --all-targets --locked`.
 - `site` (`Pages SEO/AEO and asset checks`) — `python3 scripts/test_site.py` (stdlib only).
