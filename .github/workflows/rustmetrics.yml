@@ -99,8 +99,8 @@ jobs:
           tar -xzf "$MACHETE_TAR" -C "$WORK/machete"
           cp "$WORK/machete/$MACHETE_NAME/cargo-machete" "$HOME/.cargo/bin/cargo-machete"
           chmod +x "$HOME/.cargo/bin/cargo-machete"
-          cargo-llvm-cov --version
-          cargo-machete --version
+          cargo llvm-cov --version
+          cargo machete --version
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
@@ -175,8 +175,8 @@ jobs:
           tar -xzf "$MACHETE_TAR" -C "$WORK/machete"
           cp "$WORK/machete/$MACHETE_NAME/cargo-machete" "$HOME/.cargo/bin/cargo-machete"
           chmod +x "$HOME/.cargo/bin/cargo-machete"
-          cargo-llvm-cov --version
-          cargo-machete --version
+          cargo llvm-cov --version
+          cargo machete --version
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
