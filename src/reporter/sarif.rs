@@ -43,6 +43,13 @@ const RULE_DOCS: &[RuleDoc] = &[
         tag: "dead-code",
     },
     RuleDoc {
+        id: "gate_loosened",
+        level: "error",
+        short: "Gate loosened against base configuration",
+        full: "Flags weakened thresholds, provider gates, or lint flags versus governance.verify_against; restore the gate or obtain maintainer override via governance.allow_relax.",
+        tag: "governance",
+    },
+    RuleDoc {
         id: "max_dead_code_items",
         level: "error",
         short: "Too many dead-code items",

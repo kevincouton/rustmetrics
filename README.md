@@ -365,7 +365,7 @@ Policy dimensions flagged as loosened (each becomes a `ThresholdViolation` with 
 
 With `governance.allow_relax = true`, loosenings of valid configs are permitted (logged as a note on stderr, no `gate_loosened` violations emitted). `verify_against` only runs on normal report runs, never for `--check-config` or `--print-effective-config`, and stays completely inert (zero git calls) when unset.
 
-Each `gate_loosened` entry includes `actual` (current numeric value, `0.0` when removed/boolean-off), `limit` (base numeric value, `1.0` for booleans/rustflags/command/branch rules), `file` (repo-relative config path) and `line` (1-based line of the changed key, or section header / `1` fallback) in JSON, plus `detail` with exact `key: base -> current` values and the remediation hint `restore threshold or get explicit maintainer override via governance.allow_relax`. `json`, `markdown`, `html`, `human`, and `sarif` (`ruleId: "gate_loosened"`) all render these entries (`agent` format arrives separately in #40). SARIF rule-catalog metadata (`B2a-2` dynamic rules) and `file`/`line` physical-location mapping in `src/reporter/sarif.rs` are merged from the SARIF track (integrator verifies `gate_loosened` location + rule descriptor on merged tree).
+Each `gate_loosened` entry includes `actual` (current numeric value, `0.0` when removed/boolean-off), `limit` (base numeric value, `1.0` for booleans/rustflags/command/branch rules), `file` (repo-relative config path) and `line` (1-based line of the changed key, or section header / `1` fallback) in JSON, plus `detail` with exact `key: base -> current` values and the remediation hint `restore threshold or get explicit maintainer override via governance.allow_relax`. Every report format renders these entries: `json`, `markdown`, `html`, `human`, `agent` (with its own `gate_loosened` fix line naming `governance.allow_relax`), `junit` (`<failure type="gate_loosened">` per loosening), and `sarif`. In SARIF, `gate_loosened` has exactly one explicit `tool.driver.rules` descriptor (`level: "error"`, tag `governance`), each result points to `artifactLocation.uri` = relative POSIX config path (e.g. `rustmetrics.toml`) and `region.startLine` = exact changed-key line, `message.text` carries `detail` with remediation, and `partialFingerprints` (`rustmetrics/v1`) hash the loosened config key rather than its line number — distinct keys get distinct fingerprints that stay stable when lines shift. With `--annotate`, GitHub `::error file=...,line=...::...` annotations are also written to stderr without changing report bytes, and under `--partial-on-error` `gate_loosened` is never marked unevaluated and still drives exit `1` ahead of provider errors, timeouts, or `partial_on_error_fail_open`.
 
 Exit codes for governance:
 
@@ -427,30 +427,42 @@ After `--update-baseline` succeeds (exit `0`), re-running `rustmetrics` normally
 
 ### GitHub Actions composite action
 
-`action.yml` is a composite action that installs rustmetrics (prebuilt binary for the runner platform — Linux musl x86_64/aarch64 or macOS Intel/Apple Silicon — with mandatory `.sha256` verification once the tarball downloads and a `cargo install --git` fallback only when the asset is missing, or `version: source` to build the checkout), installs sha256-verified `cargo-llvm-cov` by default on Linux and macOS, optionally installs `cargo-machete`, writes a Markdown `$GITHUB_STEP_SUMMARY`, optionally uploads SARIF to Code Scanning, and fails on threshold violations.
+`action.yml` is a composite action that installs rustmetrics via `scripts/ci/install-action-binary.sh` (prebuilt release tarball for Linux musl x86_64/aarch64, with `require-checksum: "true"` failing closed on a missing or mismatched `.sha256` by default, and a `cargo install` git fallback only when the tarball itself cannot be downloaded; or `version: source` to build the checked-out action source), installs sha256-verified `cargo-llvm-cov` by default on Linux and macOS, optionally installs `cargo-machete`, writes a Markdown `$GITHUB_STEP_SUMMARY`, optionally generates and uploads SARIF to Code Scanning, optionally archives JSON/HTML/SARIF reports as an artifact, and enforces threshold results in a fail-closed `Enforce thresholds` step.
 
 | Action input | Default | Purpose |
 | --- | --- | --- |
-| `version` | `v0.2.1` | Release tag to download, or `source` to build from the checked-out repo. |
+| `crate-root` | `.` | Path to the Rust crate or workspace root to analyze. |
+| `config` | `""` | Optional path to a rustmetrics TOML config file (`--config`). |
+| `version` | `v0.2.1` | Release tag to download, or `source` to `cargo build --release --locked` from `github.action_path`. |
+| `require-checksum` | `"true"` | Fail installation if the release `.sha256` asset is missing/unreachable or checksum verification fails. `"false"` explicitly installs unverified with a `::warning::` (only for custom forks without checksums). |
+| `commit-sha` | `""` | Optional full 40-hex commit SHA used as `--rev <sha>` (instead of mutable `--tag <version>`) when the `cargo install` git fallback runs. Validated before any network call; ignored for `version: source`. |
 | `install-llvm-cov` | `"true"` | Install sha256-verified `cargo-llvm-cov` and `llvm-tools-preview` on Linux and macOS (x86_64/aarch64). |
 | `install-machete` | `"false"` | Install sha256-verified `cargo-machete` v0.10.1 binary on Linux and macOS (x86_64/aarch64). |
 | `diff-base` | `""` | Pass `--diff-base` (e.g. `origin/main`) to compute changed-line coverage. |
-| `upload-sarif` | `"false"` | Upload SARIF to Code Scanning (needs `security-events: write`). |
-| `fail-on-violation` | `"true"` | Fail the job on exit code `1` (threshold violations). When set to `"false"`, **only** exit code `1` is swallowed: exit codes `2` (config/CLI), `3` (tool/provider/git), `4` (timeout), and unexpected codes still fail the step unless `continue-on-tool-error` is `"true"`. |
+| `extra-args` | `""` | Space-separated extra CLI flags, e.g. `--no-coverage` or `--verify-gates-against origin/main`. Split on whitespace only (`read -r -a EXTRA <<< "$RM_EXTRA_ARGS"`): shell quoting inside one flag is **not** supported and `eval` is never used. Inserted before the first `--` separator if present, otherwise appended. |
+| `timeout-seconds` | `"600"` | Positive integer seconds budget for the main rustmetrics run via `timeout` (or `gtimeout` on macOS). Non-positive, zero, leading-zero, or non-numeric values fail closed with `exit-code=2` and an `::error::` before running rustmetrics. If neither wrapper exists on PATH, runs unwrapped with a `::warning::`. |
+| `annotate` | `"true"` | Pass `--annotate` on the main run so GitHub inline annotations are emitted to stderr without altering stdout/file report bytes. Set `"false"` for older release binaries that lack `--annotate` (e.g. `version: "v0.2.0"`). |
+| `upload-sarif` | `"false"` | Generate SARIF (`Generate SARIF` step always runs when `"true"`) and upload to Code Scanning on non-fork PRs when the SARIF file exists and is non-empty. |
+| `sarif-file` | `rustmetrics.sarif` | Path for the generated SARIF file (also listed in the report artifact paths). |
+| `upload-report-artifact` | `"false"` | When the main run did not time out, run rustmetrics again for JSON (`$RUNNER_TEMP/rustmetrics-report.json`) and HTML (`$RUNNER_TEMP/rustmetrics-report.html`) outputs and upload them (plus `sarif-file`) with SHA-pinned `actions/upload-artifact` on `success() || failure()` (not cancelled runs), with `if-no-files-found: warn`. Skipped on timeout so a hung command is never re-run. |
+| `artifact-name` | `rustmetrics-report` | Artifact name when `upload-report-artifact` is `"true"`. |
+| `fail-on-violation` | `"true"` | Fail the job on exit code `1` (threshold/governance violations). When set to `"false"`, **only** exit code `1` is swallowed: exit codes `2` (config/CLI/invalid `timeout-seconds`), `3` (tool/provider/git/governance ref), `4` (timeout), and unexpected codes still fail the job unless `continue-on-tool-error` is `"true"`. |
 | `continue-on-tool-error` | `"false"` | Also tolerate non-violation exit codes (`2`, `3`, `4`, and other unexpected non-zero codes). Does not change exit `1` handling (governed by `fail-on-violation`). |
 
-The action always exposes the raw binary exit code in the `exit-code` step/action output (in standard mode `0`/`1`/`2`/`3`/`4`; `1` for non-zero failures if the repo's `rustmetrics.toml` selects `legacy` mode).
+The action always exposes the normalized exit code in the `exit-code` output from `run-metrics`: in standard mode `0` (pass), `1` (threshold or `gate_loosened` violations), `2` (CLI/config error, including invalid `timeout-seconds`), `3` (provider/tool/git failure, including missing governance base ref), and `4` (timeout). The wrapper exit `124` from `timeout`/`gtimeout` is mapped to `4` with an `::error::` message on stderr — note that a child process exiting `124` on its own is indistinguishable from a wrapper timeout and is mapped the same way. When the repo's `rustmetrics.toml` uses `[exit_codes] mode = "legacy"`, rustmetrics itself returns `1` for non-zero failures (action-side timeout `124` mapping and invalid `timeout-seconds` `2` still apply before `Enforce thresholds` runs). `run-metrics` itself always exits `0` (it never trips GitHub's step-level `-e`), and `Enforce thresholds` runs with `if: ${{ always() }}` to fail closed on missing, non-numeric, or out-of-range codes.
 
-Example PR workflow gating changed-line coverage and unused dependencies:
+`permissions:` and fork-safe SARIF behavior: uploading SARIF to Code Scanning requires `security-events: write` on the calling workflow/job. When `upload-sarif: "true"` on a fork `pull_request`, `Generate SARIF` still produces the SARIF file (and `upload-report-artifact: "true"` can archive it), while the `Upload SARIF to Code Scanning` step is skipped via its `if:` condition and `Notice fork SARIF upload skipped` emits `::notice::Skipping SARIF upload to Code Scanning on fork PR due to token permissions`. If SARIF generation produces no non-empty file, upload is skipped with a `::notice::` notice rather than a `test -s` failure.
 
 ```yaml
 permissions:
   contents: read
+  security-events: write
 
 steps:
   - uses: actions/checkout@v7
     with:
       fetch-depth: 0
+      persist-credentials: false
   - uses: kevincouton/rustmetrics@v0.2.1
     with:
       diff-base: origin/main
@@ -458,6 +470,32 @@ steps:
 ```
 
 With a `rustmetrics.toml` that sets `min_diff_coverage = 0.80` and `max_unused_deps = 0` (and `[providers.unused_deps] enabled = true`), this gate runs automatically on every PR.
+
+**Version vs. commit provenance:**
+
+- `version: source` builds the local checkout at `github.action_path` (`cargo build --release --locked`), so provenance is the caller's checkout commit (`actions/checkout` SHA/ref).
+- A release tag such as `version: v0.2.1` downloads `rustmetrics-<version>-<triple>.tar.gz` and verifies it against `<asset>.sha256` before extracting when `require-checksum: "true"`.
+- When no prebuilt asset is available (download fails or target has no triple) and `version` is not `source`, the action runs `cargo install --locked --git https://github.com/kevincouton/rustmetrics` with `--tag <version>` by default. Because git tags can be re-pushed, supply `commit-sha` (a full 40-character hex SHA) to pin the fallback build to an immutable commit via `--rev <commit-sha>`. `commit-sha` applies to the git fallback only — `version: source` always builds the checkout itself.
+
+**Gate-loosening checks (`--verify-gates-against`) in CI:**
+
+Pass the flag via `extra-args` (or set `governance.verify_against` in `rustmetrics.toml`), and check out full history with `fetch-depth: 0` (shallow clones omit `origin/<base>` and fail closed with exit `3`):
+
+```yaml
+steps:
+  - uses: actions/checkout@v7
+    with:
+      fetch-depth: 0
+      persist-credentials: false
+  - uses: kevincouton/rustmetrics@v0.2.1
+    with:
+      install-llvm-cov: "true"
+      extra-args: --verify-gates-against origin/${{ github.base_ref }}
+```
+
+`governance.allow_relax` is intentionally **config-only** (there is no `--allow-relax` CLI flag and no `allow-relax` action input), so allowing a gate relaxation always requires a tracked, reviewable edit to `rustmetrics.toml` visible in the PR diff. Do **not** run `--update-baseline` in PR CI enforcement: it is a local, mutating developer ratchet command that rewrites `rustmetrics.toml` in place and exits `0` without rendering a gate report.
+
+`.github/workflows/action-smoke.yml` exercises the published action on PRs that touch `action.yml`, `scripts/ci/**`, or the smoke workflow itself via two non-required `ubuntu-latest` jobs: `action-smoke-source` (`version: "source"`) and `action-smoke-release` (pinned `version: "v0.2.0"` release asset with verified `.sha256` and `annotate: "false"`, since `v0.2.0` predates `--annotate`).
 
 ### JUnit XML (`--format junit`) and inline annotations (`--annotate`)
 
