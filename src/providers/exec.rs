@@ -494,9 +494,10 @@ mod tests {
     #[test]
     fn huge_timeout_u64_max_does_not_overflow_or_panic() {
         let start = Instant::now();
-        let out =
-            run_command_with_timeout(&mut Command::new("/bin/true"), "true", "test", u64::MAX)
-                .expect("u64::MAX timeout must run /bin/true cleanly");
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args(["-c", "exit 0"]);
+        let out = run_command_with_timeout(&mut cmd, "true", "test", u64::MAX)
+            .expect("u64::MAX timeout must run /bin/sh cleanly");
         assert!(out.status.success());
         assert!(start.elapsed() < Duration::from_secs(5));
     }
