@@ -1,6 +1,6 @@
 # GitLab CI recipe
 
-GitLab CI ingests JUnit XML via `artifacts:reports:junit` and renders HTML reports as downloadable build artifacts. MR pipelines run in detached merge-request refs, so **`origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME` frequently does not exist** in GitLab's shallow clone (`GIT_DEPTH` default is `20`). That is the #1 real-world cause of `git diff` failing on `--diff-base origin/main` in GitLab CI.
+GitLab CI ingests JUnit XML via `artifacts:reports:junit` for inline test-failure reporting. MR pipelines run in detached merge-request refs, so **`origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME` frequently does not exist** in GitLab's shallow clone (`GIT_DEPTH` default is `20`). That is the #1 real-world cause of `git diff` failing on `--diff-base origin/main` in GitLab CI.
 
 ## `.gitlab-ci.yml` (prebuilt binary, sha256-verified)
 

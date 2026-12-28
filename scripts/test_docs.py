@@ -121,6 +121,28 @@ def check_ci_release_pins() -> None:
     assert "@v0.3.0" in texts["github-actions.md"] and "@v0.2." not in texts["github-actions.md"], (
         "github-actions.md action pins must use @v0.3.0"
     )
+    gh_steps = []
+    for block in extract_yaml_blocks(texts["github-actions.md"]):
+        parsed = yaml.safe_load(block)
+        if not isinstance(parsed, (dict, list)):
+            continue
+        jobs = (parsed.get("jobs") or {}) if isinstance(parsed, dict) else {}
+        job_list = list(jobs.values()) if isinstance(jobs, dict) else []
+        steps_lists = [j.get("steps") for j in job_list if isinstance(j, dict) and isinstance(j.get("steps"), list)]
+        if isinstance(parsed, dict) and isinstance(parsed.get("steps"), list):
+            steps_lists.append(parsed["steps"])
+        if isinstance(parsed, list):
+            steps_lists.append(parsed)
+        for st_list in steps_lists:
+            for step in st_list:
+                if isinstance(step, dict) and str(step.get("uses", "")).startswith("kevincouton/rustmetrics@"):
+                    gh_steps.append(step)
+    assert len(gh_steps) >= 3, f"expected >= 3 rustmetrics action steps in github-actions.md, got {len(gh_steps)}"
+    for step in gh_steps:
+        with_block = step.get("with") or {}
+        assert str(with_block.get("version")) in ("v0.3.0", "source"), (
+            f"github-actions.md step {step.get('uses')} must pin explicit version v0.3.0 or source, got {with_block.get('version')!r}"
+        )
     hooks_text = texts["local-hooks.md"]
     assert "git rev-parse origin/main" not in hooks_text, (
         "local-hooks.md must resolve upstream rustmetrics SHAs via git ls-remote, not local origin/main"

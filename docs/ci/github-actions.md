@@ -25,6 +25,7 @@ jobs:
           fetch-depth: 0
       - uses: kevincouton/rustmetrics@v0.3.0
         with:
+          version: "v0.3.0"  # Explicit binary version (never rely on action default)
           diff-base: origin/main
           upload-sarif: "${{ github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork }}"
           fail-on-violation: "true"
@@ -63,6 +64,7 @@ jobs:
           fetch-depth: 0
       - uses: kevincouton/rustmetrics@v0.3.0
         with:
+          version: "v0.3.0"
           diff-base: origin/main
           fail-on-violation: "true"
 ```
@@ -86,12 +88,13 @@ Under the distinct exit-code taxonomy (issue #37, `--exit-code-mode standard`, d
 ```yaml
       - uses: kevincouton/rustmetrics@v0.3.0 # Minimum release with Wave A action.yml (or a pinned commit SHA)
         with:
+          version: "v0.3.0"
           diff-base: origin/main
           fail-on-violation: "false"       # Informational thresholds only; 2/3/4 still block
           continue-on-tool-error: "false"  # Default; never set "true" on gating jobs
 ```
 
-> **Version note:** `v0.3.0` is the first release whose `action.yml` includes Wave A and whose binary supports the `junit` and `agent` formats. Earlier release tags predate Wave A: they lack `continue-on-tool-error`, and their binary maps all failures (threshold, config, tool) to exit `1`, so `fail-on-violation: "false"` on those older tags also hides config/tool failures. Pin `v0.3.0` (or a newer release tag / full commit SHA) for split `1` vs `2/3/4` semantics. For CLI-based GitHub steps (no action), use the exit code directly:
+> **Version note:** `action.yml` has a `version` input that selects which prebuilt binary it downloads — `version: "source"` builds from the action checkout instead. Setting `version: "v0.3.0"` explicitly (as above) guarantees the `v0.3.0` binary runs even if you pin the action by commit SHA or if an older tag's default `version` differs. `v0.3.0` is the first release whose `action.yml` includes Wave A and whose binary supports the `junit` and `agent` formats. Earlier release tags predate Wave A: they lack `continue-on-tool-error`, and their binary maps all failures (threshold, config, tool) to exit `1`, so `fail-on-violation: "false"` on those older tags also hides config/tool failures. Pin `v0.3.0` (or a newer release tag / full commit SHA) for split `1` vs `2/3/4` semantics. For CLI-based GitHub steps (no action), use the exit code directly:
 
 ```yaml
 steps:
