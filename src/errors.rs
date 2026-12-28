@@ -1,4 +1,5 @@
 use crate::config::{is_config_error, ExitCodeMode};
+use crate::providers::MetricError;
 use thiserror::Error;
 
 /// Category of non-violation failure in the v0.3 exit-code taxonomy.
@@ -6,9 +7,9 @@ use thiserror::Error;
 pub enum ErrorClass {
     /// CLI argument or TOML configuration error -> exit 2 in standard mode.
     Config,
-    /// External tool / provider / git / timeout-less execution failure -> exit 3.
+    /// External tool / provider / git execution failure -> exit 3.
     Tool,
-    /// Provider timeout exceeded -> exit 4 (timeout execution lands in Wave C #53).
+    /// Provider timeout exceeded -> exit 4.
     Timeout,
 }
 
@@ -78,6 +79,8 @@ impl ExitError {
     }
 }
 
+pub const TIMEOUT_REMEDIATION: &str =
+    "increase provider `timeout_secs` in rustmetrics.toml or pass `--timeout <SECONDS>` (`--timeout 0` disables the timeout), or investigate a hung test/command";
 pub const CONFIG_REMEDIATION: &str =
     "fix rustmetrics.toml or CLI flags (run `rustmetrics --check-config` to validate config only)";
 pub const DIFF_REMEDIATION: &str = "verify the git ref exists (git fetch origin, git rev-parse --verify <ref>) and cargo-llvm-cov works, or unset --diff-base / diff_base";
@@ -89,10 +92,17 @@ pub fn exit_code_of_error(err: &anyhow::Error) -> i32 {
         return exit_err.exit_code();
     }
     if is_config_error(err) {
-        2
-    } else {
-        3
+        return 2;
     }
+    if err.chain().any(|cause| {
+        matches!(
+            cause.downcast_ref::<MetricError>(),
+            Some(MetricError::Timeout { .. })
+        )
+    }) {
+        return ErrorClass::Timeout.base_exit_code();
+    }
+    3
 }
 
 /// Pure exit-code decision shared with `--partial-on-error` (implemented in #42 via
@@ -217,6 +227,13 @@ mod tests {
         })
         .context("provider failed");
         assert_eq!(exit_code_of_error(&metric_err), 3);
+
+        let timeout_err: anyhow::Error = anyhow::Error::new(MetricError::Timeout {
+            provider: "coverage".into(),
+            timeout_secs: 5,
+        })
+        .context("diff coverage failed");
+        assert_eq!(exit_code_of_error(&timeout_err), 4);
 
         assert_eq!(exit_code_of_error(&anyhow::anyhow!("mystery")), 3);
 

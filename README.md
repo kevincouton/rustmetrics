@@ -50,7 +50,7 @@ cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag v0
 | Coverage (whole-crate & diff) | `cargo-llvm-cov` + LLVM tools (`llvm-tools-preview`) | `--no-coverage` (skips whole-crate coverage only; diff coverage also needs coverage) |
 | Dead code | `cargo` (built-in) | `--no-dead-code` |
 | Function size | Built-in (tree-sitter, no external binary) | `--no-function-size` |
-| Unused dependencies (opt-in) | `cargo-machete` on `PATH` | Disabled by default; enable with `--unused-deps` |
+| Unused dependencies (opt-in) | `cargo-machete` on `PATH` (or `cargo machete` subcommand fallback) | Disabled by default; enable with `--unused-deps` |
 
 ## Usage
 
@@ -89,6 +89,9 @@ Common flags:
 | `-q, --quiet` | Suppress informational stderr progress lines and non-fatal warnings. Real errors and remediation hints still go to stderr. |
 | `--max-rows <N>` | Cap repeated sections (dead code, functions, unused deps, lowest-coverage files) in `human`, `markdown`, and `html` only, appending an explicit `showing X of Y` omission notice. Default (flag omitted) keeps existing per-format defaults (e.g. Markdown 100 dead items / top 25 functions, full HTML lists). Never caps `json`, `sarif`, or `junit`. |
 | `--exit-code-mode <MODE>` | Exit-code taxonomy override: `standard` (default) or `legacy` (all non-zero run failures = `1`). Overrides `[exit_codes].mode`. |
+| `--timeout <SECONDS>` | Global per-provider timeout override in seconds (overrides `timeout_secs` for coverage, dead-code, and unused-deps providers; `0` = no timeout). Timeout exits `4` (`standard`) or `1` (`legacy`). |
+| `--offline` | Pass `--offline` to `cargo llvm-cov` / `cargo check` and set `CARGO_NET_OFFLINE=true` on all cargo/machete children. Mutually exclusive with `--frozen` on CLI. |
+| `--frozen` | Pass `--frozen` (implies `--locked --offline`) to `cargo llvm-cov` / `cargo check` and set `CARGO_NET_OFFLINE=true` on all cargo/machete children. Mutually exclusive with `--offline` on CLI. |
 | `--version-json` | Print single-line JSON build metadata (`name`, `version`, `report_schema_version`, `rust_edition`, `target`, `features`) to stdout and exit `0`. |
 | `-V, --version` | Print `rustmetrics <version>` and exit `0` (also printed on clap `DisplayVersion`). |
 
@@ -113,7 +116,7 @@ In the default `standard` mode (`v0.3.0` and later), rustmetrics uses distinct e
 | `1` | Threshold violation(s) only — report was produced (stdout or `-o` is non-empty and structured) | Read report, edit source/tests, re-run. Never edit thresholds. |
 | `2` | CLI argument, unsupported `--format`, or TOML config error | Inspect error on stderr, fix invocation/config only after asking human if policy changes. |
 | `3` | Provider / external tool failure or missing tool (e.g. `cargo-machete` absent, `cargo llvm-cov` missing, `git diff` bad ref) | Follow the structured remediation hint (install tool or enable explicit skip flag) — do not edit project source. |
-| `4` | Timeout exceeded (`timeout_secs` from provider timeout issue) | Re-run with higher timeout or fewer jobs, or report infra bottleneck. |
+| `4` | Provider or diff-coverage timeout exceeded (`timeout_secs` / `--timeout`) | Re-run with higher `timeout_secs` / `--timeout` or fewer jobs, or investigate a hung test/command (or report infra bottleneck). |
 
 Clap's own argument parser rejects unknown flags and invalid `--exit-code-mode` values with exit code `2` before config loads. Unsupported `--format` values (for example `--format xml`) are validated in code and also exit `2` in standard mode. Config errors include TOML syntax errors, unknown or misplaced keys, invalid threshold ranges (`*_coverage` outside `0.0..=1.0`), `min_branch_coverage` with `branch = false`, and `diff_base` set while `providers.coverage.enabled = false`. Tool failures (`3`) include missing or non-zero provider binaries, failing `cargo check` / `cargo llvm-cov`, and `git diff` against a nonexistent ref. Fail-closed gates from #27 (for example `min_branch_coverage` set when `branch_rate` is `None`/`n/a`) are threshold violations and exit `1`, because the report was produced.
 
@@ -121,12 +124,12 @@ Precedence rule for provider failures: if any configured threshold failed (inclu
 
 ### Partial results on provider failure (`--partial-on-error`)
 
-By default (`partial_on_error = false`), rustmetrics is **fail-fast**: the first failing provider (or failing diff-coverage `git` / `cargo llvm-cov` command) aborts the run with exit `3` and actionable `remediation:` text on stderr, with no report emitted.
+By default (`partial_on_error = false`), rustmetrics is **fail-fast**: the first failing provider (or failing diff-coverage `git` / `cargo llvm-cov` command) aborts the run with exit `3` (`4` on timeout) and actionable `remediation:` text on stderr, with no report emitted.
 
 With `--partial-on-error` (or `[runner] partial_on_error = true` in TOML), a failing provider does not block the remaining providers. Rustmetrics:
 
 - records a structured `ProviderErrorInfo` object in `Report.errors` (JSON key `errors`, omitted entirely from JSON when empty), with fields `provider` (`coverage`, `dead_code`, `function_size`, `unused_deps`), `kind`, `tool`, `message`, `remediation`, and `affected_thresholds`;
-- `kind` vocabulary: `"tool_not_found"` (binary missing on PATH / nonexistent command), `"execution_failed"` (non-zero exit / spawn error / diff git failure), `"parse_failed"` (unparseable tool output), and `"timeout"` (reserved for provider timeouts; exits `4`). `CommandExit` messages include the **last 20 lines of stderr** bounded to **≤ 2000 characters** so huge compiler logs never flood LLM context;
+- `kind` vocabulary: `"tool_not_found"` (binary missing on PATH / nonexistent command), `"execution_failed"` (non-zero exit / spawn error / diff git failure), `"parse_failed"` (unparseable tool output), and `"timeout"` (provider or diff-coverage timeout; exits `4` standard / `1` legacy, never fail-open `0`). `CommandExit` messages include the **last 20 lines of stderr** bounded to **≤ 2000 characters** so huge compiler logs never flood LLM context;
 - `affected_thresholds` lists **only the thresholds configured in `[thresholds]`** that depend on the failed provider (for example `max_unused_deps` for a failed `unused_deps` run, or `min_line_coverage` / `min_branch_coverage` / `min_function_coverage` for a failed `coverage` run). Diff-coverage collection failures list `min_diff_coverage`;
 - **never evaluates affected gates on missing/empty data**: an affected gate is left *unevaluated* (listed under `errors[].affected_thresholds`), not counted as passing and not emitted as a fake measured violation. Unaffected providers' thresholds — including `None` fail-closed checks like `min_branch_coverage` when branch data was not reported by a succeeded coverage run — still evaluate normally;
 - surfaces the errors section prominently in `human`, `markdown`, `html`, and as `ruleId: "provider_error"` (`level: "error"`) results in `sarif` (declared in `driver.rules`); Markdown/HTML also show `n/a` / `unevaluated` instead of `0` or `skipped` for failed provider metrics, and `branch_rate: None` still renders as `n/a`;
@@ -276,7 +279,7 @@ enabled = true
 command = "cargo-machete"
 ```
 
-rustmetrics runs `cargo-machete --json .` inside `CRATE_ROOT`. `cargo-machete` exits with code `1` when it finds unused crates and prints JSON on stdout — rustmetrics accepts that valid JSON result and records each entry as `{ manifest_path, package_name, name }` in the report (and exits `1` if `max_unused_deps` is exceeded). Missing binary or non-JSON failure → tool error (exit code `3` in standard mode) with a remediation hint on stderr.
+rustmetrics runs `cargo-machete --json .` inside `CRATE_ROOT`. If the standalone `cargo-machete` binary is not found (`ErrorKind::NotFound`) and `command` is the default `"cargo-machete"` (with no `command_argv`), rustmetrics retries via Cargo's subcommand resolution as `cargo machete --json .` (useful when machete lives in a non-standard cargo subcommand directory). Both forms run with the same `timeout_secs`, `CARGO_NET_OFFLINE` environment, and nested-coverage env sanitization. `cargo machete` (`cargo-machete`) exits with code `1` when it finds unused crates and prints pure JSON on stdout (progress/warnings go to stderr) — rustmetrics parses stdout strictly with `serde_json::from_str` and records each entry as `{ manifest_path, package_name, name }` in the report (and exits `1` if `max_unused_deps` is exceeded). When both the direct binary and `cargo machete` fallback fail with NotFound (or fallback fails without JSON), the error and remediation mention **both** installing `cargo-machete` (`cargo install --locked cargo-machete`) and skipping via `--no-unused-deps` / `[providers.unused_deps] enabled = false` — a tool error (exit code `3` in standard mode, `1` in `legacy` mode). A timeout on either invocation is **never** treated as missing-binary fallback; it exits with timeout code `4` (`1` in legacy mode).
 
 ## Configuration (`rustmetrics.toml`)
 
@@ -294,13 +297,19 @@ Partial `[thresholds]` tables are allowed — omitted fields keep defaults. **TO
 diff_base = "origin/main"  # optional: activates diff coverage by default
 
 [providers]
-coverage = { enabled = true, command = "cargo-llvm-cov", branch = true }
-dead_code = { enabled = true, rustflags = "-W dead_code" }
+coverage = { enabled = true, command = "cargo-llvm-cov", branch = true, timeout_secs = 600 }
+dead_code = { enabled = true, rustflags = "-W dead_code", timeout_secs = 600 }
 function_size = { enabled = true }
 
 [providers.unused_deps]
 enabled = false
 command = "cargo-machete"
+timeout_secs = 600
+
+[cargo]
+offline = false
+frozen = false
+extra_args = []  # e.g. ["--locked"], passed to cargo llvm-cov / cargo check (never cargo machete)
 
 [thresholds]
 min_line_coverage = 0.80
@@ -314,6 +323,33 @@ max_function_statements = 50
 min_diff_coverage = 0.80
 max_unused_deps = 0
 ```
+
+### Structured commands (`command`, `command_argv`, `extra_args`) and per-provider timeouts
+
+Each subprocess-spawning provider (`coverage`, `dead_code`, `unused_deps`) accepts these optional keys (never pass anything through a shell — no `sh -c`, no string splitting):
+
+- **`command` (string shorthand):** binary name or path **without arguments** (e.g. `"cargo-llvm-cov"`, `"cargo-machete"`, or an absolute wrapper path). Setting a multi-word string such as `command = "cargo llvm-cov --all-features"` is rejected by `Config::validate()` with a friendly config error (`exit 2` in standard mode, `1` in legacy mode) **before any provider is spawned** — including under `--check-config`: *"`command` must be a binary name/path without arguments; use `extra_args` or `command_argv` to pass arguments"*. Rule on whitespace: **all** whitespace in `command` is rejected unconditionally (pure, deterministic, no filesystem probing); for a binary path that contains spaces, use `command_argv = ["/opt/my tools/cargo-llvm-cov"]` instead. Empty `command = ""` is also rejected.
+- **`command_argv` (`Vec<String>`):** structured prefix `[program, args...]` replacing the default program prefix (`["cargo", "llvm-cov"]` for coverage, `["cargo", "check"]` for dead code, `["cargo-machete"]` for unused deps).
+  - Mutually exclusive with **non-default `command` overrides**: `command_argv` set together with `command` equal to a value other than the default (`"cargo-llvm-cov"` for coverage, `"cargo-machete"` for unused deps; `dead_code` has no `command` key) fails config validation (exit `2` standard / `1` legacy). Leaving `command` omitted or explicitly equal to its default string is **not** a conflict, so `command_argv` alone always works.
+  - Must be non-empty with a non-blank first element (`command_argv = []` or `command_argv = [""]` is rejected with exit `2`).
+  - Special equivalence: `command_argv = ["cargo", "llvm-cov", ...]` is treated identically to the cargo subcommand form (cargo flags `[cargo]` apply and `--branch` nightly fallback applies); `["cargo", "machete"]` for unused deps avoids the fallback loop. Other `command_argv` prefixes (e.g. `["/path/to/wrapper.sh"]`) exec that binary directly.
+- **`extra_args` (`Vec<String>`):** appended as **discrete argv elements** (an element `"--features foo"` stays a single argument) and never split on spaces or shell-quoted.
+- **`timeout_secs` (integer, default `600`):** per-provider timeout in seconds. `0` disables the timeout. The global CLI flag `--timeout <SECONDS>` overrides `timeout_secs` for every spawned provider (coverage, dead-code, unused-deps) and diff-coverage `cargo llvm-cov` when given, including `--timeout 0` to disable.
+
+**Exact argv construction order** (never anything appended after a user-supplied `--` separator):
+
+1. **Coverage, default cargo form** (`command = "cargo-llvm-cov"` or `command_argv` starting with `["cargo", "llvm-cov"]`):
+   `cargo llvm-cov --json --summary-only [--branch] [--offline|--frozen] <[cargo].extra_args...> <providers.coverage.extra_args...>`
+   (`[--branch]` only when `branch = true`; `--summary-only` is omitted whenever per-file coverage is enabled via `per_file`/`uncovered_lines`/`--per-file-coverage`/`--uncovered-lines`/`--format agent|llm`; rustmetrics flags `--json`/`--summary-only`/`--branch` are deduplicated against flags already present in `command_argv`; provider `extra_args` come last.)
+   For a **non-cargo custom `command` binary or `command_argv` wrapper**: `<program> <command_argv[1..]...> --json --summary-only [--branch] <providers.coverage.extra_args...>` (cargo-only flags from `[cargo]` are not passed to non-cargo binaries, though `CARGO_NET_OFFLINE` env and timeout/sanitize rules still apply).
+2. **Dead code** (`cargo check`):
+   `cargo check --workspace --all-targets --message-format=json [--offline|--frozen] <[cargo].extra_args...> <providers.dead_code.extra_args...>` (or `command_argv` prefix in place of `cargo check` when custom).
+3. **Unused deps** (machete):
+   Direct: `cargo-machete --json <providers.unused_deps.extra_args...> .`
+   Fallback (`cargo-machete` spawn NotFound on default `command`): `cargo machete --json <providers.unused_deps.extra_args...> .` (`--offline` is never passed to machete — it has no such flag — only `CARGO_NET_OFFLINE=true` via env.)
+4. **Diff coverage** (`diff_base` / `min_diff_coverage`): `cargo llvm-cov --lcov [--offline|--frozen] <[cargo].extra_args...> <providers.coverage.extra_args...>`, using the coverage provider's effective timeout and `command_argv` prefix.
+
+**Timeout implementation & safety:** on Unix every child is spawned with `setsid` (new session/process-group leader via `pre_exec`) with piped stdout/stderr drained concurrently on two background threads (so multi-megabyte JSON/LCOV output never fills a 64 KiB pipe and deadlocks). Rustmetrics polls `try_wait()` every 25 ms against a monotonic `Instant` deadline; on expiry it sends `SIGKILL` to the **entire process group** (`libc::kill(-pgid, SIGKILL)`) so orphaned `rustc`/test/`sleep` grandchildren die too, also calls `child.kill()`, reaps via `child.wait()`, joins the reader threads, and returns `MetricError::Timeout`. That maps to `ExitError::timeout` → exit code **`4`** in `standard` mode (with remediation naming `timeout_secs` and `--timeout`) and **`1`** in `legacy` mode (`--exit-code-mode legacy` or `[exit_codes] mode = "legacy"`). On non-Unix platforms the fallback kills the direct child (`child.kill()`). All spawned provider and diff commands — including `cargo machete` fallback and custom `command_argv` — run through this shared helper, which applies `sanitize_nested_coverage_env` (`RUSTC_WRAPPER`, `CARGO_LLVM_COV`, `LLVM_PROFILE_FILE`, etc. stripped when nested inside coverage) before spawn.
 
 ### Strict config and config diagnostics
 
@@ -411,6 +447,85 @@ This repository uses both:
 
 1. **GitHub Actions on GitHub-hosted runners** (`.github/workflows/rustmetrics.yml`): a `metrics` job runs the composite action with `version: source` to self-gate the checkout; `test` runs `cargo fmt --check`, `cargo clippy -D warnings`, and `cargo test --workspace` on `ubuntu-latest` and `macos-latest`; `site` runs `python3 scripts/test_site.py`; `deny` runs `cargo-deny`; `zizmor` audits workflows and `action.yml`. Tag pushes (`v*`) trigger `.github/workflows/release.yml` to build, checksum-verify, and attach all four prebuilt target archives to the GitHub Release. No self-hosted runner is attached.
 2. **A nightly systemd timer on `myserver`** (`scripts/ci/self-report-cron.sh` via `scripts/ci/self-report.sh --publish`): runs in a dedicated clone under `flock` with `CARGO_BUILD_JOBS=2`, refreshes `docs/report.json`, `docs/report.html`, badges, and the Pages site, commits them, and posts a GitHub commit status with context `rustmetrics/self-report` pointing to `https://kevincouton.github.io/rustmetrics/report.html`. `docs/badge.json` powers the shields.io endpoint badge.
+
+## Offline and air-gapped CI
+
+Regulated and egress-restricted environments can run rustmetrics with **zero network access during execution**.
+
+**Installation network vs execution network:**
+
+- **Installation needs network** (unless artifacts are mirrored into your internal registry/artifact store): downloading the rustmetrics release tarball and `.sha256` from GitHub Releases (`curl ... https://github.com/...`) or running `cargo install --git ...` (clones from GitHub and fetches dependencies from crates.io), plus installing `cargo-llvm-cov` and (optionally) `cargo-machete`. Composite-action users normally run this install step on a networked build agent **before** moving into the air-gapped runner/network namespace.
+- **Execution of rustmetrics makes zero HTTP calls of its own.** It only spawns child tools (`cargo llvm-cov`, `cargo check`, `cargo machete`/`cargo-machete`, and `git diff` for diff coverage). Without `--offline`/`--frozen` those child `cargo` commands can try to update the crates.io index or download missing crates. With pre-installed toolchain + cached dependencies + pre-installed helper tools and `--offline` or `--frozen`, execution requires **no network at all** (verified in tests under `unshare --user --map-root-user --net` with no external network interface up).
+
+**`--offline` / `--frozen` flags and `[cargo]` table:**
+
+- `--offline` passes `--offline` to `cargo llvm-cov` (whole-crate and `--lcov` diff coverage) and `cargo check` (dead code), and sets `CARGO_NET_OFFLINE=true` on every spawned cargo/machete child.
+- `--frozen` passes `--frozen` (Cargo's shorthand for `--locked` + `--offline`) to `cargo llvm-cov` / `cargo check` and also sets `CARGO_NET_OFFLINE=true` on all children.
+- CLI `--offline` and `--frozen` are mutually exclusive (`conflicts_with` → clap usage error exit `2`). In TOML, `[cargo] offline = true` and `frozen = true` together are **valid** and `frozen` supersedes. Effective rule: `frozen = cli.frozen || cfg.cargo.frozen`, `offline = !frozen && (cli.offline || cfg.cargo.offline)` — so when both resolve true only `--frozen` (never both) is passed.
+- `[cargo].extra_args` (e.g. `["--locked"]`) is passed to `cargo llvm-cov` / `cargo check` after rustmetrics' subcommand-specific flags (and before any positional `--`, and before provider `extra_args`). Provider `extra_args` and `[cargo].extra_args` never duplicate rustmetrics-owned singleton flags already present before `--` (`--json`, `--summary-only`, `--branch`, `--lcov`, `--workspace`, `--all-targets`, `--message-format=json`, `--offline`, `--frozen`); repeatable flags like `--features`/`--exclude` are left untouched. `[cargo].extra_args` and `[cargo]` offline flags are **never** passed to `cargo machete` (machete rejects unknown cargo flags); machete instead relies on `CARGO_NET_OFFLINE=true` plus its own on-disk analysis (note machete uses `cargo metadata` only with `--with-metadata`, which rustmetrics does not pass).
+
+```toml
+[cargo]
+offline = true
+# frozen = true   # alternative: pass --frozen (supersedes offline if both are true)
+extra_args = []   # e.g. ["--locked"]
+```
+
+**Pre-seeded cargo cache & toolchain checklist for air-gapped runners:**
+
+1. **Rust toolchain:** pre-install the desired `rustup` toolchain (or distro toolchain), `cargo`, `rustc`, and the **`llvm-tools-preview`** rustup component (required by `cargo-llvm-cov`).
+2. **Locked dependencies:** commit `Cargo.lock` (and make sure you run with `--frozen` or `--locked` so Cargo never wants to rewrite it).
+3. **Crate sources — either vendor directory OR warm cargo registry cache:**
+   - *Vendored sources (recommended for reproducible air-gapped builds):* run `cargo vendor vendor` on a networked machine with the same lockfile, copy `vendor/` and `.cargo/config.toml` into the repo/image, and set `[cargo] offline = true` or pass `--offline`. `cargo llvm-cov --offline` and `cargo check --offline` both consume vendored sources normally.
+   - *Pre-warmed cargo cache:* run `cargo fetch --locked` (and ideally a warm-up `cargo llvm-cov` + `cargo check --workspace --all-targets` run) on a networked machine using the exact same Rust toolchain version, then carry over `$CARGO_HOME/registry` and `$CARGO_HOME/git` caches (plus prebuilt `target/` cache if desired).
+4. **Helper binaries pre-installed:** `cargo-llvm-cov` and (if unused-deps gating is enabled) `cargo-machete` already installed on `PATH` (or in `$CARGO_HOME/bin` — cargo's subcommand lookup finds `cargo-machete` there for the `cargo machete` fallback) and the `rustmetrics` binary itself (the static `x86_64-unknown-linux-musl` / `aarch64-unknown-linux-musl` binaries run on minimal distroless/Alpine images without glibc).
+5. **Git history for diff coverage (only if `--diff-base` / `diff_base` is used):** `git diff` against the base ref is purely local, but the base commit/ref must already exist in the local clone (fetch it before disconnecting from the network).
+
+**Vendored Dockerfile example** (Stage 1 has network and does all downloads, including `llvm-tools-preview` and `cargo vendor`; Stage 2 derives `FROM` Stage 1 so the toolchain component and helper binaries are already present, and the **gate run** — not the networked build — is executed with `docker run --network=none`):
+
+Prerequisite: place a prebuilt `rustmetrics` binary at the build context root as `./rustmetrics` (for example `cargo build --release --locked && cp target/release/rustmetrics ./rustmetrics`, or unpack a GitHub release musl binary there). Build with normal network access (`docker build --target gate -t rustmetrics-gate .` — never pass `--network=none` to a build stage that runs `cargo install` or `rustup component add`), then run the gate container with `--network=none`.
+
+```dockerfile
+# syntax=docker/dockerfile:1
+# Stage 1 — networked: install components/tools, vendor crate sources, write Cargo config.
+FROM rust:1.90-bookworm AS vendor
+WORKDIR /src
+RUN rustup component add llvm-tools-preview
+RUN cargo install --locked --version 0.9.4 cargo-llvm-cov && cargo install --locked cargo-machete
+COPY Cargo.toml Cargo.lock rustmetrics.toml build.rs ./
+COPY src ./src
+COPY tests ./tests
+# cargo vendor only prints source-replacement config to stdout; write it explicitly so
+# offline Cargo uses /vendor-src instead of trying the crates.io index/registry.
+RUN mkdir -p /src/.cargo && \
+    printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "/vendor-src"\n' \
+      > /src/.cargo/config.toml && \
+    cargo vendor --locked /vendor-src
+
+# Stage 2 — offline gate: inherits llvm-tools-preview and cargo-llvm-cov/machete from vendor.
+FROM vendor AS gate
+WORKDIR /work
+COPY --from=vendor /vendor-src /vendor-src
+COPY --from=vendor /src/.cargo/config.toml /work/.cargo/config.toml
+COPY Cargo.toml Cargo.lock rustmetrics.toml build.rs ./
+COPY src ./src
+COPY tests ./tests
+# Prebuilt rustmetrics binary prepared in the build-context prerequisite step above:
+COPY rustmetrics /usr/local/bin/rustmetrics
+```
+
+Equivalent Cargo source-replacement config for `.cargo/config.toml` (also written inside Stage 1 above; when vendoring on a host machine instead, run `cargo vendor --locked vendor` and paste the `[source.*]` block it prints):
+
+<!-- Fenced with title=... so tests/config_test.rs (which parses bare ```toml fences as rustmetrics Config) skips this Cargo source-replacement file. -->
+```toml title=".cargo/config.toml"
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "/vendor-src"
+```
+
+Then in the fully disconnected container run the gate (`docker run --rm --network=none -v "$PWD/out:/out" rustmetrics-gate rustmetrics /work --frozen --format json -o /out/report.json`, after `mkdir -p out` on the host, or use `--offline` instead of `--frozen` when `Cargo.lock` verification is already handled). All crate sources resolve from `/vendor-src` via `/work/.cargo/config.toml` without touching the network. For namespace-level enforcement inside Linux CI runners without containers, `unshare --user --map-root-user --net rustmetrics . --offline` works too (requires unprivileged user namespaces enabled; rustmetrics' own tests skip that probe cleanly with an explicit log when the sandbox forbids `unshare`).
 
 ## How dead-code detection works (and its cost)
 
