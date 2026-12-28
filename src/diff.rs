@@ -153,6 +153,15 @@ pub fn resolve_base_ref(crate_root: &Path, configured: Option<&str>) -> String {
 }
 
 pub fn collect(crate_root: &Path, base_ref: &str, coverage_command: &str) -> Result<DiffCoverage> {
+    collect_with_quiet(crate_root, base_ref, coverage_command, false)
+}
+
+pub fn collect_with_quiet(
+    crate_root: &Path,
+    base_ref: &str,
+    coverage_command: &str,
+    quiet: bool,
+) -> Result<DiffCoverage> {
     let mut git_cmd = Command::new("git");
     git_cmd
         .args([
@@ -202,10 +211,12 @@ pub fn collect(crate_root: &Path, base_ref: &str, coverage_command: &str) -> Res
     let diff_text = String::from_utf8_lossy(&diff_out.stdout);
     let lcov_text = String::from_utf8_lossy(&cov_out.stdout);
     let result = compute_from_texts(base_ref, &diff_text, &lcov_text);
-    eprintln!(
-        "diff_coverage: {:.1}% of {} changed executable lines covered (base {base_ref})",
-        result.line_rate * 100.0,
-        result.lines_changed
-    );
+    if !quiet {
+        eprintln!(
+            "diff_coverage: {:.1}% of {} changed executable lines covered (base {base_ref})",
+            result.line_rate * 100.0,
+            result.lines_changed
+        );
+    }
     Ok(result)
 }

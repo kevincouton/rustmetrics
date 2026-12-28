@@ -161,6 +161,25 @@ pub fn resolve_partial_exit_code(
     apply_exit_mode(standard, mode)
 }
 
+/// Pure process exit-code decision shared by `finish_run` and the `agent` result title.
+/// For runs without `errors[]`, violations map to `1` and a clean pass to `0` (independent
+/// of `ExitCodeMode` because `RunStatus::ThresholdViolations` exits `1` in `main.rs`).
+pub fn report_exit_code(report: &crate::model::Report, fail_open: bool, mode: ExitCodeMode) -> i32 {
+    if report.errors.is_empty() {
+        return if report.threshold_violations.is_empty() {
+            0
+        } else {
+            1
+        };
+    }
+    resolve_partial_exit_code(
+        !report.threshold_violations.is_empty(),
+        has_timeout(&report.errors),
+        fail_open,
+        mode,
+    )
+}
+
 /// Build the `ExitError` returned after emitting a partial report when exit is
 /// non-zero and not a pure threshold-violation exit 1. Its `exit_code()` matches
 /// `resolve_partial_exit_code` for non-violation cases in both standard/legacy.

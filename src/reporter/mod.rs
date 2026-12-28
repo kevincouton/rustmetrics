@@ -1,3 +1,4 @@
+pub mod agent;
 pub mod html;
 pub mod human;
 pub mod json;
@@ -12,20 +13,49 @@ pub trait Reporter {
     fn render(&self, report: &Report) -> String;
 }
 
+/// Shared `--max-rows` omission notice used by human, Markdown, and HTML.
+pub fn cap_notice(shown: usize, total: usize) -> String {
+    let omitted = total.saturating_sub(shown);
+    format!(
+        "showing {shown} of {total} ({omitted} more items omitted — raise --max-rows or use --format json)"
+    )
+}
+
+/// Whether `--max-rows` omitted any rows in human/markdown/html sections.
+pub(crate) fn max_rows_truncated(
+    report: &Report,
+    min_lines: usize,
+    max_rows: Option<usize>,
+) -> bool {
+    let Some(n) = max_rows else {
+        return false;
+    };
+    let lowest_total = report
+        .file_coverage
+        .iter()
+        .filter(|fc| fc.lines_total >= min_lines as u64)
+        .count();
+    report.dead_code.len() > n
+        || report.function_sizes.len() > n
+        || report.unused_deps.len() > n
+        || lowest_total > n
+}
+
 pub fn is_supported_format(format: &str) -> bool {
     matches!(
-        format,
-        "human" | "json" | "junit" | "markdown" | "md" | "html" | "sarif"
+        format.trim().to_ascii_lowercase().as_str(),
+        "human" | "json" | "junit" | "markdown" | "md" | "html" | "sarif" | "agent" | "llm"
     )
 }
 
 pub fn reporter_for(format: &str) -> Box<dyn Reporter> {
-    match format {
+    match format.trim().to_ascii_lowercase().as_str() {
         "json" => Box::new(json::JsonReporter),
         "junit" => Box::new(junit::JUnitReporter::default()),
         "markdown" | "md" => Box::new(markdown::MarkdownReporter),
         "html" => Box::new(html::HtmlReporter),
         "sarif" => Box::new(sarif::SarifReporter),
+        "agent" | "llm" => Box::new(agent::AgentReporter::default()),
         _ => Box::new(human::HumanReporter),
     }
 }
@@ -44,10 +74,11 @@ fn strip_root_str(p: &str, root: &str) -> Option<String> {
     })
 }
 
-/// Convert a path to a repo-relative POSIX path with `/` separators, stripped of
-/// `crate_root` (and leading `./` or any residual leading `/`) so reports never leak
-/// absolute build paths like `/var/tmp/...` or `/Users/...`.
-pub fn relative_posix_path(path: &Path, crate_root: &Path) -> String {
+/// Infallible artifact-path helper for SARIF/JUnit URIs (always returns a clean
+/// relative POSIX string, falling back to `Cargo.toml`). Distinct from
+/// `crate::model::relative_posix_path`, which returns `Option<String>` and is the
+/// canonical strict crate-relative helper for `Report` path fields.
+pub fn relative_posix_artifact(path: &Path, crate_root: &Path) -> String {
     let mut candidate: Option<String> = None;
     if path.is_absolute() {
         if let (Ok(canon_p), Ok(canon_root)) = (path.canonicalize(), crate_root.canonicalize()) {
@@ -83,7 +114,7 @@ pub fn relative_posix_path(path: &Path, crate_root: &Path) -> String {
 /// Percent-encode a relative POSIX path as a strict RFC 3986 relative URI reference
 /// suitable for SARIF `artifactLocation.uri` (no spaces, `<`, `>`, `#`, or leading `/`).
 pub fn relative_posix_uri(path: &Path, crate_root: &Path) -> String {
-    let rel = relative_posix_path(path, crate_root);
+    let rel = relative_posix_artifact(path, crate_root);
     let mut out = String::with_capacity(rel.len());
     for byte in rel.as_bytes() {
         match byte {
@@ -105,15 +136,15 @@ mod path_tests {
     fn relative_posix_path_strips_root_and_backslashes() {
         let root = PathBuf::from("/tmp/crate-root");
         assert_eq!(
-            relative_posix_path(Path::new("/tmp/crate-root/src/lib.rs"), &root),
+            relative_posix_artifact(Path::new("/tmp/crate-root/src/lib.rs"), &root),
             "src/lib.rs"
         );
         assert_eq!(
-            relative_posix_path(Path::new("./src\\mod.rs"), &root),
+            relative_posix_artifact(Path::new("./src\\mod.rs"), &root),
             "src/mod.rs"
         );
         assert_eq!(
-            relative_posix_path(Path::new("src/a.rs"), Path::new(".")),
+            relative_posix_artifact(Path::new("src/a.rs"), Path::new(".")),
             "src/a.rs"
         );
         assert_eq!(
@@ -121,13 +152,13 @@ mod path_tests {
             "src/%3Cbad%3E%20name.rs"
         );
         assert_eq!(
-            relative_posix_path(Path::new("../outside/foo.rs"), &root),
+            relative_posix_artifact(Path::new("../outside/foo.rs"), &root),
             "outside/foo.rs"
         );
         assert_eq!(
-            relative_posix_path(Path::new("src/./../a.rs"), &root),
+            relative_posix_artifact(Path::new("src/./../a.rs"), &root),
             "src/a.rs"
         );
-        assert_eq!(relative_posix_path(Path::new("."), &root), "Cargo.toml");
+        assert_eq!(relative_posix_artifact(Path::new("."), &root), "Cargo.toml");
     }
 }

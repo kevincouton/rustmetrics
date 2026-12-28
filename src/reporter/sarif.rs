@@ -10,7 +10,9 @@
 //!   findings (gated via `max_dead_code_items` / `max_unused_deps` threshold rules).
 
 use crate::model::{ProviderErrorInfo, Report, ThresholdViolation};
-use crate::reporter::{relative_posix_path, relative_posix_uri, Reporter};
+use crate::reporter::{
+    relative_posix_artifact as relative_posix_path, relative_posix_uri, Reporter,
+};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 

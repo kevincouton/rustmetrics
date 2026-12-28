@@ -11,7 +11,14 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "runner",
 ];
 const PROVIDER_KEYS: &[&str] = &["coverage", "dead_code", "function_size", "unused_deps"];
-const COVERAGE_KEYS: &[&str] = &["enabled", "command", "branch"];
+const COVERAGE_KEYS: &[&str] = &[
+    "enabled",
+    "command",
+    "branch",
+    "per_file",
+    "uncovered_lines",
+    "min_lines_for_lowest",
+];
 const DEAD_CODE_KEYS: &[&str] = &["enabled", "rustflags"];
 const FUNCTION_SIZE_KEYS: &[&str] = &["enabled"];
 const UNUSED_DEPS_KEYS: &[&str] = &["enabled", "command"];

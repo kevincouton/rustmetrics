@@ -1,5 +1,130 @@
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+/// Format sorted line numbers into compact ranges (`112-113, 118-120`).
+///
+/// Input is sorted and deduplicated first so unsorted or repeated line numbers
+/// never produce duplicate ranges. An empty slice returns `""`.
+pub fn format_line_ranges(lines: &[u64]) -> String {
+    if lines.is_empty() {
+        return String::new();
+    }
+    let sorted: BTreeSet<u64> = lines.iter().copied().collect();
+    let values: Vec<u64> = sorted.into_iter().collect();
+    let mut parts = Vec::new();
+    let mut idx = 0;
+    while idx < values.len() {
+        let start = values[idx];
+        let mut end = start;
+        while idx + 1 < values.len() && values[idx + 1] == end + 1 {
+            end = values[idx + 1];
+            idx += 1;
+        }
+        if end > start {
+            parts.push(format!("{start}-{end}"));
+        } else {
+            parts.push(start.to_string());
+        }
+        idx += 1;
+    }
+    parts.join(", ")
+}
+
+/// Convert a path into a `/`-separated path relative to `crate_root` when it
+/// lives under `crate_root` (lexically or after canonicalization).
+/// Returns `None` when the path is outside `crate_root` or cannot be relativized.
+pub fn relative_posix_path(path: &Path, crate_root: &Path) -> Option<String> {
+    let strip_from = |base: &Path| -> Option<String> {
+        let rel = path.strip_prefix(base).ok()?;
+        Some(clean_relative_string(&rel.to_string_lossy()))
+    };
+    if let Some(rel) = strip_from(crate_root) {
+        if !rel.is_empty() {
+            return Some(rel);
+        }
+    }
+    if let Ok(canonical_root) = crate_root.canonicalize() {
+        let probe = path.canonicalize().unwrap_or_else(|_| {
+            crate_root
+                .join(path)
+                .canonicalize()
+                .unwrap_or_else(|_| path.to_path_buf())
+        });
+        if let Ok(rel) = probe.strip_prefix(&canonical_root) {
+            return Some(clean_relative_string(&rel.to_string_lossy()));
+        }
+    }
+    if !path.is_absolute() {
+        let s = clean_relative_string(&path.to_string_lossy());
+        if !s.is_empty() && s != ".." && !s.starts_with("../") {
+            return Some(s);
+        }
+    }
+    None
+}
+
+fn clean_relative_string(raw: &str) -> String {
+    let replaced = raw.replace('\\', "/");
+    replaced
+        .strip_prefix("./")
+        .unwrap_or(&replaced)
+        .trim_end_matches('/')
+        .to_string()
+}
+
+/// Display path helper for reporters: strips `crate_root` when possible and
+/// normalizes separators to `/`. Falls back to a cleaned relative string.
+pub fn display_path(path: &Path, crate_root: &Path) -> String {
+    if let Some(rel) = relative_posix_path(path, crate_root) {
+        return rel;
+    }
+    let cleaned = clean_relative_string(&path.to_string_lossy());
+    if path.is_absolute() {
+        // Avoid leaking machine-specific prefixes for files outside crate_root.
+        if let Some(idx) = cleaned.find("/src/") {
+            return cleaned[idx + 1..].to_string();
+        }
+        return path.file_name().map_or_else(
+            || "unknown".to_string(),
+            |name| name.to_string_lossy().replace('\\', "/"),
+        );
+    }
+    cleaned
+}
+
+pub const DEFAULT_MIN_LINES_FOR_LOWEST: usize = 10;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
+pub struct FileCoverage {
+    pub file: PathBuf,
+    pub lines_covered: u64,
+    pub lines_total: u64,
+    pub line_rate: f64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uncovered_lines: Vec<u64>,
+}
+
+/// Bottom-N files by line coverage among files with at least `min_lines`
+/// executable lines. Deterministic tie-break by ascending `file` path.
+pub fn lowest_coverage_files(
+    files: &[FileCoverage],
+    min_lines: u64,
+    limit: usize,
+) -> Vec<&FileCoverage> {
+    let mut filtered: Vec<&FileCoverage> = files
+        .iter()
+        .filter(|f| f.lines_total >= min_lines)
+        .collect();
+    filtered.sort_by(|a, b| {
+        a.line_rate
+            .partial_cmp(&b.line_rate)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.file.cmp(&b.file))
+    });
+    filtered.into_iter().take(limit).collect()
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -9,7 +134,8 @@ pub enum Severity {
     Note,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct CoverageSummary {
     pub line_rate: f64,
     pub branch_rate: Option<f64>,
@@ -18,7 +144,8 @@ pub struct CoverageSummary {
     pub lines_total: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct FunctionMetric {
     pub file: PathBuf,
     pub name: String,
@@ -28,7 +155,8 @@ pub struct FunctionMetric {
     pub statement_count: usize,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct DeadCodeItem {
     pub file: PathBuf,
     pub name: String,
@@ -37,7 +165,8 @@ pub struct DeadCodeItem {
     pub column: usize,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct ThresholdViolation {
     pub threshold: String,
     pub actual: f64,
@@ -60,7 +189,8 @@ pub struct ProviderErrorInfo {
     pub affected_thresholds: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct DiffCoverage {
     pub base_ref: String,
     pub lines_changed: u64,
@@ -68,19 +198,74 @@ pub struct DiffCoverage {
     pub line_rate: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct UnusedDependency {
     pub manifest_path: PathBuf,
     pub package_name: String,
     pub name: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Per-stage wall-clock durations in milliseconds.
+///
+/// Informational ONLY (environment-dependent): never read by threshold or
+/// gate decisions, and never emitted unless `--timings` is explicitly passed.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
+pub struct TimingsMs {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coverage: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dead_code: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub function_size: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unused_deps: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diff_coverage: Option<u64>,
+}
+
+/// Optional build/run metadata attached only when `--meta` or `--timings` is set.
+/// Never contains wall-clock timestamps so `--meta` without `--timings` is deterministic.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
+pub struct ReportMeta {
+    pub rustmetrics_version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git_commit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timings_ms: Option<TimingsMs>,
+    pub truncated: bool,
+}
+
+fn default_report_schema_version() -> u32 {
+    crate::version::REPORT_SCHEMA_VERSION
+}
+
+/// Serialize `crate_root` as `"."` on the wire while keeping the real `PathBuf`
+/// in memory for snippet confinement and path relativization.
+fn serialize_crate_root_dot<S: serde::Serializer>(
+    _: &PathBuf,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(".")
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct Report {
+    #[serde(default = "default_report_schema_version")]
+    pub schema_version: u32,
+    #[serde(serialize_with = "serialize_crate_root_dot")]
+    #[schemars(with = "String")]
     pub crate_root: PathBuf,
+    #[serde(default)]
     pub coverage: Option<CoverageSummary>,
+    #[serde(default)]
     pub dead_code: Vec<DeadCodeItem>,
+    #[serde(default)]
     pub function_sizes: Vec<FunctionMetric>,
+    #[serde(default)]
     pub threshold_violations: Vec<ThresholdViolation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diff_coverage: Option<DiffCoverage>,
@@ -88,11 +273,21 @@ pub struct Report {
     pub unused_deps: Vec<UnusedDependency>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub errors: Vec<ProviderErrorInfo>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub file_coverage: Vec<FileCoverage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<ReportMeta>,
+}
+
+/// Pretty JSON Schema (Draft 2020-12) for the versioned `Report` JSON payload.
+pub fn report_schema_json() -> Result<String, serde_json::Error> {
+    serde_json::to_string_pretty(&schemars::schema_for!(Report))
 }
 
 impl Report {
     pub fn new(crate_root: PathBuf) -> Self {
         Self {
+            schema_version: default_report_schema_version(),
             crate_root,
             coverage: None,
             dead_code: Vec::new(),
@@ -101,6 +296,8 @@ impl Report {
             diff_coverage: None,
             unused_deps: Vec::new(),
             errors: Vec::new(),
+            file_coverage: Vec::new(),
+            meta: None,
         }
     }
 }
@@ -230,5 +427,96 @@ mod tests {
         assert!((parsed.actual - violation.actual).abs() < f64::EPSILON);
         assert!((parsed.limit - violation.limit).abs() < f64::EPSILON);
         assert_eq!(parsed.detail, violation.detail);
+    }
+
+    #[test]
+    fn format_line_ranges_empty_and_single() {
+        assert_eq!(format_line_ranges(&[]), "");
+        assert_eq!(format_line_ranges(&[5]), "5");
+        assert_eq!(format_line_ranges(&[42, 42]), "42");
+    }
+
+    #[test]
+    fn format_line_ranges_contiguous_runs_and_pairs() {
+        assert_eq!(format_line_ranges(&[3, 4, 5]), "3-5");
+        assert_eq!(format_line_ranges(&[113, 112]), "112-113");
+    }
+
+    #[test]
+    fn format_line_ranges_non_contiguous_and_unsorted_duplicates() {
+        assert_eq!(
+            format_line_ranges(&[120, 3, 119, 118, 12, 3, 7, 4, 5, 6, 21, 20]),
+            "3-7, 12, 20-21, 118-120"
+        );
+    }
+
+    #[test]
+    fn file_coverage_and_report_backward_compatible_json() {
+        let old_json = r#"{"crate_root":".","coverage":null,"dead_code":[],"function_sizes":[],"threshold_violations":[]}"#;
+        let parsed: Report = serde_json::from_str(old_json).unwrap();
+        assert!(parsed.file_coverage.is_empty());
+        let out = serde_json::to_string(&parsed).unwrap();
+        assert!(!out.contains("file_coverage"), "{out}");
+
+        let fc = FileCoverage {
+            file: PathBuf::from("src/api/pay.rs"),
+            lines_covered: 82,
+            lines_total: 110,
+            line_rate: 82.0 / 110.0,
+            uncovered_lines: vec![112, 113, 118],
+        };
+        let mut report = Report::new(PathBuf::from("."));
+        report.file_coverage.push(fc);
+        let json = serde_json::to_value(&report).unwrap();
+        assert_eq!(json["file_coverage"][0]["file"], "src/api/pay.rs");
+        assert_eq!(json["file_coverage"][0]["uncovered_lines"][1], 113);
+        let round: Report = serde_json::from_value(json).unwrap();
+        assert_eq!(round.file_coverage.len(), 1);
+    }
+
+    #[test]
+    fn lowest_coverage_files_filters_min_lines_and_ties() {
+        let files = vec![
+            FileCoverage {
+                file: PathBuf::from("src/tiny.rs"),
+                lines_covered: 0,
+                lines_total: 1,
+                line_rate: 0.0,
+                uncovered_lines: vec![1],
+            },
+            FileCoverage {
+                file: PathBuf::from("src/b.rs"),
+                lines_covered: 5,
+                lines_total: 20,
+                line_rate: 0.25,
+                uncovered_lines: vec![],
+            },
+            FileCoverage {
+                file: PathBuf::from("src/a.rs"),
+                lines_covered: 5,
+                lines_total: 20,
+                line_rate: 0.25,
+                uncovered_lines: vec![],
+            },
+        ];
+        let lowest = lowest_coverage_files(&files, 10, 10);
+        assert_eq!(lowest.len(), 2);
+        assert_eq!(lowest[0].file, PathBuf::from("src/a.rs"));
+        assert_eq!(lowest[1].file, PathBuf::from("src/b.rs"));
+        assert_eq!(lowest_coverage_files(&files, 10, 1).len(), 1);
+    }
+
+    #[test]
+    fn relative_posix_path_strips_root_and_normalizes_separators() {
+        let root = Path::new("/tmp/crate-x");
+        assert_eq!(
+            relative_posix_path(Path::new("/tmp/crate-x/src/a.rs"), root),
+            Some("src/a.rs".to_string())
+        );
+        assert_eq!(
+            relative_posix_path(Path::new("src/a.rs"), root),
+            Some("src/a.rs".to_string())
+        );
+        assert_eq!(relative_posix_path(Path::new("/other/b.rs"), root), None);
     }
 }

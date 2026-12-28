@@ -1,7 +1,7 @@
 use crate::cli::Args;
 use crate::config::{Config, Thresholds};
 use crate::model::Report;
-use crate::reporter::{relative_posix_path, Reporter};
+use crate::reporter::{relative_posix_artifact as relative_posix_path, Reporter};
 use std::collections::BTreeSet;
 use std::path::Path;
 

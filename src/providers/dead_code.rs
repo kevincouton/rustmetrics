@@ -7,11 +7,20 @@ use std::process::Command;
 
 pub struct DeadCodeProvider {
     rustflags: String,
+    quiet: bool,
 }
 
 impl DeadCodeProvider {
     pub fn new(rustflags: String) -> Self {
-        Self { rustflags }
+        Self {
+            rustflags,
+            quiet: false,
+        }
+    }
+
+    pub fn with_quiet(mut self, quiet: bool) -> Self {
+        self.quiet = quiet;
+        self
     }
 
     pub fn parse_messages(&self, jsonl: &str, crate_root: PathBuf) -> Vec<DeadCodeItem> {
@@ -200,7 +209,9 @@ impl MetricProvider for DeadCodeProvider {
             });
         }
 
-        eprintln!("dead_code: found {} dead-code item(s)", items.len());
+        if !self.quiet {
+            eprintln!("dead_code: found {} dead-code item(s)", items.len());
+        }
         Ok(ProviderOutput::DeadCode(items))
     }
 }

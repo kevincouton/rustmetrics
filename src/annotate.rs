@@ -2,7 +2,7 @@
 //! All lines emitted by this module go to **stderr only** — stdout stays a pure report.
 
 use crate::model::Report;
-use crate::reporter::relative_posix_path;
+use crate::reporter::relative_posix_artifact as relative_posix_path;
 
 pub const MAX_ANNOTATIONS: usize = 10;
 const SUMMARY_TEMPLATE: &str = "…and {N} more findings; see Job Summary / report.html";

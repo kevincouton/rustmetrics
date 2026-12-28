@@ -268,6 +268,31 @@ jobs:
             exit 1
           fi
 
+          ./target/debug/rustmetrics --print-schema > "$RUNNER_TEMP/report-schema.json"
+          test -s "$RUNNER_TEMP/report-schema.json"
+          FRESH_JSON="$RUNNER_TEMP/fresh-report.json"
+          FRESH_RC=0
+          ./target/debug/rustmetrics "$FIX" --format json --partial-on-error --output "$FRESH_JSON" || FRESH_RC=$?
+          echo "fresh JSON fixture exit code: $FRESH_RC"
+          if [ "$FRESH_RC" -ne 1 ] && [ "$FRESH_RC" -ne 3 ]; then
+            echo "::error::expected fresh JSON fixture run to exit 1 or 3, got $FRESH_RC"
+            exit 1
+          fi
+          "$VENV/bin/python" - "$RUNNER_TEMP/report-schema.json" docs/report.json "$FRESH_JSON" <<'PY_REPORT'
+          import json, sys
+          import jsonschema
+          with open(sys.argv[1], encoding="utf-8") as fh:
+              schema = json.load(fh)
+          validator_cls = jsonschema.validators.validator_for(schema)
+          validator_cls.check_schema(schema)
+          validator = validator_cls(schema)
+          for path in sys.argv[2:]:
+              with open(path, encoding="utf-8") as fh:
+                  doc = json.load(fh)
+              validator.validate(doc)
+              print(f"report schema valid: {path} (validator={validator_cls.__name__})")
+          PY_REPORT
+
   deny:
     name: Supply-chain policy (cargo-deny)
     runs-on: ubuntu-latest
