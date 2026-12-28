@@ -2,8 +2,25 @@ use crate::config::CargoConfig;
 use crate::providers::{sanitize_nested_coverage_env, MetricError};
 use std::io::Read;
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::thread::JoinHandle;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+/// Bounded grace window for pipe readers to observe EOF after child exit/timeout.
+const READER_DRAIN_GRACE: Duration = Duration::from_millis(500);
+
+/// Singleton flags owned by rustmetrics; user `extra_args` must not duplicate them.
+const RUSTMETRICS_SINGLETON_FLAGS: &[&str] = &[
+    "--json",
+    "--summary-only",
+    "--branch",
+    "--lcov",
+    "--workspace",
+    "--all-targets",
+    "--message-format=json",
+    "--offline",
+    "--frozen",
+];
 
 /// Shared `[cargo]` + CLI `--offline`/`--frozen` options applied to cargo child processes.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -47,18 +64,29 @@ impl CargoOptions {
     }
 }
 
-/// Insert a flag before any positional `--` separator, unless already present.
+/// Insert a flag before any positional `--` separator, unless already present before it.
 pub fn push_unique_flag(args: &mut Vec<String>, flag: &str) {
-    if !args.iter().any(|a| a == flag) {
+    if !has_flag_before_separator(args, flag) {
         push_before_separator(args, [flag.to_string()]);
     }
 }
 
 /// Append discrete argv items before any positional `--` separator (never shell-split).
+/// Rustmetrics-owned singleton flags already present before `--` are skipped; value-bearing
+/// repeatable flags (`--features`, `--exclude`, etc.) are never deduplicated.
 pub fn push_extra_args(args: &mut Vec<String>, extra: &[String]) {
-    if !extra.is_empty() {
-        push_before_separator(args, extra.iter().cloned());
+    for item in extra {
+        let dup_singleton = RUSTMETRICS_SINGLETON_FLAGS.contains(&item.as_str())
+            && has_flag_before_separator(args, item);
+        if !dup_singleton {
+            push_before_separator(args, [item.clone()]);
+        }
     }
+}
+
+fn has_flag_before_separator(args: &[String], flag: &str) -> bool {
+    let end = args.iter().position(|a| a == "--").unwrap_or(args.len());
+    args[..end].iter().any(|a| a == flag)
 }
 
 fn push_before_separator(args: &mut Vec<String>, items: impl IntoIterator<Item = String>) {
@@ -66,10 +94,10 @@ fn push_before_separator(args: &mut Vec<String>, items: impl IntoIterator<Item =
     args.splice(pos..pos, items);
 }
 
-fn map_spawn_error(label: &str, err: std::io::Error) -> MetricError {
+fn map_spawn_error(program: &str, label: &str, err: std::io::Error) -> MetricError {
     if err.kind() == std::io::ErrorKind::NotFound {
         MetricError::ToolNotFound {
-            tool: label.to_string(),
+            tool: program.to_string(),
         }
     } else {
         MetricError::CommandFailed {
@@ -107,12 +135,39 @@ fn terminate_child_tree(child: &mut Child) {
     let _ = child.wait();
 }
 
-fn spawn_reader<R: Read + Send + 'static>(mut reader: R) -> JoinHandle<Vec<u8>> {
+struct ReaderPipe {
+    rx: Receiver<std::io::Result<()>>,
+    buf: Arc<Mutex<Vec<u8>>>,
+}
+
+fn spawn_reader<R: Read + Send + 'static>(mut reader: R) -> ReaderPipe {
+    let (tx, rx) = mpsc::channel();
+    let buf = Arc::new(Mutex::new(Vec::new()));
+    let thread_buf = Arc::clone(&buf);
     std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = reader.read_to_end(&mut buf);
-        buf
-    })
+        let mut chunk = [0u8; 65_536];
+        loop {
+            match reader.read(&mut chunk) {
+                Ok(0) => {
+                    let _ = tx.send(Ok(()));
+                    return;
+                }
+                Ok(n) => match thread_buf.lock() {
+                    Ok(mut guard) => guard.extend_from_slice(&chunk[..n]),
+                    Err(_) => {
+                        let _ = tx.send(Err(std::io::Error::other("reader buffer poisoned")));
+                        return;
+                    }
+                },
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) => {
+                    let _ = tx.send(Err(e));
+                    return;
+                }
+            }
+        }
+    });
+    ReaderPipe { rx, buf }
 }
 
 fn wait_for_status(
@@ -121,7 +176,12 @@ fn wait_for_status(
     provider: &str,
     timeout_secs: u64,
 ) -> Result<ExitStatus, MetricError> {
-    let deadline = (timeout_secs > 0).then(|| Instant::now() + Duration::from_secs(timeout_secs));
+    // checked_add: huge timeout_secs (e.g. u64::MAX) means no overflow panics; None = no deadline.
+    let deadline = if timeout_secs == 0 {
+        None
+    } else {
+        Instant::now().checked_add(Duration::from_secs(timeout_secs))
+    };
     loop {
         match child.try_wait() {
             Ok(Some(status)) => return Ok(status),
@@ -136,6 +196,8 @@ fn wait_for_status(
         }
         if let Some(end) = deadline {
             if Instant::now() >= end {
+                // Group kill runs before child.wait(): child is still unreaped, so pgid
+                // cannot have been recycled.
                 terminate_child_tree(child);
                 return Err(MetricError::Timeout {
                     provider: provider.to_string(),
@@ -147,9 +209,67 @@ fn wait_for_status(
     }
 }
 
+fn drain_pipe(pipe: &ReaderPipe, timeout: Duration) -> Result<(), std::io::Error> {
+    match pipe.rx.recv_timeout(timeout) {
+        Ok(result) => result,
+        Err(RecvTimeoutError::Timeout) => Ok(()),
+        Err(RecvTimeoutError::Disconnected) => Err(std::io::Error::other(
+            "pipe reader thread terminated without completing (panic)",
+        )),
+    }
+}
+
+fn take_reader_buf(pipe: &ReaderPipe) -> Vec<u8> {
+    pipe.buf
+        .lock()
+        .map(|mut guard| std::mem::take(&mut *guard))
+        .unwrap_or_default()
+}
+
+fn collect_one_reader(
+    pipe: &ReaderPipe,
+    deadline: Option<Instant>,
+    label: &str,
+    suppress_errors: bool,
+) -> Result<Vec<u8>, MetricError> {
+    let remaining = deadline.map_or(Duration::ZERO, |end| {
+        end.saturating_duration_since(Instant::now())
+    });
+    match drain_pipe(pipe, remaining) {
+        Ok(()) => Ok(take_reader_buf(pipe)),
+        // Grace window elapsed with a surviving pipe holder (e.g. setsid grandchild):
+        // return bytes captured so far and detach the reader thread (never block on join).
+        Err(_) if suppress_errors => Ok(take_reader_buf(pipe)),
+        Err(source) => Err(MetricError::CommandFailed {
+            command: label.to_string(),
+            source,
+        }),
+    }
+}
+
+fn collect_readers(
+    stdout: Option<&ReaderPipe>,
+    stderr: Option<&ReaderPipe>,
+    label: &str,
+    suppress_errors: bool,
+) -> Result<(Vec<u8>, Vec<u8>), MetricError> {
+    let deadline = Instant::now().checked_add(READER_DRAIN_GRACE);
+    let out = match stdout {
+        Some(pipe) => collect_one_reader(pipe, deadline, label, suppress_errors)?,
+        None => Vec::new(),
+    };
+    let err = match stderr {
+        Some(pipe) => collect_one_reader(pipe, deadline, label, suppress_errors)?,
+        None => Vec::new(),
+    };
+    Ok((out, err))
+}
+
 /// Spawn a child (process-group leader on Unix), drain stdout/stderr concurrently on
 /// background threads (avoiding pipe buffer deadlock), and enforce `timeout_secs`
-/// (`0` = unlimited). Always sanitizes nested `cargo llvm-cov` wrapper env first.
+/// (`0` = unlimited). Pipe-reader collection is bounded by a short shared grace window
+/// after child exit/timeout so escaped pipe holders cannot hang the caller. Always
+/// sanitizes nested `cargo llvm-cov` wrapper env first.
 pub fn run_command_with_timeout(
     cmd: &mut Command,
     label: &str,
@@ -162,15 +282,21 @@ pub fn run_command_with_timeout(
         .stderr(Stdio::piped());
     configure_process_group(cmd);
 
-    let mut child = cmd.spawn().map_err(|e| map_spawn_error(label, e))?;
-    let stdout_pipe = child.stdout.take();
-    let stderr_pipe = child.stderr.take();
-    let stdout_handle = stdout_pipe.map(spawn_reader);
-    let stderr_handle = stderr_pipe.map(spawn_reader);
+    let program = cmd.get_program().to_string_lossy().into_owned();
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| map_spawn_error(&program, label, e))?;
+    let stdout_pipe = child.stdout.take().map(spawn_reader);
+    let stderr_pipe = child.stderr.take().map(spawn_reader);
 
     let status_result = wait_for_status(&mut child, label, provider, timeout_secs);
-    let stdout = join_reader(stdout_handle);
-    let stderr = join_reader(stderr_handle);
+    let suppress_errors = status_result.is_err();
+    let (stdout, stderr) = collect_readers(
+        stdout_pipe.as_ref(),
+        stderr_pipe.as_ref(),
+        label,
+        suppress_errors,
+    )?;
     let status = status_result?;
 
     Ok(std::process::Output {
@@ -178,10 +304,6 @@ pub fn run_command_with_timeout(
         stdout,
         stderr,
     })
-}
-
-fn join_reader(handle: Option<JoinHandle<Vec<u8>>>) -> Vec<u8> {
-    handle.and_then(|h| h.join().ok()).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -287,5 +409,187 @@ mod tests {
         assert!(stdout.starts_with("unset|unset"), "{stdout}");
         assert!(stdout.contains("KEEP_ME=yes"));
         assert!(!stdout.contains("should-not-leak.profraw"));
+    }
+
+    #[test]
+    fn extra_args_skip_duplicate_singletons_without_touching_repeatable_or_post_dd() {
+        let mut args = vec![
+            "llvm-cov".to_string(),
+            "--json".to_string(),
+            "--".to_string(),
+            "--json".to_string(),
+        ];
+        push_extra_args(
+            &mut args,
+            &[
+                "--json".into(),
+                "--offline".into(),
+                "--offline".into(),
+                "--features".into(),
+                "a".into(),
+                "--features".into(),
+                "b".into(),
+            ],
+        );
+        let dd = args.iter().position(|a| a == "--").unwrap();
+        assert_eq!(
+            &args[..dd],
+            &[
+                "llvm-cov",
+                "--json",
+                "--offline",
+                "--features",
+                "a",
+                "--features",
+                "b"
+            ]
+        );
+        assert_eq!(args[dd..], ["--", "--json"]);
+        assert_eq!(args.iter().filter(|a| *a == "--offline").count(), 1);
+
+        let mut offline_args = vec!["check".to_string(), "--offline".to_string()];
+        push_extra_args(&mut offline_args, &["--offline".into(), "--json".into()]);
+        assert_eq!(offline_args, ["check", "--offline", "--json"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn huge_timeout_u64_max_does_not_overflow_or_panic() {
+        let start = Instant::now();
+        let out =
+            run_command_with_timeout(&mut Command::new("/bin/true"), "true", "test", u64::MAX)
+                .expect("u64::MAX timeout must run /bin/true cleanly");
+        assert!(out.status.success());
+        assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn exec_helper_session_pipe_holder() {
+        // Only active when spawned as a child helper by the regression test below.
+        let Ok(pid_file) = std::env::var("RM_EXEC_HELPER_PID_FILE") else {
+            return;
+        };
+        // SAFETY: child process before any further threads spawn work; detaches from
+        // the parent's session/process group so group SIGKILL cannot reach it.
+        assert!(unsafe { libc::setsid() } >= 0, "setsid failed");
+        std::fs::write(&pid_file, std::process::id().to_string()).unwrap();
+        std::thread::sleep(Duration::from_secs(8));
+        std::process::exit(0);
+    }
+
+    #[cfg(unix)]
+    struct PidFileGuard {
+        path: std::path::PathBuf,
+        pid: Option<i32>,
+    }
+
+    #[cfg(unix)]
+    impl PidFileGuard {
+        fn kill_now(&mut self) {
+            if let Some(pid) = self.pid.take() {
+                // SAFETY: best-effort cleanup of the test-spawned pipe-holder PID.
+                unsafe {
+                    libc::kill(pid, libc::SIGKILL);
+                }
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    impl Drop for PidFileGuard {
+        fn drop(&mut self) {
+            if self.pid.is_none() {
+                if let Ok(text) = std::fs::read_to_string(&self.path) {
+                    self.pid = text.trim().parse::<i32>().ok();
+                }
+            }
+            self.kill_now();
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn escaped_grandchild_pipe_holder_cannot_defeat_timeout() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("grandchild.pid");
+        let exe = std::env::current_exe().unwrap();
+        let script = write_script(
+            dir.path(),
+            "escaped-holder.sh",
+            &format!(
+                "#!/bin/sh\n\"{}\" exec_helper_session_pipe_holder --nocapture &\ni=0\nwhile [ ! -s \"{}\" ] && [ \"$i\" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done\nsleep 30\n",
+                exe.display(),
+                pid_file.display()
+            ),
+        );
+
+        let mut guard = PidFileGuard {
+            path: pid_file.clone(),
+            pid: None,
+        };
+        let mut cmd = Command::new(&script);
+        // Helper inherits the script's stdout/stderr pipes and holds them open.
+        cmd.env("RM_EXEC_HELPER_PID_FILE", &pid_file);
+        let start = Instant::now();
+        let err = run_command_with_timeout(&mut cmd, &script, "coverage", 1)
+            .expect_err("escaped pipe holder must still time out");
+        let elapsed = start.elapsed();
+        eprintln!("C-1(a) timeout with setsid pipe holder returned in {elapsed:.3?}");
+        assert!(
+            matches!(
+                err,
+                MetricError::Timeout {
+                    ref provider,
+                    timeout_secs: 1
+                } if provider == "coverage"
+            ),
+            "unexpected error: {err:?}"
+        );
+        assert!(
+            elapsed < Duration::from_secs(4),
+            "timeout defeated by pipe holder: took {elapsed:?}"
+        );
+        guard.pid = std::fs::read_to_string(&pid_file)
+            .ok()
+            .and_then(|s| s.trim().parse().ok());
+        assert!(guard.pid.is_some(), "grandchild PID was recorded");
+        guard.kill_now();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn normal_child_exit_with_lingering_pipe_holder_returns_promptly() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("holder.pid");
+        let script = write_script(
+            dir.path(),
+            "normal-holder.sh",
+            &format!(
+                "#!/bin/sh\nprintf 'ready-bytes'\nsleep 6 &\necho $! > '{}'\nexit 0\n",
+                pid_file.display()
+            ),
+        );
+
+        let mut guard = PidFileGuard {
+            path: pid_file.clone(),
+            pid: None,
+        };
+        let start = Instant::now();
+        let out = run_command_with_timeout(&mut Command::new(&script), &script, "coverage", 5)
+            .expect("normal exit with lingering pipe holder must return Ok");
+        let elapsed = start.elapsed();
+        eprintln!("C-1(b) normal exit with pipe holder returned in {elapsed:.3?}");
+        assert!(out.status.success(), "status: {}", out.status);
+        assert_eq!(out.stdout, b"ready-bytes");
+        assert!(
+            elapsed < Duration::from_secs(2),
+            "pipe holder delayed normal return: took {elapsed:?}"
+        );
+        guard.pid = std::fs::read_to_string(&pid_file)
+            .ok()
+            .and_then(|s| s.trim().parse().ok());
+        assert!(guard.pid.is_some(), "pipe-holder PID was recorded");
+        guard.kill_now();
     }
 }

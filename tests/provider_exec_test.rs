@@ -7,7 +7,7 @@ use rustmetrics::config::Config;
 use rustmetrics::diff::{diff_coverage_command, DiffOptions};
 use rustmetrics::providers::coverage::CoverageProvider;
 use rustmetrics::providers::dead_code::DeadCodeProvider;
-use rustmetrics::providers::exec::CargoOptions;
+use rustmetrics::providers::exec::{run_command_with_timeout, CargoOptions};
 use rustmetrics::providers::unused_deps::UnusedDepsProvider;
 use rustmetrics::providers::{MetricError, MetricProvider, ProviderOutput};
 use rustmetrics::runner::Runner;
@@ -596,6 +596,132 @@ fn offline_and_frozen_flags_and_env_on_cargo_commands() {
             assert!(diff_args.iter().any(|a| a == flag));
         }
     }
+}
+
+fn count_before_dd(args: &[String], flag: &str) -> usize {
+    let end = args.iter().position(|a| a == "--").unwrap_or(args.len());
+    args[..end].iter().filter(|a| *a == flag).count()
+}
+
+#[test]
+fn extra_args_never_duplicate_singleton_flags_or_pass_after_double_dash() {
+    let cargo = CargoOptions {
+        offline: true,
+        frozen: false,
+        extra_args: vec!["--offline".into(), "--features".into(), "cargo-feat".into()],
+    };
+
+    let cov = CoverageProvider::new("cargo-llvm-cov".to_string())
+        .with_command_argv(Some(vec![
+            "cargo".into(),
+            "llvm-cov".into(),
+            "--".into(),
+            "--json".into(),
+        ]))
+        .with_cargo_options(cargo.clone())
+        .with_extra_args(vec![
+            "--json".into(),
+            "--summary-only".into(),
+            "--branch".into(),
+            "--offline".into(),
+            "--features".into(),
+            "prov-feat".into(),
+            "--features".into(),
+            "second-feat".into(),
+        ]);
+    let cov_cmd = cov.command_for(Path::new("/tmp/c"), true);
+    let cov_args = args_vec(&cov_cmd);
+    for flag in ["--json", "--summary-only", "--branch", "--offline"] {
+        assert_eq!(
+            count_before_dd(&cov_args, flag),
+            1,
+            "{flag} in {cov_args:?}"
+        );
+    }
+    assert_eq!(count_before_dd(&cov_args, "--features"), 3, "{cov_args:?}");
+    let dd = cov_args.iter().position(|a| a == "--").unwrap();
+    assert_eq!(
+        &cov_args[dd..],
+        &["--", "--json"],
+        "nothing appended after --"
+    );
+
+    // command_argv already carrying singleton flags are also respected.
+    let via_argv = CoverageProvider::new("cargo-llvm-cov".to_string())
+        .with_command_argv(Some(vec![
+            "cargo".into(),
+            "llvm-cov".into(),
+            "--json".into(),
+        ]))
+        .with_extra_args(vec!["--json".into()]);
+    let argv_args = args_vec(&via_argv.command_for(Path::new("/tmp/c"), true));
+    assert_eq!(count_before_dd(&argv_args, "--json"), 1);
+
+    let dc = DeadCodeProvider::new("-W dead_code".into())
+        .with_cargo_options(CargoOptions {
+            offline: true,
+            frozen: false,
+            extra_args: vec!["--offline".into(), "--workspace".into()],
+        })
+        .with_extra_args(vec![
+            "--json".into(),
+            "--all-targets".into(),
+            "--offline".into(),
+        ]);
+    let dc_args = args_vec(&dc.command_for(Path::new("/tmp/c")));
+    for flag in ["--offline", "--workspace", "--all-targets"] {
+        assert_eq!(count_before_dd(&dc_args, flag), 1, "{flag} in {dc_args:?}");
+    }
+
+    let diff_cmd = diff_coverage_command(&DiffOptions {
+        cargo: CargoOptions {
+            offline: true,
+            frozen: false,
+            extra_args: vec!["--offline".into(), "--lcov".into()],
+        },
+        extra_args: vec!["--lcov".into(), "--frozen".into()],
+        ..DiffOptions::default()
+    });
+    let diff_args = args_vec(&diff_cmd);
+    assert_eq!(count_before_dd(&diff_args, "--lcov"), 1, "{diff_args:?}");
+    assert_eq!(count_before_dd(&diff_args, "--offline"), 1, "{diff_args:?}");
+    assert_eq!(count_before_dd(&diff_args, "--frozen"), 1, "{diff_args:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn spawn_not_found_labels_actual_executable_not_command_label() {
+    let dir = tempfile::tempdir().unwrap();
+    let empty_bin = dir.path().join("empty-bin");
+    std::fs::create_dir(&empty_bin).unwrap();
+
+    // Default dead_code spawns `cargo`: ToolNotFound.tool must be "cargo", not "cargo check".
+    let dc = DeadCodeProvider::new("-W dead_code".into());
+    let mut default_cmd = dc.command_for(dir.path());
+    assert_eq!(default_cmd.get_program(), OsStr::new("cargo"));
+    default_cmd.env("PATH", &empty_bin);
+    let err = run_command_with_timeout(&mut default_cmd, "cargo check", "dead_code", 5)
+        .expect_err("missing cargo must fail with ToolNotFound");
+    assert!(
+        matches!(&err, MetricError::ToolNotFound { tool } if tool == "cargo"),
+        "unexpected error: {err:?}"
+    );
+    assert_eq!(err.to_string(), "tool `cargo` is not installed");
+
+    // Custom command_argv missing wrapper: ToolNotFound.tool must be argv[0].
+    let missing = "/opt/missing-rm-wrapper-d2-review";
+    let custom = DeadCodeProvider::new("-W dead_code".into())
+        .with_command_argv(Some(vec![missing.to_string()]));
+    let err = MetricProvider::collect(&custom, dir.path())
+        .expect_err("custom missing wrapper must fail with ToolNotFound");
+    assert!(
+        matches!(&err, MetricError::ToolNotFound { tool } if tool == missing),
+        "unexpected error: {err:?}"
+    );
+    assert_eq!(
+        err.to_string(),
+        format!("tool `{missing}` is not installed")
+    );
 }
 
 #[cfg(target_os = "linux")]

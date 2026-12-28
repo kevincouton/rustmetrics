@@ -288,7 +288,7 @@ Regulated and egress-restricted environments can run rustmetrics with **zero net
 - `--offline` passes `--offline` to `cargo llvm-cov` (whole-crate and `--lcov` diff coverage) and `cargo check` (dead code), and sets `CARGO_NET_OFFLINE=true` on every spawned cargo/machete child.
 - `--frozen` passes `--frozen` (Cargo's shorthand for `--locked` + `--offline`) to `cargo llvm-cov` / `cargo check` and also sets `CARGO_NET_OFFLINE=true` on all children.
 - CLI `--offline` and `--frozen` are mutually exclusive (`conflicts_with` → clap usage error exit `2`). In TOML, `[cargo] offline = true` and `frozen = true` together are **valid** and `frozen` supersedes. Effective rule: `frozen = cli.frozen || cfg.cargo.frozen`, `offline = !frozen && (cli.offline || cfg.cargo.offline)` — so when both resolve true only `--frozen` (never both) is passed.
-- `[cargo].extra_args` (e.g. `["--locked"]`) is passed to `cargo llvm-cov` / `cargo check` after rustmetrics' subcommand-specific flags (and before any positional `--`, and before provider `extra_args`). `[cargo].extra_args` and `[cargo]` offline flags are **never** passed to `cargo machete` (machete rejects unknown cargo flags); machete instead relies on `CARGO_NET_OFFLINE=true` plus its own on-disk analysis (note machete uses `cargo metadata` only with `--with-metadata`, which rustmetrics does not pass).
+- `[cargo].extra_args` (e.g. `["--locked"]`) is passed to `cargo llvm-cov` / `cargo check` after rustmetrics' subcommand-specific flags (and before any positional `--`, and before provider `extra_args`). Provider `extra_args` and `[cargo].extra_args` never duplicate rustmetrics-owned singleton flags already present before `--` (`--json`, `--summary-only`, `--branch`, `--lcov`, `--workspace`, `--all-targets`, `--message-format=json`, `--offline`, `--frozen`); repeatable flags like `--features`/`--exclude` are left untouched. `[cargo].extra_args` and `[cargo]` offline flags are **never** passed to `cargo machete` (machete rejects unknown cargo flags); machete instead relies on `CARGO_NET_OFFLINE=true` plus its own on-disk analysis (note machete uses `cargo metadata` only with `--with-metadata`, which rustmetrics does not pass).
 
 ```toml
 [cargo]
@@ -307,32 +307,40 @@ extra_args = []   # e.g. ["--locked"]
 4. **Helper binaries pre-installed:** `cargo-llvm-cov` and (if unused-deps gating is enabled) `cargo-machete` already installed on `PATH` (or in `$CARGO_HOME/bin` — cargo's subcommand lookup finds `cargo-machete` there for the `cargo machete` fallback) and the `rustmetrics` binary itself (the static `x86_64-unknown-linux-musl` / `aarch64-unknown-linux-musl` binaries run on minimal distroless/Alpine images without glibc).
 5. **Git history for diff coverage (only if `--diff-base` / `diff_base` is used):** `git diff` against the base ref is purely local, but the base commit/ref must already exist in the local clone (fetch it before disconnecting from the network).
 
-**Vendored Dockerfile example** (build and fetch happen in a networked stage; the final gate stage runs with `--network=none` and `--offline`):
+**Vendored Dockerfile example** (Stage 1 has network and does all downloads, including `llvm-tools-preview` and `cargo vendor`; Stage 2 derives `FROM` Stage 1 so the toolchain component and helper binaries are already present, and the **gate run** — not the networked build — is executed with `docker run --network=none`):
+
+Prerequisite: place a prebuilt `rustmetrics` binary at the build context root as `./rustmetrics` (for example `cargo build --release --locked && cp target/release/rustmetrics ./rustmetrics`, or unpack a GitHub release musl binary there). Build with normal network access (`docker build --target gate -t rustmetrics-gate .` — never pass `--network=none` to a build stage that runs `cargo install` or `rustup component add`), then run the gate container with `--network=none`.
 
 ```dockerfile
 # syntax=docker/dockerfile:1
-# Stage 1 — online: vendor Rust crate sources and pre-install tools.
+# Stage 1 — networked: install components/tools, vendor crate sources, write Cargo config.
 FROM rust:1.90-bookworm AS vendor
 WORKDIR /src
+RUN rustup component add llvm-tools-preview
 RUN cargo install --locked --version 0.9.4 cargo-llvm-cov && cargo install --locked cargo-machete
-COPY Cargo.toml Cargo.lock rustmetrics.toml ./
+COPY Cargo.toml Cargo.lock rustmetrics.toml build.rs ./
 COPY src ./src
 COPY tests ./tests
-RUN cargo vendor /vendor-src && cargo fetch --locked
+# cargo vendor only prints source-replacement config to stdout; write it explicitly so
+# offline Cargo uses /vendor-src instead of trying the crates.io index/registry.
+RUN mkdir -p /src/.cargo && \
+    printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "/vendor-src"\n' \
+      > /src/.cargo/config.toml && \
+    cargo vendor --locked /vendor-src
 
-# Stage 2 — air-gapped gate execution (run with: docker build --network=none --target gate .)
-FROM rust:1.90-bookworm AS gate
-RUN rustup component add llvm-tools-preview
-COPY --from=vendor /usr/local/cargo/bin/cargo-llvm-cov /usr/local/bin/cargo-llvm-cov
-COPY --from=vendor /usr/local/cargo/bin/cargo-machete /usr/local/bin/cargo-machete
-COPY --from=vendor /vendor-src /opt/vendor-src
-COPY --from=vendor /src /work
-# Prebuilt rustmetrics binary (musl static binary recommended on distroless images):
+# Stage 2 — offline gate: inherits llvm-tools-preview and cargo-llvm-cov/machete from vendor.
+FROM vendor AS gate
+WORKDIR /work
+COPY --from=vendor /vendor-src /vendor-src
+COPY --from=vendor /src/.cargo/config.toml /work/.cargo/config.toml
+COPY Cargo.toml Cargo.lock rustmetrics.toml build.rs ./
+COPY src ./src
+COPY tests ./tests
+# Prebuilt rustmetrics binary prepared in the build-context prerequisite step above:
 COPY rustmetrics /usr/local/bin/rustmetrics
-# Note: write .cargo/config.toml from the vendor step (see block below).
 ```
 
-Generate `.cargo/config.toml` on the networked vendor machine (or write it into the build context before `COPY`) with standard Cargo vendor config:
+Equivalent Cargo source-replacement config for `.cargo/config.toml` (also written inside Stage 1 above; when vendoring on a host machine instead, run `cargo vendor --locked vendor` and paste the `[source.*]` block it prints):
 
 <!-- Fenced with title=... so tests/config_test.rs (which parses bare ```toml fences as rustmetrics Config) skips this Cargo source-replacement file. -->
 ```toml title=".cargo/config.toml"
@@ -340,10 +348,10 @@ Generate `.cargo/config.toml` on the networked vendor machine (or write it into 
 replace-with = "vendored-sources"
 
 [source.vendored-sources]
-directory = "/opt/vendor-src"
+directory = "/vendor-src"
 ```
 
-Then in the fully disconnected container (`docker run --network=none ...`) run `rustmetrics /work --frozen --format json -o /out/report.json` (or `rustmetrics /work --offline`). For namespace-level enforcement inside Linux CI runners without containers, `unshare --user --map-root-user --net rustmetrics . --offline` works too (requires unprivileged user namespaces enabled; rustmetrics' own tests skip that probe cleanly with an explicit log when the sandbox forbids `unshare`).
+Then in the fully disconnected container run the gate (`docker run --rm --network=none -v "$PWD/out:/out" rustmetrics-gate rustmetrics /work --frozen --format json -o /out/report.json`, after `mkdir -p out` on the host, or use `--offline` instead of `--frozen` when `Cargo.lock` verification is already handled). All crate sources resolve from `/vendor-src` via `/work/.cargo/config.toml` without touching the network. For namespace-level enforcement inside Linux CI runners without containers, `unshare --user --map-root-user --net rustmetrics . --offline` works too (requires unprivileged user namespaces enabled; rustmetrics' own tests skip that probe cleanly with an explicit log when the sandbox forbids `unshare`).
 
 ## How dead-code detection works (and its cost)
 
