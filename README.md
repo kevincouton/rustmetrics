@@ -477,7 +477,7 @@ After `--update-baseline` succeeds (exit `0`), re-running `rustmetrics` normally
 | `diff-base` | `""` | Pass `--diff-base` (e.g. `origin/main`) to compute changed-line coverage. |
 | `extra-args` | `""` | Space-separated extra CLI flags, e.g. `--no-coverage` or `--verify-gates-against origin/main`. Split on whitespace only (`read -r -a EXTRA <<< "$RM_EXTRA_ARGS"`): shell quoting inside one flag is **not** supported and `eval` is never used. Inserted before the first `--` separator if present, otherwise appended. |
 | `timeout-seconds` | `"600"` | Positive integer seconds budget for the main rustmetrics run via `timeout` (or `gtimeout` on macOS). Non-positive, zero, leading-zero, or non-numeric values fail closed with `exit-code=2` and an `::error::` before running rustmetrics. If neither wrapper exists on PATH, runs unwrapped with a `::warning::`. |
-| `annotate` | `"true"` | Pass `--annotate` on the main run so GitHub inline annotations are emitted to stderr without altering stdout/file report bytes. Set `"false"` for older release binaries that lack `--annotate` (e.g. `version: "v0.2.0"`). |
+| `annotate` | `"true"` | Emit GitHub inline annotations on stderr without altering stdout/file report bytes. When `"true"`, the action first probes `"$BIN" --help` and auto-skips `--annotate` with a `::notice::` (`installed rustmetrics binary does not support --annotate (older release); skipping inline annotations`) when the installed binary does not advertise it — this applies to both released `v0.2.0` and `v0.2.1` (neither supports `--annotate`). Released `v0.3.0`+ and `version: source` support it. Explicit `annotate: "false"` never passes `--annotate`. |
 | `upload-sarif` | `"false"` | Generate SARIF (`Generate SARIF` step always runs when `"true"`) and upload to Code Scanning on non-fork PRs when the SARIF file exists and is non-empty. |
 | `sarif-file` | `rustmetrics.sarif` | Path for the generated SARIF file (also listed in the report artifact paths). |
 | `upload-report-artifact` | `"false"` | When the main run did not time out, run rustmetrics again for JSON (`$RUNNER_TEMP/rustmetrics-report.json`) and HTML (`$RUNNER_TEMP/rustmetrics-report.html`) outputs and upload them (plus `sarif-file`) with SHA-pinned `actions/upload-artifact` on `success() || failure()` (not cancelled runs), with `if-no-files-found: warn`. Skipped on timeout so a hung command is never re-run. |
@@ -488,6 +488,8 @@ After `--update-baseline` succeeds (exit `0`), re-running `rustmetrics` normally
 The action always exposes the normalized exit code in the `exit-code` output from `run-metrics`: in standard mode `0` (pass), `1` (threshold or `gate_loosened` violations), `2` (CLI/config error, including invalid `timeout-seconds`), `3` (provider/tool/git failure, including missing governance base ref), and `4` (timeout). The wrapper exit `124` from `timeout`/`gtimeout` is mapped to `4` with an `::error::` message on stderr — note that a child process exiting `124` on its own is indistinguishable from a wrapper timeout and is mapped the same way. When the repo's `rustmetrics.toml` uses `[exit_codes] mode = "legacy"`, rustmetrics itself returns `1` for non-zero failures (action-side timeout `124` mapping and invalid `timeout-seconds` `2` still apply before `Enforce thresholds` runs). `run-metrics` itself always exits `0` (it never trips GitHub's step-level `-e`), and `Enforce thresholds` runs with `if: ${{ always() }}` to fail closed on missing, non-numeric, or out-of-range codes.
 
 `permissions:` and fork-safe SARIF behavior: uploading SARIF to Code Scanning requires `security-events: write` on the calling workflow/job. When `upload-sarif: "true"` on a fork `pull_request`, `Generate SARIF` still produces the SARIF file (and `upload-report-artifact: "true"` can archive it), while the `Upload SARIF to Code Scanning` step is skipped via its `if:` condition and `Notice fork SARIF upload skipped` emits `::notice::Skipping SARIF upload to Code Scanning on fork PR due to token permissions`. If SARIF generation produces no non-empty file, upload is skipped with a `::notice::` notice rather than a `test -s` failure.
+
+> **Action tag note:** the snippet below demonstrates new action inputs/flags landing in `v0.3.0`. Use `@v0.3.0` (or the matching release tag / `@main` containing these changes) once published rather than the already-published `@v0.2.1` tag, whose `action.yml` predates these new inputs.
 
 ```yaml
 permissions:
@@ -517,6 +519,8 @@ With a `rustmetrics.toml` that sets `min_diff_coverage = 0.80` and `max_unused_d
 
 Pass the flag via `extra-args` (or set `governance.verify_against` in `rustmetrics.toml`), and check out full history with `fetch-depth: 0` (shallow clones omit `origin/<base>` and fail closed with exit `3`):
 
+> **Action tag note:** the snippet below demonstrates new action inputs/flags landing in `v0.3.0`. Use `@v0.3.0` (or the matching release tag / `@main` containing these changes) once published rather than the already-published `@v0.2.1` tag, whose `action.yml` predates these new inputs.
+
 ```yaml
 steps:
   - uses: actions/checkout@v7
@@ -531,7 +535,7 @@ steps:
 
 `governance.allow_relax` is intentionally **config-only** (there is no `--allow-relax` CLI flag and no `allow-relax` action input), so allowing a gate relaxation always requires a tracked, reviewable edit to `rustmetrics.toml` visible in the PR diff. Do **not** run `--update-baseline` in PR CI enforcement: it is a local, mutating developer ratchet command that rewrites `rustmetrics.toml` in place and exits `0` without rendering a gate report.
 
-`.github/workflows/action-smoke.yml` exercises the published action on PRs that touch `action.yml`, `scripts/ci/**`, or the smoke workflow itself via two non-required `ubuntu-latest` jobs: `action-smoke-source` (`version: "source"`) and `action-smoke-release` (pinned `version: "v0.2.0"` release asset with verified `.sha256` and `annotate: "false"`, since `v0.2.0` predates `--annotate`).
+`.github/workflows/action-smoke.yml` exercises the published action on PRs that touch `action.yml`, `scripts/ci/**`, or the smoke workflow itself via two non-required `ubuntu-latest` jobs: `action-smoke-source` (`version: "source"`) and `action-smoke-release` (pinned `version: "v0.2.1"` release asset with verified `.sha256` and `annotate` omitted so default `"true"` exercises the automatic `--help` capability probe and auto-skip `::notice::` on the older release binary).
 
 ### JUnit XML (`--format junit`) and inline annotations (`--annotate`)
 

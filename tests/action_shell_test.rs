@@ -53,6 +53,16 @@ impl ActionEnv {
         std::fs::write(
             &stub,
             r#"#!/bin/sh
+for a in "$@"; do
+  if [ "$a" = "--help" ]; then
+    if [ "${STUB_NO_ANNOTATE_HELP:-false}" = "true" ]; then
+      printf 'Usage: rustmetrics [OPTIONS] [CRATE_ROOT]\nOptions:\n      --format <FORMAT>\n'
+    else
+      printf 'Usage: rustmetrics [OPTIONS] [CRATE_ROOT]\nOptions:\n      --annotate             Emit GitHub annotations\n'
+    fi
+    exit 0
+  fi
+done
 all_args="$*"
 out=""
 fmt=""
@@ -589,5 +599,102 @@ fn generate_sarif_presence_outputs_and_fork_notice() {
     assert_eq!(
         String::from_utf8_lossy(&out3.stdout).trim(),
         "::notice::Skipping SARIF upload to Code Scanning on fork PR due to token permissions"
+    );
+}
+
+#[test]
+fn annotate_probe_skips_unsupported_flag_and_enforce_passes() {
+    let run_metrics = step_script("Run rustmetrics and write Job Summary");
+    let enforce = step_script("Enforce thresholds");
+    let env = ActionEnv::new();
+    let alog = env.root.join("args.log");
+    let out = env.run_bash_step(
+        &run_metrics,
+        &[
+            ("STUB_RC", "0"),
+            ("STUB_WRITE_FILE", "true"),
+            ("STUB_NO_ANNOTATE_HELP", "true"),
+            ("RM_ANNOTATE", "true"),
+            ("STUB_ARGS_LOG", alog.to_str().unwrap()),
+        ],
+    );
+    assert!(out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("::notice::installed rustmetrics binary does not support --annotate (older release); skipping inline annotations"),
+        "{stderr}"
+    );
+    assert!(out.stdout.is_empty(), "run-metrics must keep stdout clean");
+    let gh = std::fs::read_to_string(&env.github_output).unwrap();
+    let parsed = gh
+        .lines()
+        .find_map(|l| l.strip_prefix("exit-code="))
+        .expect("exit-code written");
+    assert_ne!(parsed, "2");
+    assert_eq!(parsed, "0", "{gh}");
+    let logged = std::fs::read_to_string(&alog).unwrap();
+    assert!(
+        !logged.contains("--annotate"),
+        "--annotate must not be passed: {logged}"
+    );
+
+    for fov in ["true", "false"] {
+        let en = env.run_bash_step(
+            &enforce,
+            &[
+                ("RM_RC", parsed),
+                ("FAIL_ON_VIOLATION", fov),
+                ("CONTINUE_ON_TOOL_ERROR", "false"),
+            ],
+        );
+        assert!(en.status.success(), "Enforce must pass for rc=0 fov={fov}");
+    }
+}
+
+#[test]
+fn annotate_probe_passes_flag_when_supported_by_help() {
+    let run_metrics = step_script("Run rustmetrics and write Job Summary");
+    let env = ActionEnv::new();
+    let alog = env.root.join("args.log");
+    let out = env.run_bash_step(
+        &run_metrics,
+        &[
+            ("STUB_RC", "0"),
+            ("STUB_WRITE_FILE", "true"),
+            ("RM_ANNOTATE", "true"),
+            ("STUB_ARGS_LOG", alog.to_str().unwrap()),
+        ],
+    );
+    assert!(out.status.success());
+    assert!(
+        !String::from_utf8_lossy(&out.stderr).contains("skipping inline annotations"),
+        "supported binary must not emit skip notice"
+    );
+    let logged = std::fs::read_to_string(&alog).unwrap();
+    assert!(
+        logged.contains("--annotate"),
+        "--annotate must be passed: {logged}"
+    );
+}
+
+#[test]
+fn annotate_false_never_passes_flag_even_when_supported() {
+    let run_metrics = step_script("Run rustmetrics and write Job Summary");
+    let env = ActionEnv::new();
+    let alog = env.root.join("args.log");
+    let out = env.run_bash_step(
+        &run_metrics,
+        &[
+            ("STUB_RC", "0"),
+            ("STUB_WRITE_FILE", "true"),
+            ("RM_ANNOTATE", "false"),
+            ("STUB_ARGS_LOG", alog.to_str().unwrap()),
+        ],
+    );
+    assert!(out.status.success());
+    let logged = std::fs::read_to_string(&alog).unwrap();
+    assert!(
+        !logged.contains("--annotate"),
+        "--annotate must not be passed: {logged}"
     );
 }

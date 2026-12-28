@@ -49,14 +49,13 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Run composite action from pinned v0.2.0 release
+      - name: Run composite action from pinned v0.2.1 release with default annotate
         id: rm
         uses: ./ # zizmor: ignore[self-repository]
         with:
-          version: "v0.2.0"
+          version: "v0.2.1"
           crate-root: tests/fixtures/minimal_crate
           install-llvm-cov: "false"
-          annotate: "false"
           extra-args: "--no-coverage --no-dead-code"
 
       - name: Assert exit code is 0

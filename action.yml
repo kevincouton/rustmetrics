@@ -158,7 +158,12 @@ runs:
             "$@"
           fi
         }
-        build_args markdown "$RUNNER_TEMP/rustmetrics-summary.md" "${RM_ANNOTATE:-true}"
+        ANN="${RM_ANNOTATE:-true}"
+        if [ "$ANN" = "true" ] && ! "$BIN" --help 2>/dev/null | grep -q -- '--annotate'; then
+          echo "::notice::installed rustmetrics binary does not support --annotate (older release); skipping inline annotations" >&2
+          ANN=false
+        fi
+        build_args markdown "$RUNNER_TEMP/rustmetrics-summary.md" "$ANN"
         RAW_RC=0
         run_wrapped "$BIN" "${ARGS[@]}" || RAW_RC=$?
         RC="$RAW_RC"
