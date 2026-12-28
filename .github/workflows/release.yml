@@ -1,0 +1,105 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_BUILD_JOBS: "4"
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-latest
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+          - target: x86_64-apple-darwin
+            runner: macos-latest
+          - target: aarch64-apple-darwin
+            runner: macos-latest
+    env:
+      RM_TARGET: ${{ matrix.target }}
+      TAG_NAME: ${{ github.ref_name }}
+      REF_TYPE: ${{ github.ref_type }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install musl toolchain (Linux targets)
+        if: startsWith(matrix.target, 'x86_64-unknown-linux') || startsWith(matrix.target, 'aarch64-unknown-linux')
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
+      - name: Build and verify release tarball and sha256
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup target add "$RM_TARGET"
+          VERSION_NUM="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')"
+          if [ "$REF_TYPE" = "tag" ] && [ "$TAG_NAME" != "v$VERSION_NUM" ]; then
+            echo "::error::Tag $TAG_NAME does not match Cargo.toml version $VERSION_NUM" >&2
+            exit 1
+          fi
+          bash scripts/release.sh "$VERSION_NUM" "$RM_TARGET"
+          ASSET="rustmetrics-${VERSION_NUM}-${RM_TARGET}.tar.gz"
+          (cd target && if command -v sha256sum >/dev/null 2>&1; then sha256sum -c "${ASSET}.sha256"; else shasum -a 256 -c "${ASSET}.sha256"; fi)
+          mkdir -p "$RUNNER_TEMP/rm-smoke"
+          tar -xzf "target/$ASSET" -C "$RUNNER_TEMP/rm-smoke" rustmetrics
+          chmod +x "$RUNNER_TEMP/rm-smoke/rustmetrics"
+          "$RUNNER_TEMP/rm-smoke/rustmetrics" --version
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.target }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            target/*.tar.gz
+            target/*.sha256
+
+  publish:
+    name: Publish GitHub Release assets
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG_NAME: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release-dist
+
+      - name: Verify all checksums and upload release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-dist
+          ls -1 *.tar.gz *.tar.gz.sha256
+          for sum in *.sha256; do
+            sha256sum -c "$sum"
+          done
+          cd ..
+          if ! gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release create "$TAG_NAME" --verify-tag --generate-notes --title "$TAG_NAME"
+          fi
+          gh release upload "$TAG_NAME" release-dist/*.tar.gz release-dist/*.sha256 --clobber

@@ -8,15 +8,20 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGO_BUILD_JOBS: "4"
+
 jobs:
   metrics:
     name: Self-check via composite action
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
-      - uses: ./
+      # Local composite action from the checkout; `version: source` builds github.action_path.
+      - uses: ./ # zizmor: ignore[self-repository]
         with:
           version: "source"
           install-llvm-cov: "true"
@@ -28,15 +33,195 @@ jobs:
     name: Format, clippy, and tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Install LLVM tools and test helpers
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install LLVM tools and pinned checksum-verified helpers
+        shell: bash
         run: |
           set -euo pipefail
-          rustup component add llvm-tools-preview
-          curl -fsSL https://github.com/taiki-e/cargo-llvm-cov/releases/latest/download/cargo-llvm-cov-x86_64-unknown-linux-musl.tar.gz | tar -xz -C "$HOME/.cargo/bin" cargo-llvm-cov
-          curl -fsSL https://github.com/bnjbvr/cargo-machete/releases/download/v0.10.1/cargo-machete-v0.10.1-x86_64-unknown-linux-musl.tar.gz -o /tmp/machete.tar.gz
-          mkdir -p /tmp/machete-x && tar -xzf /tmp/machete.tar.gz -C /tmp/machete-x
-          cp /tmp/machete-x/cargo-machete-v0.10.1-x86_64-unknown-linux-musl/cargo-machete "$HOME/.cargo/bin/cargo-machete"
+          rustup component add llvm-tools-preview rustfmt clippy
+          OS="$(uname -s)"
+          ARCH="$(uname -m)"
+          case "$OS/$ARCH" in
+            Linux/x86_64)
+              TRIPLE="x86_64-unknown-linux-musl"
+              LLVM_COV_SHA="bbb821cd0a04d712d80a667724b86139373fdf534e51cdbf158ece6d90613267"
+              MACHETE_SHA="785d381985140ffa172246d82089adeb7f2eb9c774d961c48f77a4494023afb5"
+              ;;
+            Linux/aarch64)
+              TRIPLE="aarch64-unknown-linux-musl"
+              LLVM_COV_SHA="b167ba9b715c7d250583b39e7f5c69ede91e68eafe0d40d2b447b13bb4278505"
+              MACHETE_SHA="32271da65eee1b52af60aad7ed34c0466d05b58988fbaeadda510bcef5765282"
+              ;;
+            Darwin/arm64)
+              TRIPLE="aarch64-apple-darwin"
+              LLVM_COV_SHA="9e913b05b0c9760dd1149be824af3f57aa2f5123d546f6a15f200bd24f48ae21"
+              MACHETE_SHA="0659860970e26179d730d1a2e99fc6513e41fea122ad5451d7ae43234fc1ebab"
+              ;;
+            Darwin/x86_64)
+              TRIPLE="x86_64-apple-darwin"
+              LLVM_COV_SHA="00bd9128d1212c7643f7a9251313999f38d4ffa0dc1de309b8a83e92b7c54683"
+              MACHETE_SHA="19c7384d636a27032ff0b4695b67e79b75a366e5c0573b220bd12bc71b59b435"
+              ;;
+            *)
+              echo "Unsupported runner platform $OS/$ARCH" >&2
+              exit 1
+              ;;
+          esac
+          WORK="$RUNNER_TEMP/rm-helpers"
+          mkdir -p "$WORK" "$HOME/.cargo/bin"
+          verify_sha() {
+            local file="$1" expected="$2" actual
+            if command -v sha256sum >/dev/null 2>&1; then
+              actual="$(sha256sum "$file" | cut -d' ' -f1)"
+            else
+              actual="$(shasum -a 256 "$file" | cut -d' ' -f1)"
+            fi
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::sha256 mismatch for $file: expected $expected, got $actual" >&2
+              exit 1
+            fi
+          }
+
+          LLVM_NAME="cargo-llvm-cov-$TRIPLE"
+          LLVM_TAR="$WORK/$LLVM_NAME.tar.gz"
+          curl -fsSL "https://github.com/taiki-e/cargo-llvm-cov/releases/download/v0.9.4/$LLVM_NAME.tar.gz" -o "$LLVM_TAR"
+          verify_sha "$LLVM_TAR" "$LLVM_COV_SHA"
+          tar -xzf "$LLVM_TAR" -C "$HOME/.cargo/bin" cargo-llvm-cov
+          chmod +x "$HOME/.cargo/bin/cargo-llvm-cov"
+
+          MACHETE_NAME="cargo-machete-v0.10.1-$TRIPLE"
+          MACHETE_TAR="$WORK/$MACHETE_NAME.tar.gz"
+          curl -fsSL "https://github.com/bnjbvr/cargo-machete/releases/download/v0.10.1/$MACHETE_NAME.tar.gz" -o "$MACHETE_TAR"
+          verify_sha "$MACHETE_TAR" "$MACHETE_SHA"
+          mkdir -p "$WORK/machete"
+          tar -xzf "$MACHETE_TAR" -C "$WORK/machete"
+          cp "$WORK/machete/$MACHETE_NAME/cargo-machete" "$HOME/.cargo/bin/cargo-machete"
+          chmod +x "$HOME/.cargo/bin/cargo-machete"
+          cargo-llvm-cov --version
+          cargo-machete --version
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+
+  test-macos:
+    name: macOS format, clippy, and tests
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install LLVM tools and pinned checksum-verified helpers
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup component add llvm-tools-preview rustfmt clippy
+          OS="$(uname -s)"
+          ARCH="$(uname -m)"
+          case "$OS/$ARCH" in
+            Linux/x86_64)
+              TRIPLE="x86_64-unknown-linux-musl"
+              LLVM_COV_SHA="bbb821cd0a04d712d80a667724b86139373fdf534e51cdbf158ece6d90613267"
+              MACHETE_SHA="785d381985140ffa172246d82089adeb7f2eb9c774d961c48f77a4494023afb5"
+              ;;
+            Linux/aarch64)
+              TRIPLE="aarch64-unknown-linux-musl"
+              LLVM_COV_SHA="b167ba9b715c7d250583b39e7f5c69ede91e68eafe0d40d2b447b13bb4278505"
+              MACHETE_SHA="32271da65eee1b52af60aad7ed34c0466d05b58988fbaeadda510bcef5765282"
+              ;;
+            Darwin/arm64)
+              TRIPLE="aarch64-apple-darwin"
+              LLVM_COV_SHA="9e913b05b0c9760dd1149be824af3f57aa2f5123d546f6a15f200bd24f48ae21"
+              MACHETE_SHA="0659860970e26179d730d1a2e99fc6513e41fea122ad5451d7ae43234fc1ebab"
+              ;;
+            Darwin/x86_64)
+              TRIPLE="x86_64-apple-darwin"
+              LLVM_COV_SHA="00bd9128d1212c7643f7a9251313999f38d4ffa0dc1de309b8a83e92b7c54683"
+              MACHETE_SHA="19c7384d636a27032ff0b4695b67e79b75a366e5c0573b220bd12bc71b59b435"
+              ;;
+            *)
+              echo "Unsupported runner platform $OS/$ARCH" >&2
+              exit 1
+              ;;
+          esac
+          WORK="$RUNNER_TEMP/rm-helpers"
+          mkdir -p "$WORK" "$HOME/.cargo/bin"
+          verify_sha() {
+            local file="$1" expected="$2" actual
+            if command -v sha256sum >/dev/null 2>&1; then
+              actual="$(sha256sum "$file" | cut -d' ' -f1)"
+            else
+              actual="$(shasum -a 256 "$file" | cut -d' ' -f1)"
+            fi
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::sha256 mismatch for $file: expected $expected, got $actual" >&2
+              exit 1
+            fi
+          }
+
+          LLVM_NAME="cargo-llvm-cov-$TRIPLE"
+          LLVM_TAR="$WORK/$LLVM_NAME.tar.gz"
+          curl -fsSL "https://github.com/taiki-e/cargo-llvm-cov/releases/download/v0.9.4/$LLVM_NAME.tar.gz" -o "$LLVM_TAR"
+          verify_sha "$LLVM_TAR" "$LLVM_COV_SHA"
+          tar -xzf "$LLVM_TAR" -C "$HOME/.cargo/bin" cargo-llvm-cov
+          chmod +x "$HOME/.cargo/bin/cargo-llvm-cov"
+
+          MACHETE_NAME="cargo-machete-v0.10.1-$TRIPLE"
+          MACHETE_TAR="$WORK/$MACHETE_NAME.tar.gz"
+          curl -fsSL "https://github.com/bnjbvr/cargo-machete/releases/download/v0.10.1/$MACHETE_NAME.tar.gz" -o "$MACHETE_TAR"
+          verify_sha "$MACHETE_TAR" "$MACHETE_SHA"
+          mkdir -p "$WORK/machete"
+          tar -xzf "$MACHETE_TAR" -C "$WORK/machete"
+          cp "$WORK/machete/$MACHETE_NAME/cargo-machete" "$HOME/.cargo/bin/cargo-machete"
+          chmod +x "$HOME/.cargo/bin/cargo-machete"
+          cargo-llvm-cov --version
+          cargo-machete --version
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  site:
+    name: Pages SEO/AEO and asset checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 scripts/test_site.py
+
+  deny:
+    name: Supply-chain policy (cargo-deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check
+
+  zizmor:
+    name: GitHub Actions static audit (zizmor)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run sha256-pinned zizmor
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/zizmor-bin"
+          mkdir -p "$WORK"
+          ARCHIVE="$WORK/zizmor.tar.gz"
+          curl -fsSL https://github.com/zizmorcore/zizmor/releases/download/v1.30.1/zizmor-x86_64-unknown-linux-gnu.tar.gz -o "$ARCHIVE"
+          EXPECTED="e65324f4430c2717591937edcec90ccbefaf14c174f8ec9415e03ca875b46e1a"
+          ACTUAL="$(sha256sum "$ARCHIVE" | cut -d' ' -f1)"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::zizmor tarball sha256 mismatch: expected $EXPECTED, got $ACTUAL" >&2
+            exit 1
+          fi
+          tar -xzf "$ARCHIVE" -C "$WORK" zizmor
+          chmod +x "$WORK/zizmor"
+          "$WORK/zizmor" --no-online-audits .github/workflows/ action.yml
