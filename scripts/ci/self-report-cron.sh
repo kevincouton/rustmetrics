@@ -15,5 +15,6 @@ exec /usr/bin/flock -n /run/lock/rustmetrics-self-report.lock bash -c '
   git checkout -q main
   git reset --hard origin/main
   git clean -fd -e target
-  scripts/ci/self-report.sh --publish
+  # Invoke via bash explicitly: SELinux enforcing hosts can deny script entrypoint exec.
+  /usr/bin/bash scripts/ci/self-report.sh --publish
 '
