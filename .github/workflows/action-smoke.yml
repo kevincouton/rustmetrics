@@ -1,0 +1,69 @@
+name: Action smoke
+
+on:
+  pull_request:
+    paths:
+      - "action.yml"
+      - "scripts/ci/**"
+      - ".github/workflows/action-smoke.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  action-smoke-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Run composite action from source
+        id: rm
+        uses: ./ # zizmor: ignore[self-repository]
+        with:
+          version: "source"
+          crate-root: tests/fixtures/minimal_crate
+          install-llvm-cov: "false"
+          install-machete: "true"
+          annotate: "true"
+          extra-args: "--no-coverage --no-dead-code"
+
+      - name: Assert exit code is 0
+        shell: bash
+        env:
+          RM_EXIT: ${{ steps.rm.outputs.exit-code }}
+        run: |
+          set -euo pipefail
+          test "$RM_EXIT" = "0"
+
+  action-smoke-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Run composite action from pinned v0.2.1 release with default annotate
+        id: rm
+        uses: ./ # zizmor: ignore[self-repository]
+        with:
+          version: "v0.2.1"
+          crate-root: tests/fixtures/minimal_crate
+          install-llvm-cov: "false"
+          install-machete: "true"
+          extra-args: "--no-coverage --no-dead-code"
+
+      - name: Assert exit code is 0
+        shell: bash
+        env:
+          RM_EXIT: ${{ steps.rm.outputs.exit-code }}
+        run: |
+          set -euo pipefail
+          test "$RM_EXIT" = "0"

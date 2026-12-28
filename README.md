@@ -94,6 +94,11 @@ Common flags:
 | `-q, --quiet` | Suppress informational stderr progress lines and non-fatal warnings. Real errors and remediation hints still go to stderr. |
 | `--max-rows <N>` | Cap repeated sections (dead code, functions, unused deps, lowest-coverage files) in `human`, `markdown`, and `html` only, appending an explicit `showing X of Y` omission notice. Default (flag omitted) keeps existing per-format defaults (e.g. Markdown 100 dead items / top 25 functions, full HTML lists). Never caps `json`, `sarif`, or `junit`. |
 | `--exit-code-mode <MODE>` | Exit-code taxonomy override: `standard` (default) or `legacy` (all non-zero run failures = `1`). Overrides `[exit_codes].mode`. |
+| `--verify-gates-against <REF>` | Compare effective gates against `<REF>`'s config via `git show` and fail (exit `1`) on gate loosening (`gate_loosened` violations). Overrides `governance.verify_against`. |
+| `--update-baseline` | **Mutating:** measure coverage, pin coverage baselines into the active config file, print a before → after summary to stdout, and exit `0`. |
+| `--baseline-keys <LIST>` | Comma-separated coverage keys for `--update-baseline` (default `min_line_coverage`; allowed: `min_line_coverage`, `min_branch_coverage`, `min_function_coverage`, `min_diff_coverage`). |
+| `--allow-lower` | Permit `--update-baseline` to lower an existing coverage gate (default refuses and leaves the file unchanged). |
+| `--precision <N>` | Decimal places of the stored fraction (`2`, `3`, or `4`; default `2`) floored downward by `--update-baseline` (`2` → whole percentage points such as `0.93`). |
 | `--timeout <SECONDS>` | Global per-provider timeout override in seconds (overrides `timeout_secs` for coverage, dead-code, and unused-deps providers; `0` = no timeout). Timeout exits `4` (`standard`) or `1` (`legacy`). |
 | `--offline` | Pass `--offline` to `cargo llvm-cov` / `cargo check` and set `CARGO_NET_OFFLINE=true` on all cargo/machete children. Mutually exclusive with `--frozen` on CLI. |
 | `--frozen` | Pass `--frozen` (implies `--locked --offline`) to `cargo llvm-cov` / `cargo check` and set `CARGO_NET_OFFLINE=true` on all cargo/machete children. Mutually exclusive with `--offline` on CLI. |
@@ -347,6 +352,12 @@ min_function_coverage = 0.85
 max_function_statements = 50
 min_diff_coverage = 0.80
 max_unused_deps = 0
+
+# Opt-in gate-integrity check (default off):
+[governance]
+verify_against = "origin/main"   # optional base git ref (or pass --verify-gates-against <REF>)
+allow_relax = false              # true allows threshold/provider relaxations with a stderr note
+protected_keys = []              # unset or empty = protect all policy keys; non-empty entries validated
 ```
 
 ### Structured commands (`command`, `command_argv`, `extra_args`) and per-provider timeouts
@@ -391,34 +402,130 @@ Each subprocess-spawning provider (`coverage`, `dead_code`, `unused_deps`) accep
 
 Set `branch = false` to skip branch instrumentation explicitly; when branch counters are absent or `branches.count == 0`, `CoverageSummary.branch_rate` is `null` (`None` in Rust), rendered as `n/a` in Markdown and HTML — never as `0.0%`. `branch_rate: null` means **not measured**, not 0% covered. Setting `min_branch_coverage` while `branch = false` is a config error (exit code `2`): "`min_branch_coverage` is set but `[providers.coverage].branch` is disabled — enable `branch = true`". Setting `min_branch_coverage` with `branch = true` on stable Rust without nightly branch counters also fails closed via a threshold violation (`branch_rate` is `None`), never passes silently.
 
+### Gate integrity (`--verify-gates-against` and `[governance]`, issue #46)
+
+Prevents PRs (human or AI agent) from making red checks green by weakening `rustmetrics.toml` instead of fixing code. When enabled via CLI `--verify-gates-against <REF>` or config `governance.verify_against` (CLI takes precedence), rustmetrics loads the current effective config and reads the base config from git **without checking out or touching the working tree** (`git show <REF>:<repo-relative-path>` after `git rev-parse --show-toplevel`, so monorepo subdirectories resolve relative to the repository root, not CWD).
+
+Before running any coverage/dead-code providers, a pre-flight check validates ref syntax, repo presence, and the base ref commit (bad syntax → exit `2`, missing commit → exit `3` standard / `1` legacy) so failures never waste provider runs. Base config lookup at `<REF>` checks: current config path, `<crate_root>/.rustmetrics.toml`, `<crate_root>/rustmetrics.toml`, repo-root `rustmetrics.toml` / `.rustmetrics.toml`. If none of those exist at base, a fallback looks **only** at old paths with status `D` (deleted) or `R*` (rename source) in `git diff --name-status -M -z <REF> --` (excluding `Cargo.toml`, `.cargo/`, `target/`, `.git/`) that parse at `<REF>` as a valid rustmetrics `Config` with `thresholds`/`providers`/`governance` tables — catching a deleted or moved custom-path base config (e.g. `configs/gate.toml`, `configs/équipe gate.toml`) without false positives when a PR **adds** a new `rustmetrics.toml` (`A` additions and untouched example/fixture TOMLs such as `examples/configs/relaxed.toml` NEVER trigger fallback). Selection is deterministic: a rename pair whose destination matches a candidate config path wins first; otherwise all matching old paths must yield a single distinct config text — if multiple distinct policy configs were deleted/renamed simultaneously (ambiguous), rustmetrics never guesses and uses `Config::default()` (printing a `multiple distinct` note on stderr). Only when no unique deleted/renamed config applies does it fall back to built-in `Config::default()`.
+
+Policy dimensions flagged as loosened (each becomes a `ThresholdViolation` with `threshold = "gate_loosened"`):
+
+- `thresholds.min_*` coverage rates: current `<` base (fractions `0.0..=1.0`).
+- `thresholds.max_*` limits: current `>` base. Adding a stricter threshold where base was `None` (`unset`) is **allowed**.
+- Deleting an explicit threshold line that base had (including keys with non-`None` serde defaults like `max_function_lines = 100` or `min_line_coverage = 0.80`, which would otherwise silently fall back to defaults). Detail shows `key: base -> unset (effective ...)`.
+- `providers.*.enabled`: `true -> false`. Disabling `dead_code.enabled` in either `[providers.dead_code]` or an inline provider table is caught.
+- `providers.coverage.branch`: `true -> false` (disables branch measurement).
+- `providers.coverage.command` (any change) and `providers.unused_deps.command` (change while `unused_deps` is enabled on either side): prevents silently swapping coverage/tool measurement commands for wrappers that emit fabricated numbers.
+- `providers.dead_code.rustflags`: changing flags to include `-A` / `--allow` / `--cap-lints` (or removing the `dead_code` lint flag) is flagged.
+- `diff_base` changes are reported on **stderr as informational only**, never as violations.
+
+`protected_keys` semantics (matching the #46 brief):
+- **Unset (`None`) OR explicit `protected_keys = []` protects ALL policy keys** (`empty = protect ALL`). A non-empty list restricts protection to ONLY the listed keys (so unlisted keys may be relaxed).
+- **Every entry is validated fail-closed** in `Config::validate()`: a typo or unknown entry (e.g. `"min_line_coverge"`, `""`, `"enabled"`) is a config error with a Levenshtein suggestion / valid-key list — exit `2` standard (`1` legacy, via CLI or `[exit_codes].mode`), rejected by `--check-config` and normal runs alike, and **cannot** be masked by `allow_relax = true`.
+- Accepted entries: group names `"thresholds"` and `"providers"`; threshold keys in full (`thresholds.min_line_coverage`) or short form (`min_line_coverage`); provider enable keys in full (`providers.dead_code.enabled`) or provider-local form (`dead_code.enabled`); and the specific measurement subkeys `providers.dead_code.rustflags` / `dead_code.rustflags` / `"rustflags"`, `providers.coverage.command` / `coverage.command`, `providers.coverage.branch` / `coverage.branch`, and `providers.unused_deps.command` / `unused_deps.command`.
+
+With `governance.allow_relax = true`, loosenings of valid configs are permitted (logged as a note on stderr, no `gate_loosened` violations emitted). `verify_against` only runs on normal report runs, never for `--check-config` or `--print-effective-config`, and stays completely inert (zero git calls) when unset.
+
+Each `gate_loosened` entry includes `actual` (current numeric value, `0.0` when removed/boolean-off), `limit` (base numeric value, `1.0` for booleans/rustflags/command/branch rules), `file` (repo-relative config path) and `line` (1-based line of the changed key, or section header / `1` fallback) in JSON, plus `detail` with exact `key: base -> current` values and the remediation hint `restore threshold or get explicit maintainer override via governance.allow_relax`. Every report format renders these entries: `json`, `markdown`, `html`, `human`, `agent` (with its own `gate_loosened` fix line naming `governance.allow_relax`), `junit` (`<failure type="gate_loosened">` per loosening), and `sarif`. In SARIF, `gate_loosened` has exactly one explicit `tool.driver.rules` descriptor (`level: "error"`, tag `governance`), each result points to `artifactLocation.uri` = relative POSIX config path (e.g. `rustmetrics.toml`) and `region.startLine` = exact changed-key line, `message.text` carries `detail` with remediation, and `partialFingerprints` (`rustmetrics/v1`) hash the loosened config key rather than its line number — distinct keys get distinct fingerprints that stay stable when lines shift. With `--annotate`, GitHub `::error file=...,line=...::...` annotations are also written to stderr without changing report bytes, and under `--partial-on-error` `gate_loosened` is never marked unevaluated and still drives exit `1` ahead of provider errors, timeouts, or `partial_on_error_fail_open`.
+
+Exit codes for governance:
+
+- `1` — one or more `gate_loosened` threshold violations (also `1` in `legacy` exit-code mode).
+- `2` — invalid base ref syntax (empty, leading `-` flag-injection strings such as `--output=...`, or whitespace/control characters; also `1` in `legacy` mode).
+- `3` — git/ref failures, e.g. `git` unavailable, not inside a git repo, or base ref commit not found (`--verify-gates-against` never silently skips a missing base ref; maps to `1` in `legacy` mode).
+
+Recommended CI usage — keep the normal summary report and add a PR gate job with full git history so `origin/<base>` exists in checkout:
+
+```bash
+# Default PR summary report (all formats; exit 1 on ordinary threshold violations):
+rustmetrics . --format markdown --output summary.md
+
+# PR gate-integrity check (use the PR's base branch):
+rustmetrics . --verify-gates-against origin/main --format json --output governance.json
+# In GitHub Actions with ${{ github.base_ref }}:
+# rustmetrics . --verify-gates-against "origin/${{ github.base_ref }}" --format markdown --output summary.md
+```
+
+In GitHub Actions, `actions/checkout` **must** set `fetch-depth: 0` (default `fetch-depth: 1` shallow clones omit `origin/main`), or run `git fetch origin` before rustmetrics. Alternatively set `governance.verify_against = "origin/main"` in `rustmetrics.toml`.
+
+### Coverage ratchet (`--update-baseline`, issue #47)
+
+`--update-baseline` is a **mutating flag**: it runs the normal providers to measure coverage, pins requested coverage baseline thresholds in the active config file, prints a concise before → after diff to stdout, and exits `0` (it does not print the normal report or fail on the pre-update coverage threshold violations). Units and rounding math:
+
+- Coverage thresholds in `rustmetrics.toml` are stored as **fractions `0.0..=1.0`** (for example `0.80` = 80%), not `0..100` percentages.
+- `--precision N` (default `2`, valid values `2`, `3`, or `4` per #47 brief `<2|3|4>`; anything else — including `0`, `1`, `5`, `6` — exits `2` standard / `1` legacy **before running providers**) is the number of decimal digits **of the stored fraction** to keep. Rounding always **floors** (truncates) downward using exact integer math on decimal digits — never float `(rate * 100.0).floor()` which can mis-floor `0.29` due to binary float representation, and never rounds up.
+  - `--precision 2` (default): whole percentage points — measured `0.9352` writes `0.93` (never `0.94`), `0.29` writes `0.29`.
+  - `--precision 3` / `--precision 4`: thousandths / ten-thousandths of a fraction — `0.93526` writes `0.935` or `0.9352`.
+  - Flooring truncates the exact binary64 (IEEE-754) float's shortest decimal string and **never rounds up**. Converting a percentage via `percent / 100.0` can represent a decimal 1 ULP below its exact value — for example `93.52 / 100.0` is `0.9351999999999999…` in binary64, so `--precision 4` writes `0.9351` (one in the last place lower than `0.9352`). That last-digit effect is intentionally conservative (a pinned gate never exceeds the measured rate); default `--precision 2` (`0.93`) is unaffected for standard 2-decimal percentages.
+- `--update-baseline` prints its human before → after diff to stdout and **rejects `--format` values other than `human` (the default) and `-o/--output`** with exit `2` (`1` in `legacy` mode) before spawning providers — stdout is never mixed-format report JSON, and `-o` is never silently ignored.
+- Lowering protection: by default it **refuses to lower** an existing gate (effective current value, including the `0.80` default for `min_line_coverage`). On refusal it prints `measured <new> is below current gate <old> ... pass --allow-lower to explicitly lower` to stderr, exits `2` (`1` in `legacy` mode), and leaves the file **byte-for-byte unchanged**. Passing `--allow-lower` permits lowering (still floored downward at `--precision`).
+- `--baseline-keys` defaults to `min_line_coverage` only (never silently invents other thresholds). Allowed values: `min_line_coverage`, `min_branch_coverage`, `min_function_coverage`, `min_diff_coverage`. Unknown or empty entries exit `2` **before running providers**. `min_diff_coverage` requires measured diff coverage (configure `diff_base` or pass `--diff-base <REF>`). If a requested metric is unmeasured (e.g. `--no-coverage` passed, branch counters unavailable, or coverage provider fails), the update fails closed (exit `2` for unmeasured metric, exit `3` for provider tool failure; `1` in `legacy` mode) with empty stdout, no leftover temp files, and file bytes 100% unchanged.
+- Multi-key updates are **all-or-nothing**: every requested key is validated in memory first (non-numeric existing TOML value, lowering refusal, or unmeasured metric on *any* key aborts the whole update before any write), then verified to parse cleanly as TOML AND as a valid rustmetrics `Config` with each target key set to a float (refusing with exit `2` and untouched bytes otherwise — **never producing invalid duplicate-key TOML**), then written via an exclusive `create_new` temp file + atomic rename in the same directory (preserving file permissions). Key order, leading indentation, inline comments (`min_line_coverage = 0.80 # floor`), CRLF `\r\n` line endings, inline provider tables, string quoting, and all other bytes stay 100% byte-identical — only the numeric value token is replaced (never regex or `toml::to_string` re-serialization). This is implemented in pure Rust stdlib (no new crate dependencies).
+- All three valid `thresholds` TOML layouts are supported and never create a duplicate `[thresholds]` table:
+  - `[thresholds]` section: replaces the numeric value in place, or inserts into the section body before the next header.
+  - Root inline table (`thresholds = { min_line_coverage = 0.80 }` or `thresholds = { ... }` missing the key): replaces inside `{ ... }` or appends `, <key> = <value>` inside the braces (`{}` becomes `{ <key> = <value> }`), leaving comments and surrounding bytes intact.
+  - Root dotted keys (`thresholds.max_function_lines = 120` etc.): replaces existing `thresholds.<key>` in place, or inserts a sibling `thresholds.<key> = <value>` line immediately after the last root `thresholds.*` dotted line (never a new `[thresholds]` header).
+  - Only when `thresholds` is not present in any form is a new `[thresholds]` section appended at EOF, matching the file's LF/CRLF line-ending style.
+- Config file lookup & CWD safety: `--config <path>` (explicit path, may live outside crate root) → `<crate_root>/.rustmetrics.toml` → `<crate_root>/rustmetrics.toml`. **Refuses to write CWD fallback files** (`./rustmetrics.toml` found only via CWD compatibility fallback) or create a guessed new file when no crate-local config exists, without explicit `--config` — exits `2` before spawning providers, so a parent/home/CWD TOML is never clobbered.
+
+**3-step ratchet onboarding workflow** (measure → pin → protect):
+
+```bash
+# 1. Measure current coverage (exits 1 on existing gates — expected during onboarding):
+rustmetrics . --format markdown --output summary.md
+
+# 2. Pin today's measured line coverage into rustmetrics.toml (floored to 2 decimals):
+rustmetrics . --update-baseline
+
+# 3. Protect the ratchet in CI: PRs cannot lower gates below the base branch config:
+rustmetrics . --verify-gates-against origin/main --format markdown --output summary.md
+# In a GitHub Actions `run:` step use: origin/${{ github.base_ref }}
+```
+
+After `--update-baseline` succeeds (exit `0`), re-running `rustmetrics` normally on unchanged code exits `0` because the pinned gate is floored at or below the measured rate.
+
 ## CI integration
 
 ### GitHub Actions composite action
 
-`action.yml` is a composite action that installs rustmetrics (prebuilt binary for the runner platform — Linux musl x86_64/aarch64 or macOS Intel/Apple Silicon — with mandatory `.sha256` verification once the tarball downloads and a `cargo install --git` fallback only when the asset is missing, or `version: source` to build the checkout), installs sha256-verified `cargo-llvm-cov` by default on Linux and macOS, optionally installs `cargo-machete`, writes a Markdown `$GITHUB_STEP_SUMMARY`, optionally uploads SARIF to Code Scanning, and fails on threshold violations.
+`action.yml` is a composite action that installs rustmetrics via `scripts/ci/install-action-binary.sh` (prebuilt release tarball for Linux musl x86_64/aarch64, with `require-checksum: "true"` failing closed on a missing or mismatched `.sha256` by default, and a `cargo install` git fallback only when the tarball itself cannot be downloaded; or `version: source` to build the checked-out action source), installs sha256-verified `cargo-llvm-cov` by default on Linux and macOS, optionally installs `cargo-machete`, writes a Markdown `$GITHUB_STEP_SUMMARY`, optionally generates and uploads SARIF to Code Scanning, optionally archives JSON/HTML/SARIF reports as an artifact, and enforces threshold results in a fail-closed `Enforce thresholds` step.
 
 | Action input | Default | Purpose |
 | --- | --- | --- |
-| `version` | `v0.2.1` | Release tag to download, or `source` to build from the checked-out repo. |
+| `crate-root` | `.` | Path to the Rust crate or workspace root to analyze. |
+| `config` | `""` | Optional path to a rustmetrics TOML config file (`--config`). |
+| `version` | `v0.2.1` | Release tag to download, or `source` to `cargo build --release --locked` from `github.action_path`. |
+| `require-checksum` | `"true"` | Fail installation if the release `.sha256` asset is missing/unreachable or checksum verification fails. `"false"` explicitly installs unverified with a `::warning::` (only for custom forks without checksums). |
+| `commit-sha` | `""` | Optional full 40-hex commit SHA used as `--rev <sha>` (instead of mutable `--tag <version>`) when the `cargo install` git fallback runs. Validated before any network call; ignored for `version: source`. |
 | `install-llvm-cov` | `"true"` | Install sha256-verified `cargo-llvm-cov` and `llvm-tools-preview` on Linux and macOS (x86_64/aarch64). |
 | `install-machete` | `"false"` | Install sha256-verified `cargo-machete` v0.10.1 binary on Linux and macOS (x86_64/aarch64). |
 | `diff-base` | `""` | Pass `--diff-base` (e.g. `origin/main`) to compute changed-line coverage. |
-| `upload-sarif` | `"false"` | Upload SARIF to Code Scanning (needs `security-events: write`). |
-| `fail-on-violation` | `"true"` | Fail the job on exit code `1` (threshold violations). When set to `"false"`, **only** exit code `1` is swallowed: exit codes `2` (config/CLI), `3` (tool/provider/git), `4` (timeout), and unexpected codes still fail the step unless `continue-on-tool-error` is `"true"`. |
+| `extra-args` | `""` | Space-separated extra CLI flags, e.g. `--no-coverage` or `--verify-gates-against origin/main`. Split on whitespace only (`read -r -a EXTRA <<< "$RM_EXTRA_ARGS"`): shell quoting inside one flag is **not** supported and `eval` is never used. Inserted before the first `--` separator if present, otherwise appended. |
+| `timeout-seconds` | `"600"` | Positive integer seconds budget for the main rustmetrics run via `timeout` (or `gtimeout` on macOS). Non-positive, zero, leading-zero, or non-numeric values fail closed with `exit-code=2` and an `::error::` before running rustmetrics. If neither wrapper exists on PATH, runs unwrapped with a `::warning::`. |
+| `annotate` | `"true"` | Emit GitHub inline annotations on stderr without altering stdout/file report bytes. When `"true"`, the action first probes `"$BIN" --help` and auto-skips `--annotate` with a `::notice::` (`installed rustmetrics binary does not support --annotate (older release); skipping inline annotations`) when the installed binary does not advertise it — this applies to both released `v0.2.0` and `v0.2.1` (neither supports `--annotate`). Released `v0.3.0`+ and `version: source` support it. Explicit `annotate: "false"` never passes `--annotate`. |
+| `upload-sarif` | `"false"` | Generate SARIF (`Generate SARIF` step always runs when `"true"`) and upload to Code Scanning on non-fork PRs when the SARIF file exists and is non-empty. |
+| `sarif-file` | `rustmetrics.sarif` | Path for the generated SARIF file (also listed in the report artifact paths). |
+| `upload-report-artifact` | `"false"` | When the main run did not time out, run rustmetrics again for JSON (`$RUNNER_TEMP/rustmetrics-report.json`) and HTML (`$RUNNER_TEMP/rustmetrics-report.html`) outputs and upload them (plus `sarif-file`) with SHA-pinned `actions/upload-artifact` on `success() || failure()` (not cancelled runs), with `if-no-files-found: warn`. Skipped on timeout so a hung command is never re-run. |
+| `artifact-name` | `rustmetrics-report` | Artifact name when `upload-report-artifact` is `"true"`. |
+| `fail-on-violation` | `"true"` | Fail the job on exit code `1` (threshold/governance violations). When set to `"false"`, **only** exit code `1` is swallowed: exit codes `2` (config/CLI/invalid `timeout-seconds`), `3` (tool/provider/git/governance ref), `4` (timeout), and unexpected codes still fail the job unless `continue-on-tool-error` is `"true"`. |
 | `continue-on-tool-error` | `"false"` | Also tolerate non-violation exit codes (`2`, `3`, `4`, and other unexpected non-zero codes). Does not change exit `1` handling (governed by `fail-on-violation`). |
 
-The action always exposes the raw binary exit code in the `exit-code` step/action output (in standard mode `0`/`1`/`2`/`3`/`4`; `1` for non-zero failures if the repo's `rustmetrics.toml` selects `legacy` mode).
+The action always exposes the normalized exit code in the `exit-code` output from `run-metrics`: in standard mode `0` (pass), `1` (threshold or `gate_loosened` violations), `2` (CLI/config error, including invalid `timeout-seconds`), `3` (provider/tool/git failure, including missing governance base ref), and `4` (timeout). The wrapper exit `124` from `timeout`/`gtimeout` is mapped to `4` with an `::error::` message on stderr — note that a child process exiting `124` on its own is indistinguishable from a wrapper timeout and is mapped the same way. When the repo's `rustmetrics.toml` uses `[exit_codes] mode = "legacy"`, rustmetrics itself returns `1` for non-zero failures (action-side timeout `124` mapping and invalid `timeout-seconds` `2` still apply before `Enforce thresholds` runs). `run-metrics` itself always exits `0` (it never trips GitHub's step-level `-e`), and `Enforce thresholds` runs with `if: ${{ always() }}` to fail closed on missing, non-numeric, or out-of-range codes.
 
-Example PR workflow gating changed-line coverage and unused dependencies:
+`permissions:` and fork-safe SARIF behavior: uploading SARIF to Code Scanning requires `security-events: write` on the calling workflow/job. When `upload-sarif: "true"` on a fork `pull_request`, `Generate SARIF` still produces the SARIF file (and `upload-report-artifact: "true"` can archive it), while the `Upload SARIF to Code Scanning` step is skipped via its `if:` condition and `Notice fork SARIF upload skipped` emits `::notice::Skipping SARIF upload to Code Scanning on fork PR due to token permissions`. If SARIF generation produces no non-empty file, upload is skipped with a `::notice::` notice rather than a `test -s` failure.
+
+> **Action tag note:** the snippet below demonstrates new action inputs/flags landing in `v0.3.0`. Use `@v0.3.0` (or the matching release tag / `@main` containing these changes) once published rather than the already-published `@v0.2.1` tag, whose `action.yml` predates these new inputs.
 
 ```yaml
 permissions:
   contents: read
+  security-events: write
 
 steps:
   - uses: actions/checkout@v7
     with:
       fetch-depth: 0
+      persist-credentials: false
   - uses: kevincouton/rustmetrics@v0.2.1
     with:
       diff-base: origin/main
@@ -426,6 +533,34 @@ steps:
 ```
 
 With a `rustmetrics.toml` that sets `min_diff_coverage = 0.80` and `max_unused_deps = 0` (and `[providers.unused_deps] enabled = true`), this gate runs automatically on every PR.
+
+**Version vs. commit provenance:**
+
+- `version: source` builds the local checkout at `github.action_path` (`cargo build --release --locked`), so provenance is the caller's checkout commit (`actions/checkout` SHA/ref).
+- A release tag such as `version: v0.2.1` downloads `rustmetrics-<version>-<triple>.tar.gz` and verifies it against `<asset>.sha256` before extracting when `require-checksum: "true"`.
+- When no prebuilt asset is available (download fails or target has no triple) and `version` is not `source`, the action runs `cargo install --locked --git https://github.com/kevincouton/rustmetrics` with `--tag <version>` by default. Because git tags can be re-pushed, supply `commit-sha` (a full 40-character hex SHA) to pin the fallback build to an immutable commit via `--rev <commit-sha>`. `commit-sha` applies to the git fallback only — `version: source` always builds the checkout itself.
+
+**Gate-loosening checks (`--verify-gates-against`) in CI:**
+
+Pass the flag via `extra-args` (or set `governance.verify_against` in `rustmetrics.toml`), and check out full history with `fetch-depth: 0` (shallow clones omit `origin/<base>` and fail closed with exit `3`):
+
+> **Action tag note:** the snippet below demonstrates new action inputs/flags landing in `v0.3.0`. Use `@v0.3.0` (or the matching release tag / `@main` containing these changes) once published rather than the already-published `@v0.2.1` tag, whose `action.yml` predates these new inputs.
+
+```yaml
+steps:
+  - uses: actions/checkout@v7
+    with:
+      fetch-depth: 0
+      persist-credentials: false
+  - uses: kevincouton/rustmetrics@v0.2.1
+    with:
+      install-llvm-cov: "true"
+      extra-args: --verify-gates-against origin/${{ github.base_ref }}
+```
+
+`governance.allow_relax` is intentionally **config-only** (there is no `--allow-relax` CLI flag and no `allow-relax` action input), so allowing a gate relaxation always requires a tracked, reviewable edit to `rustmetrics.toml` visible in the PR diff. Do **not** run `--update-baseline` in PR CI enforcement: it is a local, mutating developer ratchet command that rewrites `rustmetrics.toml` in place and exits `0` without rendering a gate report.
+
+`.github/workflows/action-smoke.yml` exercises the published action on PRs that touch `action.yml`, `scripts/ci/**`, or the smoke workflow itself via two non-required `ubuntu-latest` jobs: `action-smoke-source` (`version: "source"`) and `action-smoke-release` (pinned `version: "v0.2.1"` release asset with verified `.sha256` and `annotate` omitted so default `"true"` exercises the automatic `--help` capability probe and auto-skip `::notice::` on the older release binary).
 
 ### JUnit XML (`--format junit`) and inline annotations (`--annotate`)
 
@@ -576,7 +711,7 @@ Then in the fully disconnected container run the gate (`docker run --rm --networ
 Run `rustmetrics --version` (or `-V`) for the package version, or `rustmetrics --version-json` for a single-line JSON object containing `name`, `version` (Cargo package version), `report_schema_version`, `rust_edition`, `target` (exact Rust target triple from the build), and `features` (enabled Cargo feature names). Both exit `0` and do not read `rustmetrics.toml` or spawn providers. The MSRV floor declared in `Cargo.toml` (`rust-version = "1.90"`) is the highest `rust_version` required by the locked dependencies.
 
 **How do I gate Rust PR coverage on a legacy codebase without blocking everyone?**
-Use a ratchet threshold in `rustmetrics.toml`: set `min_line_coverage` to the coverage you measure today (rounded down slightly) and raise it over time as tests improve. For changed lines only, set `min_diff_coverage` (for example `0.80`) and `diff_base = "origin/main"` in `rustmetrics.toml`, or pass `--diff-base origin/main` on the CLI. rustmetrics exits with code 1 when either gate falls short.
+Use a ratchet threshold in `rustmetrics.toml`: set `min_line_coverage` to the coverage you measure today (rounded down slightly) and raise it over time as tests improve — or automate pinning with `rustmetrics --update-baseline` (floors downward, refuses to lower without `--allow-lower`, and preserves comments/formatting) and protect PRs against gate edits with `--verify-gates-against origin/${{ github.base_ref }}` (with `fetch-depth: 0` in checkout). For changed lines only, set `min_diff_coverage` (for example `0.80`) and `diff_base = "origin/main"` in `rustmetrics.toml`, or pass `--diff-base origin/main` on the CLI. rustmetrics exits with code 1 when either gate falls short.
 
 **Why run rustmetrics when cargo llvm-cov already reports coverage?**
 cargo llvm-cov measures coverage, but does not enforce a combined policy across line/diff coverage, dead code, function size, and unused dependencies or emit GitHub Job Summaries, self-contained HTML, and SARIF out of the box. rustmetrics orchestrates those tools behind one threshold set and one pass/fail exit code.

@@ -679,6 +679,9 @@ fn group_fix_line(tag: &str) -> &'static str {
         }
         "unused_deps" => {
             "   Fix: run `cargo remove <dep>` for each listed dep (or remove from Cargo.toml [dependencies]) and confirm nothing references it via cfg features."
+        },
+        "gate_loosened" => {
+            "   Fix: restore the loosened gate or have a maintainer approve governance.allow_relax = true in rustmetrics.toml."
         }
         _ => "   Fix: resolve the failing checks in this group; NEVER edit rustmetrics.toml thresholds.",
     }
