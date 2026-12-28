@@ -165,7 +165,14 @@ impl AgentReporter {
         let groups = self.build_groups(report);
         let mut files_rendered = false;
         if groups.is_empty() {
-            lines.push("All configured thresholds passed.".to_string());
+            if report.errors.is_empty() {
+                lines.push("All configured thresholds passed.".to_string());
+            } else {
+                lines.push(
+                    "No measured threshold violations (some gates unevaluated — fix environment errors above)."
+                        .to_string(),
+                );
+            }
         } else {
             let noun = if groups.len() == 1 { "group" } else { "groups" };
             lines.push(format!(
@@ -398,9 +405,17 @@ fn summary_section(reporter: &AgentReporter, report: &Report) -> Vec<String> {
         (None, Some(ms)) => format!(" (max_statements={ms})"),
         (None, None) => String::new(),
     };
-    out.push(format!(
-        "Function size: {k} functions over limits{limits_label}"
-    ));
+    let unev = crate::partial::unevaluated_set(&report.errors);
+    if unev.contains("max_function_lines")
+        || unev.contains("max_function_statements")
+        || crate::partial::provider_failed(report, "function_size")
+    {
+        out.push("Function size: unevaluated (provider failed)".to_string());
+    } else {
+        out.push(format!(
+            "Function size: {k} functions over limits{limits_label}"
+        ));
+    }
     out.push(count_gate_line(
         "Dead code",
         report.dead_code.len(),
@@ -449,6 +464,9 @@ fn coverage_lines(reporter: &AgentReporter, report: &Report) -> Vec<String> {
             "Line coverage: {} (no threshold)",
             pct(c.line_rate)
         )),
+        (None, _) if crate::partial::provider_failed(report, "coverage") => {
+            out.push("Line coverage: unevaluated (coverage provider failed)".to_string());
+        }
         (None, _) => out.push("Line coverage: n/a (coverage skipped or unmeasured)".to_string()),
     }
     let branch_min = violation_limit(report, "min_branch_coverage");
@@ -464,7 +482,12 @@ fn coverage_lines(reporter: &AgentReporter, report: &Report) -> Vec<String> {
         },
         None => out.push("Branch coverage: n/a (unmeasured, no 0% assumed)".to_string()),
     }
-    if let Some(dc) = &report.diff_coverage {
+    if crate::partial::unevaluated_set(&report.errors).contains("min_diff_coverage") {
+        out.push(
+            "Diff line coverage: unevaluated (min_diff_coverage not evaluated — diff coverage failed)"
+                .to_string(),
+        );
+    } else if let Some(dc) = &report.diff_coverage {
         let min_diff =
             violation_limit(report, "min_diff_coverage").or(reporter.options.min_diff_coverage);
         let tail = match min_diff {
@@ -495,6 +518,18 @@ fn count_gate_line(
     violation_key: &str,
     report: &Report,
 ) -> String {
+    let provider_key = match violation_key {
+        "max_dead_code_items" => "dead_code",
+        "max_unused_deps" => "unused_deps",
+        other => other,
+    };
+    if crate::partial::unevaluated_set(&report.errors).contains(violation_key)
+        || crate::partial::provider_failed(report, provider_key)
+    {
+        return format!(
+            "{label}: unevaluated (provider failed; threshold {violation_key} not evaluated)"
+        );
+    }
     let effective_limit = violation_limit(report, violation_key)
         .map(|v| v as usize)
         .or(limit);

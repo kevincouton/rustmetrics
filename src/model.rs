@@ -96,6 +96,7 @@ pub fn display_path(path: &Path, crate_root: &Path) -> String {
 pub const DEFAULT_MIN_LINES_FOR_LOWEST: usize = 10;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct FileCoverage {
     pub file: PathBuf,
     pub lines_covered: u64,

@@ -631,6 +631,19 @@ fn print_schema_cli_early_exit_conflicts_and_structure() {
     assert_eq!(schema["additionalProperties"], false);
     assert_eq!(schema["required"], serde_json::json!(["crate_root"]));
     assert!(schema["$schema"].as_str().unwrap().contains("2020-12"));
+    assert_eq!(
+        schema["$defs"]["FileCoverage"]["additionalProperties"],
+        serde_json::json!(false)
+    );
+    for (name, def) in schema["$defs"].as_object().unwrap() {
+        if def["type"] == "object" {
+            assert_eq!(
+                def["additionalProperties"],
+                serde_json::json!(false),
+                "$defs.{name} must set additionalProperties: false"
+            );
+        }
+    }
     let props = schema["properties"].as_object().unwrap();
     for key in [
         "schema_version",

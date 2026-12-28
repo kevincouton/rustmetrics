@@ -464,3 +464,138 @@ fn minor1_snippets_seed_from_coverage_and_reject_outside_crate_raw_paths() {
         "outside-crate absolute path never read: {out}"
     );
 }
+
+fn provider_err(provider: &str, affected: &[&str]) -> ProviderErrorInfo {
+    ProviderErrorInfo {
+        provider: provider.to_string(),
+        kind: "execution_failed".to_string(),
+        tool: provider.to_string(),
+        message: format!("{provider} stub failed"),
+        remediation: "install or fix tool".to_string(),
+        affected_thresholds: affected.iter().map(|s| s.to_string()).collect(),
+    }
+}
+
+fn summary_line<'a>(out: &'a str, prefix: &str) -> &'a str {
+    out.lines()
+        .find(|l| l.starts_with(prefix))
+        .unwrap_or_else(|| panic!("missing summary line {prefix} in:\n{out}"))
+}
+
+#[test]
+fn i1_failed_dead_and_unused_gates_never_claim_pass_in_agent_summary() {
+    let mut report = Report::new(PathBuf::from("."));
+    report.coverage = Some(CoverageSummary {
+        line_rate: 0.70,
+        branch_rate: None,
+        function_rate: Some(0.9),
+        lines_covered: 70,
+        lines_total: 100,
+    });
+    report.errors = vec![
+        provider_err("dead_code", &["max_dead_code_items"]),
+        provider_err("unused_deps", &["max_unused_deps"]),
+    ];
+    let opts = AgentOptions {
+        min_line_coverage: Some(0.5),
+        max_dead_code_items: Some(0),
+        max_unused_deps: Some(0),
+        ..AgentOptions::default()
+    };
+    let out = AgentReporter::new(opts.clone())
+        .with_decided_exit_code(3)
+        .render(&report);
+    assert!(
+        out.starts_with("# RUSTMETRICS RESULT: FAIL (exit 3"),
+        "{out}"
+    );
+    let dead = summary_line(&out, "Dead code:");
+    let deps = summary_line(&out, "Unused Cargo deps:");
+    assert_eq!(
+        dead,
+        "Dead code: unevaluated (provider failed; threshold max_dead_code_items not evaluated)"
+    );
+    assert_eq!(
+        deps,
+        "Unused Cargo deps: unevaluated (provider failed; threshold max_unused_deps not evaluated)"
+    );
+    for line in [dead, deps] {
+        assert!(!line.contains("PASS") && !line.contains("FAIL"));
+    }
+    assert!(summary_line(&out, "Line coverage:").contains("70.0%"));
+    assert!(!out.contains("All configured thresholds passed."));
+    assert!(out.contains("No measured threshold violations (some gates unevaluated"));
+
+    // Fail-open exit 0 may change the header only; gates remain unevaluated in body.
+    let fail_open = AgentReporter::new(opts)
+        .with_decided_exit_code(0)
+        .render(&report);
+    assert!(fail_open.contains("Unevaluated") || fail_open.contains("unevaluated"));
+    assert_eq!(summary_line(&fail_open, "Dead code:"), dead);
+    assert!(!fail_open.contains("All configured thresholds passed."));
+}
+
+#[test]
+fn i1_failed_coverage_function_size_and_diff_lines_report_unevaluated() {
+    let mut report = Report::new(PathBuf::from("."));
+    report.errors = vec![provider_err(
+        "coverage",
+        &["min_line_coverage", "min_branch_coverage"],
+    )];
+    let opts = AgentOptions {
+        min_line_coverage: Some(0.8),
+        max_function_lines: Some(100),
+        ..AgentOptions::default()
+    };
+    let cov_failed = AgentReporter::new(opts.clone()).render(&report);
+    let line_cov = summary_line(&cov_failed, "Line coverage:");
+    assert_eq!(
+        line_cov,
+        "Line coverage: unevaluated (coverage provider failed)"
+    );
+    assert!(!line_cov.contains("coverage skipped or unmeasured"));
+    assert!(!cov_failed.contains("All configured thresholds passed."));
+
+    // Explicit opt-out (no provider errors) keeps the original skip label.
+    let skipped = AgentReporter::new(opts.clone()).render(&Report::new(PathBuf::from(".")));
+    assert!(summary_line(&skipped, "Line coverage:").contains("coverage skipped or unmeasured"));
+
+    // Function-size failure must not print `0 functions over limits`.
+    let mut fs_report = Report::new(PathBuf::from("."));
+    fs_report.errors = vec![provider_err("function_size", &["max_function_lines"])];
+    let fs_out = AgentReporter::new(opts).render(&fs_report);
+    assert_eq!(
+        summary_line(&fs_out, "Function size:"),
+        "Function size: unevaluated (provider failed)"
+    );
+
+    // Diff-only failure while whole-crate coverage succeeded keeps measured line coverage.
+    let mut diff_report = Report::new(PathBuf::from("."));
+    diff_report.coverage = Some(CoverageSummary {
+        line_rate: 0.95,
+        branch_rate: None,
+        function_rate: None,
+        lines_covered: 95,
+        lines_total: 100,
+    });
+    diff_report.errors = vec![provider_err("coverage", &["min_diff_coverage"])];
+    let diff_opts = AgentOptions {
+        min_diff_coverage: Some(0.8),
+        ..AgentOptions::default()
+    };
+    let diff_out = AgentReporter::new(diff_opts).render(&diff_report);
+    assert!(summary_line(&diff_out, "Line coverage:").contains("95.0%"));
+    let diff_line = summary_line(&diff_out, "Diff line coverage:");
+    assert!(diff_line.contains("unevaluated"), "{diff_line}");
+    assert!(!diff_line.contains("PASS") && !diff_line.contains("FAIL"));
+
+    // Unconfigured threshold missing from affected_thresholds still must not PASS on failed provider.
+    let mut unconfigured = Report::new(PathBuf::from("."));
+    unconfigured.errors = vec![provider_err("dead_code", &[])];
+    let dc_opts = AgentOptions {
+        max_dead_code_items: Some(0),
+        ..AgentOptions::default()
+    };
+    let unconfigured_out = AgentReporter::new(dc_opts).render(&unconfigured);
+    assert!(summary_line(&unconfigured_out, "Dead code:").contains("unevaluated"));
+}
