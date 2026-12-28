@@ -250,10 +250,18 @@ fn finalize_report(
         .iter()
         .flat_map(|m| m.function_sizes.clone())
         .collect();
+    let mut seen_deps = BTreeSet::new();
     report.unused_deps = report
         .members
         .iter()
         .flat_map(|m| m.unused_deps.clone())
+        .filter(|dep| {
+            seen_deps.insert((
+                dep.package_name.clone(),
+                dep.manifest_path.clone(),
+                dep.name.clone(),
+            ))
+        })
         .collect();
     report.threshold_violations = report
         .members
@@ -659,7 +667,37 @@ fn belongs_to_member(
     selected: &[WorkspaceMember],
 ) -> bool {
     let posix = ws_rel_file.to_string_lossy().replace('\\', "/");
+    if posix.is_empty() || posix.starts_with('/') || posix == ".." || posix.starts_with("../") {
+        return false;
+    }
     owner_index(&posix, selected).is_none_or(|idx| selected[idx].name == m.name)
+}
+
+/// Lexically collapse `.` and `..` segments without touching the filesystem.
+/// Leading `..` segments that escape a relative root are preserved so callers
+/// can detect paths outside the workspace; absolute paths never pop past `/`.
+fn lexical_normalize(path: &Path) -> PathBuf {
+    let raw = path.to_string_lossy().replace('\\', "/");
+    let absolute = raw.starts_with('/');
+    let mut parts: Vec<&str> = Vec::new();
+    for seg in raw.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                if parts.last().is_some_and(|last| *last != "..") {
+                    parts.pop();
+                } else if !absolute {
+                    parts.push("..");
+                }
+            }
+            other => parts.push(other),
+        }
+    }
+    if absolute {
+        PathBuf::from(format!("/{}", parts.join("/")))
+    } else {
+        PathBuf::from(parts.join("/"))
+    }
 }
 
 fn attribute_line_hits(
@@ -763,31 +801,32 @@ fn member_summary(
 }
 
 fn member_file_to_ws(file: &Path, m: &WorkspaceMember, ws_root: &Path) -> PathBuf {
-    let posix = |p: &Path| PathBuf::from(p.to_string_lossy().replace('\\', "/"));
     if file.is_absolute() {
-        if let Ok(stripped) = file.strip_prefix(ws_root) {
-            return posix(stripped);
+        let norm_file = lexical_normalize(file);
+        let norm_root = lexical_normalize(ws_root);
+        if let Ok(stripped) = norm_file.strip_prefix(&norm_root) {
+            return lexical_normalize(stripped);
         }
         let canon_root = ws_root
             .canonicalize()
             .unwrap_or_else(|_| ws_root.to_path_buf());
         if let Ok(canon) = file.canonicalize() {
             if let Ok(stripped) = canon.strip_prefix(&canon_root) {
-                return posix(stripped);
+                return lexical_normalize(stripped);
             }
         }
-        return PathBuf::from(crate::model::display_path(file, ws_root));
+        return lexical_normalize(Path::new(&crate::model::display_path(file, ws_root)));
     }
     let raw_s = file.to_string_lossy().replace('\\', "/");
     let raw = raw_s.strip_prefix("./").unwrap_or(&raw_s);
     let prefix = member_prefix(&m.manifest_dir);
     if !prefix.is_empty() && raw.starts_with(&prefix) {
-        return PathBuf::from(raw);
+        return lexical_normalize(Path::new(raw));
     }
     if m.abs_dir.join(raw).exists() || !ws_root.join(raw).exists() {
-        PathBuf::from(format!("{prefix}{raw}"))
+        lexical_normalize(Path::new(&format!("{prefix}{raw}")))
     } else {
-        PathBuf::from(raw)
+        lexical_normalize(Path::new(raw))
     }
 }
 
@@ -823,7 +862,7 @@ impl<'a> WorkspaceRunner<'a> {
         let mut timings = TimingsMs::default();
         self.collect_dead_code(ws_root, m, all_members, &mut state, &mut timings)?;
         self.collect_function_sizes(ws_root, m, all_members, &mut state, &mut timings)?;
-        self.collect_unused_deps(ws_root, m, &mut state, &mut timings)?;
+        self.collect_unused_deps(ws_root, m, all_members, &mut state, &mut timings)?;
         let diff = self.collect_member_diff(m, member_hits, cov_failed, base_ref, &mut state)?;
         timings.diff_coverage = (diff.elapsed_ms > 0).then_some(diff.elapsed_ms);
 
@@ -947,6 +986,7 @@ impl<'a> WorkspaceRunner<'a> {
         &self,
         ws_root: &Path,
         m: &WorkspaceMember,
+        all_members: &[WorkspaceMember],
         state: &mut MemberState,
         timings: &mut TimingsMs,
     ) -> Result<()> {
@@ -967,9 +1007,16 @@ impl<'a> WorkspaceRunner<'a> {
             Some(u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX));
         match collected {
             Ok(ProviderOutput::UnusedDeps(items)) => {
+                let mut seen = BTreeSet::new();
                 for mut dep in items {
-                    dep.manifest_path = member_file_to_ws(&dep.manifest_path, m, ws_root);
-                    state.unused_deps.push(dep);
+                    let norm = member_file_to_ws(&dep.manifest_path, m, ws_root);
+                    if !belongs_to_member(&norm, m, all_members) {
+                        continue;
+                    }
+                    if seen.insert((dep.package_name.clone(), norm.clone(), dep.name.clone())) {
+                        dep.manifest_path = norm;
+                        state.unused_deps.push(dep);
+                    }
                 }
                 Ok(())
             }
@@ -1240,5 +1287,74 @@ mod tests {
         }))])
         .unwrap();
         assert_eq!(zero.line_rate, 1.0);
+    }
+
+    #[test]
+    fn member_file_to_ws_collapses_dotdot_before_ownership() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ws = tmp.path();
+        for dir in ["crates/foo/src", "crates/foo-bar/src"] {
+            std::fs::create_dir_all(ws.join(dir)).unwrap();
+        }
+        std::fs::write(ws.join("crates/foo/Cargo.toml"), "[package]\n").unwrap();
+        std::fs::write(ws.join("crates/foo-bar/Cargo.toml"), "[package]\n").unwrap();
+        let members = vec![
+            member("root-pkg", ".", ws),
+            member("foo", "crates/foo", ws),
+            member("foo-bar", "crates/foo-bar", ws),
+        ];
+        let m_root = &members[0];
+        let m_foo = &members[1];
+        let m_foo_bar = &members[2];
+
+        // Target exists on disk, so the member-prefix join branch runs.
+        let cross = member_file_to_ws(Path::new("../foo-bar/Cargo.toml"), m_foo, ws);
+        assert_eq!(cross, PathBuf::from("crates/foo-bar/Cargo.toml"));
+        assert!(belongs_to_member(&cross, m_foo_bar, &members));
+        assert!(!belongs_to_member(&cross, m_foo, &members));
+        assert!(!belongs_to_member(&cross, m_root, &members));
+
+        let src_cross = member_file_to_ws(Path::new("../foo-bar/src/lib.rs"), m_foo, ws);
+        assert_eq!(src_cross, PathBuf::from("crates/foo-bar/src/lib.rs"));
+        assert!(!belongs_to_member(&src_cross, m_foo, &members));
+        assert!(belongs_to_member(&src_cross, m_foo_bar, &members));
+
+        // Interior ../ that resolves back inside a member directory.
+        let inner = member_file_to_ws(
+            Path::new("crates/foo/../../crates/foo-bar/Cargo.toml"),
+            m_foo,
+            ws,
+        );
+        assert_eq!(inner, PathBuf::from("crates/foo-bar/Cargo.toml"));
+        assert!(!belongs_to_member(&inner, m_foo, &members));
+        assert!(belongs_to_member(&inner, m_foo_bar, &members));
+
+        // Escapes above workspace root are never claimed by root "" prefix.
+        let escape = member_file_to_ws(Path::new("../../../outside/Cargo.toml"), m_foo, ws);
+        assert_eq!(escape, PathBuf::from("../outside/Cargo.toml"));
+        // One level less stays inside the workspace and belongs to root.
+        let inside_root = member_file_to_ws(Path::new("../../outside/Cargo.toml"), m_foo, ws);
+        assert_eq!(inside_root, PathBuf::from("outside/Cargo.toml"));
+        for m in &members {
+            assert!(!belongs_to_member(&escape, m, &members));
+        }
+        let root_escape = member_file_to_ws(Path::new("../crates/foo/Cargo.toml"), m_root, ws);
+        assert!(!belongs_to_member(&root_escape, m_root, &members));
+        assert!(!belongs_to_member(&root_escape, m_foo, &members));
+
+        // Absolute path with interior .. is normalized before strip_prefix.
+        let abs = member_file_to_ws(&ws.join("crates/foo/../foo-bar/Cargo.toml"), m_foo, ws);
+        assert_eq!(abs, PathBuf::from("crates/foo-bar/Cargo.toml"));
+        assert!(belongs_to_member(&abs, m_foo_bar, &members));
+
+        // Normal ./ manifest and member-relative paths stay unchanged.
+        assert_eq!(
+            member_file_to_ws(Path::new("./Cargo.toml"), m_foo, ws),
+            PathBuf::from("crates/foo/Cargo.toml")
+        );
+        assert_eq!(
+            lexical_normalize(Path::new("/a/b/../c/./d")),
+            PathBuf::from("/a/c/d")
+        );
     }
 }

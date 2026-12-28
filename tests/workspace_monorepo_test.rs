@@ -1160,3 +1160,171 @@ fn workspace_parallel_providers_and_jobs_compose() {
     assert_eq!(seq["meta"]["coverage_invocations"], json!(1));
     assert_eq!(par, seq);
 }
+
+fn unused_list(m: &Value) -> Vec<Value> {
+    m["unused_deps"].as_array().cloned().unwrap_or_default()
+}
+
+fn run_machete_sel(root: &Path, cfg: &Path, sel: &[&str]) -> (i32, Value, String) {
+    let mut cmd = bin_in(root);
+    cmd.env("CARGO_NET_OFFLINE", "true")
+        .arg("--format")
+        .arg("json")
+        .args(["--no-coverage", "--no-dead-code", "--unused-deps"])
+        .arg("--config")
+        .arg(cfg)
+        .args(sel);
+    let out = cmd.output().unwrap();
+    let code = out.status.code().unwrap_or(-1);
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    let value: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
+    (code, value, stderr)
+}
+
+fn write_machete_repro_ws(root: &Path) -> PathBuf {
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::create_dir_all(root.join("crates/a/src")).unwrap();
+    std::fs::create_dir_all(root.join("crates/b/src")).unwrap();
+    std::fs::write(
+        root.join("Cargo.toml"),
+        "[package]\nname = \"mroot\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\nmembers = [\".\", \"crates/a\", \"crates/b\"]\nresolver = \"2\"\n",
+    )
+    .unwrap();
+    std::fs::write(root.join("src/lib.rs"), "pub fn r() -> u32 { 1 }\n").unwrap();
+    std::fs::write(
+        root.join("crates/a/Cargo.toml"),
+        "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\nb = { path = \"../b\" }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("crates/a/src/lib.rs"),
+        "pub fn a() -> u32 { 1 }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("crates/b/Cargo.toml"),
+        "[package]\nname = \"b\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("crates/b/src/lib.rs"),
+        "pub fn b() -> u32 { 2 }\n",
+    )
+    .unwrap();
+    let cfg = root.join("machete.toml");
+    std::fs::write(
+        &cfg,
+        "[providers.coverage]\nenabled = false\n[thresholds]\nmax_unused_deps = 0\n",
+    )
+    .unwrap();
+    cfg
+}
+
+#[test]
+fn workspace_machete_owner_filter_root_exclude_and_dedup() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let cfg = write_machete_repro_ws(root);
+
+    // Root package mroot has 0 unused deps; machete run at root reports a's dep.
+    let (code, rep, stderr) = run_machete_sel(root, &cfg, &["-p", "mroot"]);
+    assert_eq!(code, 0, "stderr: {stderr} json: {rep}");
+    assert_eq!(rep["threshold_violations"], json!([]));
+    assert_eq!(unused_list(member(&rep, "mroot")), Vec::<Value>::new());
+
+    // --exclude a must not surface a's unused dep on root either.
+    let (code, rep, stderr) = run_machete_sel(root, &cfg, &["--workspace", "--exclude", "a"]);
+    assert_eq!(code, 0, "stderr: {stderr} json: {rep}");
+    assert_eq!(rep["threshold_violations"], json!([]));
+    assert_eq!(rep["unused_deps"].as_array().map_or(0, Vec::len), 0);
+    assert_eq!(rep["members"].as_array().unwrap().len(), 2);
+    for m in rep["members"].as_array().unwrap() {
+        assert!(unused_list(m).is_empty());
+    }
+
+    // -p a alone fails with violations only tagged member == "a".
+    let (code, rep, stderr) = run_machete_sel(root, &cfg, &["-p", "a"]);
+    assert_eq!(code, 1, "stderr: {stderr} json: {rep}");
+    let viols = rep["threshold_violations"].as_array().unwrap();
+    assert!(!viols.is_empty());
+    assert!(viols.iter().all(|v| v["member"] == "a"));
+
+    // Full workspace: a owns the single unused dep; mroot and b are clean and unviolated.
+    let (code, rep, stderr) = run_machete_sel(root, &cfg, &["--workspace"]);
+    assert_eq!(code, 1, "stderr: {stderr} json: {rep}");
+    let viols = rep["threshold_violations"].as_array().unwrap();
+    assert_eq!(viols.len(), 1, "unexpected violations: {viols:?}");
+    assert_eq!(viols[0]["member"], "a");
+    assert_eq!(viols[0]["threshold"], "max_unused_deps");
+    let top = rep["unused_deps"].as_array().unwrap();
+    assert_eq!(top.len(), 1);
+    assert_eq!(top[0]["name"], "b");
+    assert_eq!(top[0]["package_name"], "a");
+    assert_eq!(top[0]["manifest_path"], "crates/a/Cargo.toml");
+    assert_eq!(unused_list(member(&rep, "a")).len(), 1);
+    assert!(unused_list(member(&rep, "mroot")).is_empty());
+    assert!(unused_list(member(&rep, "b")).is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn workspace_machete_dotdot_and_prefix_boundary_fake() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write_machete_repro_ws(root);
+    // Reuse root-free packages foo and foo-bar to test crates/foo vs crates/foo-bar.
+    std::fs::write(
+        root.join("Cargo.toml"),
+        "[package]\nname = \"rootpkg\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\nmembers = [\".\", \"crates/foo\", \"crates/foo-bar\"]\nresolver = \"2\"\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(root.join("crates/foo/src")).unwrap();
+    std::fs::create_dir_all(root.join("crates/foo-bar/src")).unwrap();
+    for (dir_name, pkg) in [("foo", "foo"), ("foo-bar", "foo-bar")] {
+        std::fs::write(
+            root.join(format!("crates/{dir_name}/Cargo.toml")),
+            format!("[package]\nname = \"{pkg}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
+        )
+        .unwrap();
+        std::fs::write(
+            root.join(format!("crates/{dir_name}/src/lib.rs")),
+            "pub fn f() -> u32 { 1 }\n",
+        )
+        .unwrap();
+    }
+    let abs_foo_bar_with_dotdot = root.join("crates/foo/../foo-bar/Cargo.toml");
+    let script_body = format!(
+        "#!/bin/sh\ncase \"$PWD\" in\n  */crates/foo)\n    echo '{{\"crates\":[{{\"package_name\":\"foo-bar\",\"manifest_path\":\"../foo-bar/Cargo.toml\",\"unused\":[\"serde\"],\"ignored_used\":[]}},{{\"package_name\":\"foo-bar\",\"manifest_path\":\"{}\",\"unused\":[\"itoa\"],\"ignored_used\":[]}},{{\"package_name\":\"outside\",\"manifest_path\":\"../../../outside/Cargo.toml\",\"unused\":[\"regex\"],\"ignored_used\":[]}}]}}'\n    ;;\n  */crates/foo-bar)\n    echo '{{\"crates\":[{{\"package_name\":\"foo-bar\",\"manifest_path\":\"./Cargo.toml\",\"unused\":[\"serde\"],\"ignored_used\":[]}},{{\"package_name\":\"foo-bar\",\"manifest_path\":\"./Cargo.toml\",\"unused\":[\"serde\"],\"ignored_used\":[]}}]}}'\n    ;;\n  *)\n    echo '{{\"crates\":[{{\"package_name\":\"foo-bar\",\"manifest_path\":\"./crates/foo-bar/Cargo.toml\",\"unused\":[\"serde\"],\"ignored_used\":[]}}]}}'\n    ;;\nesac\nexit 0\n",
+        abs_foo_bar_with_dotdot.to_string_lossy()
+    );
+    let shim = write_script(&root.join("shim-machete"), "fake-machete", &script_body);
+    let cfg = root.join("boundary-machete.toml");
+    std::fs::write(
+        &cfg,
+        format!(
+            "[providers.coverage]\nenabled = false\n[providers.unused_deps]\nenabled = true\ncommand = \"{}\"\n[thresholds]\nmax_unused_deps = 0\n",
+            shim.to_string_lossy()
+        ),
+    )
+    .unwrap();
+
+    let (code, rep, stderr) = run_machete_sel(root, &cfg, &["--workspace"]);
+    assert_eq!(code, 1, "stderr: {stderr} json: {rep}");
+    let top = rep["unused_deps"].as_array().unwrap();
+    assert_eq!(top.len(), 1, "expected one deduped item: {top:?}");
+    assert_eq!(top[0]["name"], "serde");
+    assert_eq!(top[0]["package_name"], "foo-bar");
+    assert_eq!(top[0]["manifest_path"], "crates/foo-bar/Cargo.toml");
+    assert!(unused_list(member(&rep, "foo")).is_empty());
+    assert!(unused_list(member(&rep, "rootpkg")).is_empty());
+    assert_eq!(unused_list(member(&rep, "foo-bar")).len(), 1);
+    let viols = rep["threshold_violations"].as_array().unwrap();
+    assert_eq!(viols.len(), 1);
+    assert_eq!(viols[0]["member"], "foo-bar");
+    for m in rep["members"].as_array().unwrap() {
+        for dep in unused_list(m) {
+            let mp = dep["manifest_path"].as_str().unwrap();
+            assert!(!mp.split('/').any(|seg| seg == ".."), "un-normalized: {mp}");
+        }
+    }
+}
