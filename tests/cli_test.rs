@@ -57,3 +57,19 @@ fn test_parse_unused_deps_and_diff_flags() {
     let args2 = Args::parse_from(["rustmetrics", "--no-unused-deps"]);
     assert!(args2.no_unused_deps);
 }
+
+#[test]
+fn test_config_diagnostic_flags_and_strict_config_option() {
+    let defaults = Args::parse_from(["rustmetrics"]);
+    assert_eq!(defaults.strict_config, None);
+    assert!(!defaults.check_config);
+    assert!(!defaults.print_effective_config);
+    assert!(!defaults.config_schema);
+
+    let flags = Args::parse_from(["rustmetrics", "--check-config", "--strict-config=false"]);
+    assert!(flags.check_config);
+    assert_eq!(flags.strict_config, Some(false));
+
+    let bare_strict = Args::parse_from(["rustmetrics", "--strict-config"]);
+    assert_eq!(bare_strict.strict_config, Some(true));
+}

@@ -21,8 +21,9 @@ impl Runner {
         let mut providers: Vec<Arc<dyn MetricProvider>> = Vec::new();
 
         if config.providers.coverage.enabled && !args.no_coverage {
-            providers.push(Arc::new(CoverageProvider::new(
+            providers.push(Arc::new(CoverageProvider::with_branch(
                 config.providers.coverage.command.clone(),
+                config.providers.coverage.branch,
             )));
         }
 

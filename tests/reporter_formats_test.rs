@@ -110,3 +110,17 @@ fn html_reporter_handles_skipped_coverage() {
     assert!(out.contains("PASS"));
     assert!(out.contains("skipped"));
 }
+
+#[test]
+fn branch_rate_none_renders_na_never_zero_percent() {
+    let mut report = sample_report();
+    report.coverage.as_mut().unwrap().branch_rate = None;
+    let md = reporter_for("markdown").render(&report);
+    assert!(md.contains("| Branch coverage | n/a |"), "{md}");
+    assert!(!md.contains("| Branch coverage | 0.0%"), "{md}");
+    let html = reporter_for("html").render(&report);
+    assert!(
+        html.contains("Branch coverage</div><div class=\"value\">n/a</div>"),
+        "{html}"
+    );
+}

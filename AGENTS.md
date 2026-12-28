@@ -19,12 +19,12 @@ Rust style house standard: see [RUST_STYLE.md](RUST_STYLE.md) (Google Rust Style
 
 ## Architecture
 
-- `src/cli.rs` — clap CLI flags (`--format`, `-o/--output`, `--config`, `--diff-base`, `--unused-deps`/`--no-unused-deps`, `--no-coverage`, `--no-dead-code`, `--no-function-size`)
-- `src/config.rs` — TOML config loading (`load_for_root` crate_root precedence, defaults for partial `[thresholds]`). Top-level keys like `diff_base` MUST appear BEFORE `[providers]` in TOML.
-- `src/model.rs` — shared data types (`Report`, `CoverageSummary`, `DiffCoverage`, `ThresholdViolation`, etc.)
+- `src/cli.rs` — clap CLI flags (`--format`, `-o/--output`, `--config`, `--diff-base`, `--strict-config`, `--check-config`, `--print-effective-config`, `--config-schema`, `--unused-deps`/`--no-unused-deps`, `--no-coverage`, `--no-dead-code`, `--no-function-size`)
+- `src/config.rs` — TOML config loading (`load_for_root` crate_root precedence, defaults for partial `[thresholds]`, `Config::validate` for `min_branch_coverage` vs `coverage.branch`, canonical TOML via `to_canonical_toml`, JSON Schema via `config_schema_json()`). `src/config/strict.rs` runs a `toml::Value` strict pre-pass rejecting unknown keys (Levenshtein suggestions) and misplaced top-level keys before serde; `strict_config = false` opts out temporarily with a stderr deprecation warning. Config errors exit with code `2` (handled in `src/main.rs` via `is_config_error`), and `--check-config` / `--print-effective-config` / `--config-schema` run zero providers in `src/lib.rs::run`. Top-level keys like `diff_base` MUST appear BEFORE `[providers]` in TOML.
+- `src/model.rs` — shared data types (`Report`, `CoverageSummary`, `DiffCoverage`, `ThresholdViolation`, etc.). `CoverageSummary.branch_rate: None` means unmeasured (`n/a` in Markdown/HTML, never `0.0%`).
 - `src/diff.rs` — LCOV `DA` diff-coverage parsing and `git diff --unified=0 <base>` working-tree diff collection
 - `src/providers/`
-  - `coverage.rs` — wraps `cargo llvm-cov --json --summary-only`
+  - `coverage.rs` — wraps `cargo llvm-cov --json --summary-only` (adds `--branch` by default via `[providers.coverage].branch = true`; if llvm-cov rejects `--branch` on stable because `-Z coverage-options=branch` needs nightly, warns on stderr and retries once line-only so `branch_rate` is `None` rather than 0.0 or a build failure); `branches.count == 0` maps to `branch_rate: None`
   - `dead_code.rs` — wraps `cargo check --workspace --all-targets` in isolated `target/rustmetrics-dead-code`
   - `function_size.rs` — tree-sitter line and statement counts (streaming query iterator)
   - `unused_deps.rs` — wraps `cargo-machete` (disabled by default; handles machete exit code 1 JSON output)

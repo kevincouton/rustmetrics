@@ -1,10 +1,15 @@
 use clap::Parser;
-use rustmetrics::{run, Args, RunStatus};
+use rustmetrics::{config::is_config_error, run, Args, RunStatus};
 
-fn main() -> anyhow::Result<()> {
+fn main() {
     let args = Args::parse();
-    match run(args)? {
-        RunStatus::Ok => Ok(()),
-        RunStatus::ThresholdViolations => std::process::exit(1),
+    match run(args) {
+        Ok(RunStatus::Ok) => {}
+        Ok(RunStatus::ThresholdViolations) => std::process::exit(1),
+        Err(err) => {
+            eprintln!("error: {err:#}");
+            let code = if is_config_error(&err) { 2 } else { 1 };
+            std::process::exit(code);
+        }
     }
 }

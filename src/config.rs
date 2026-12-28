@@ -1,34 +1,49 @@
-use anyhow::{Context, Result};
+mod strict;
+
+use anyhow::Result;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use thiserror::Error;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Error)]
+#[error("{0}")]
+pub struct ConfigError(pub String);
+
+pub fn is_config_error(err: &anyhow::Error) -> bool {
+    err.downcast_ref::<ConfigError>().is_some()
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct CoverageProviderConfig {
     pub enabled: bool,
     #[serde(default = "default_coverage_command")]
     pub command: String,
+    /// Measure branch coverage via `cargo llvm-cov --branch` (default: true).
+    #[serde(default = "default_branch")]
+    pub branch: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct DeadCodeProviderConfig {
     pub enabled: bool,
     #[serde(default = "default_dead_code_rustflags")]
     pub rustflags: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct FunctionSizeProviderConfig {
     pub enabled: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct UnusedDepsProviderConfig {
     pub enabled: bool,
     #[serde(default = "default_machete_command")]
     pub command: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ProvidersConfig {
     #[serde(default = "default_coverage")]
     pub coverage: CoverageProviderConfig,
@@ -44,6 +59,14 @@ fn default_coverage_command() -> String {
     "cargo-llvm-cov".to_string()
 }
 
+fn default_branch() -> bool {
+    true
+}
+
+fn default_strict_config() -> bool {
+    true
+}
+
 fn default_dead_code_rustflags() -> String {
     "-W dead_code".to_string()
 }
@@ -52,6 +75,7 @@ fn default_coverage() -> CoverageProviderConfig {
     CoverageProviderConfig {
         enabled: true,
         command: default_coverage_command(),
+        branch: default_branch(),
     }
 }
 
@@ -88,7 +112,7 @@ impl Default for ProvidersConfig {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct Thresholds {
     pub min_line_coverage: Option<f64>,
@@ -116,24 +140,55 @@ impl Default for Thresholds {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
 pub struct Config {
-    #[serde(default)]
+    /// Reject unknown TOML keys (default: true). Setting false is deprecated.
+    #[serde(default = "default_strict_config")]
+    pub strict_config: bool,
     pub diff_base: Option<String>,
-    #[serde(default)]
     pub providers: ProvidersConfig,
-    #[serde(default)]
     pub thresholds: Thresholds,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            strict_config: true,
+            diff_base: None,
+            providers: ProvidersConfig::default(),
+            thresholds: Thresholds::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct LoadedConfig {
+    pub config: Config,
+    pub source: Option<PathBuf>,
 }
 
 impl Config {
     pub fn load(path: Option<&Path>) -> Result<Self> {
-        Self::load_for_root(path, Path::new("."))
+        Ok(Self::load_for_root_with_strict(path, Path::new("."), None)?.config)
     }
 
     pub fn load_for_root(path: Option<&Path>, crate_root: &Path) -> Result<Self> {
+        Ok(Self::load_for_root_with_strict(path, crate_root, None)?.config)
+    }
+
+    pub fn load_for_root_with_strict(
+        path: Option<&Path>,
+        crate_root: &Path,
+        strict_override: Option<bool>,
+    ) -> Result<LoadedConfig> {
         if let Some(path) = path {
-            return Self::from_file(path);
+            return Self::from_file(path, strict_override)
+                .map(|(config, source)| LoadedConfig {
+                    config,
+                    source: Some(source),
+                })
+                .map_err(anyhow::Error::new);
         }
 
         let candidates = [
@@ -144,17 +199,91 @@ impl Config {
         ];
         for candidate in &candidates {
             if candidate.is_file() {
-                return Self::from_file(candidate);
+                return Self::from_file(candidate, strict_override)
+                    .map(|(config, source)| LoadedConfig {
+                        config,
+                        source: Some(source),
+                    })
+                    .map_err(anyhow::Error::new);
             }
         }
 
-        Ok(Config::default())
+        Ok(LoadedConfig {
+            config: Config::default(),
+            source: None,
+        })
     }
 
-    fn from_file(path: &Path) -> Result<Self> {
-        let content = std::fs::read_to_string(path)
-            .with_context(|| format!("failed to read config from {}", path.display()))?;
-        toml::from_str(&content)
-            .with_context(|| format!("failed to parse config from {}", path.display()))
+    pub fn from_toml_str(text: &str) -> Result<Self> {
+        Self::from_toml_str_with_strict(text, None)
     }
+
+    pub fn from_toml_str_with_strict(text: &str, strict_override: Option<bool>) -> Result<Self> {
+        parse_str(text, "<inline config>", strict_override).map_err(anyhow::Error::new)
+    }
+
+    pub fn validate(&self) -> std::result::Result<(), ConfigError> {
+        if self.thresholds.min_branch_coverage.is_some() && !self.providers.coverage.branch {
+            return Err(ConfigError(
+                "`min_branch_coverage` is set but `[providers.coverage].branch` is disabled — enable `branch = true`".to_string(),
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn to_canonical_toml(&self) -> std::result::Result<String, toml::ser::Error> {
+        let value = toml::Value::try_from(self)?;
+        toml::to_string(&value)
+    }
+
+    fn from_file(
+        path: &Path,
+        strict_override: Option<bool>,
+    ) -> std::result::Result<(Self, PathBuf), ConfigError> {
+        let content = std::fs::read_to_string(path).map_err(|e| {
+            ConfigError(format!(
+                "failed to read config from {}: {e}",
+                path.display()
+            ))
+        })?;
+        let config = parse_str(&content, &path.display().to_string(), strict_override)?;
+        let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        Ok((config, resolved))
+    }
+}
+
+fn parse_str(
+    text: &str,
+    label: &str,
+    strict_override: Option<bool>,
+) -> std::result::Result<Config, ConfigError> {
+    let value: toml::Value = toml::from_str(text)
+        .map_err(|e| ConfigError(format!("failed to parse config from {label}: {e}")))?;
+    let file_strict = value
+        .get("strict_config")
+        .and_then(toml::Value::as_bool)
+        .unwrap_or(true);
+    let strict = strict_override.unwrap_or(file_strict);
+    strict::check_tables(&value, strict)
+        .map_err(|msg| ConfigError(format!("failed to parse config from {label}: {msg}")))?;
+
+    let mut config: Config = value
+        .try_into()
+        .map_err(|e| ConfigError(format!("failed to parse config from {label}: {e}")))?;
+    if strict_override.is_some() {
+        config.strict_config = strict;
+    }
+    config
+        .validate()
+        .map_err(|e| ConfigError(format!("config validation failed for {label}: {}", e.0)))?;
+    if !config.strict_config || !file_strict {
+        eprintln!(
+            "warning: strict_config = false is deprecated (supported for one minor cycle); remove it to enable strict unknown-key validation"
+        );
+    }
+    Ok(config)
+}
+
+pub fn config_schema_json() -> std::result::Result<String, serde_json::Error> {
+    serde_json::to_string_pretty(&schemars::schema_for!(Config))
 }

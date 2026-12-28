@@ -46,6 +46,22 @@ pub struct Args {
     /// Compute line coverage on lines changed against this git ref.
     #[arg(long, value_name = "REF")]
     pub diff_base: Option<String>,
+
+    /// Reject unknown TOML keys (defaults to true; --strict-config=false opts out).
+    #[arg(long, num_args = 0..=1, default_missing_value = "true", value_name = "BOOL")]
+    pub strict_config: Option<bool>,
+
+    /// Validate and load config only, print its source path, and exit (exit 2 on error).
+    #[arg(long, conflicts_with_all = ["print_effective_config", "config_schema"])]
+    pub check_config: bool,
+
+    /// Print the fully resolved config as canonical sorted TOML and exit.
+    #[arg(long, conflicts_with = "config_schema")]
+    pub print_effective_config: bool,
+
+    /// Print the JSON Schema for rustmetrics.toml to stdout and exit.
+    #[arg(long)]
+    pub config_schema: bool,
 }
 
 impl Args {
