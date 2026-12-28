@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""Validate CI YAML examples, hook configs, issue templates, snippets, and links.
+
+Requires PyYAML (`yaml.safe_load`) plus Python stdlib (`tomllib` needs 3.11+).
+Intentionally run as a CI step (`python3 scripts/test_docs.py`), not inside
+`cargo test`, so `cargo test` on macOS needs neither PyYAML nor pip installs.
+"""
+from __future__ import annotations
+
+import pathlib
+import re
+import subprocess
+import sys
+import tomllib
+
+import yaml
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+FAQ_QUESTION = (
+    "How do I make Claude Code / Codex / Cursor fix coverage and dead-code "
+    "failures automatically without weakening gates?"
+)
+VALID_FORM_TYPES = {"markdown", "input", "textarea", "dropdown", "checkboxes"}
+ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
+
+
+def extract_yaml_blocks(text: str) -> list[str]:
+    return re.findall(r"```yaml\s*\n(.*?)```", text, flags=re.S)
+
+
+def check_ci_yaml_blocks() -> None:
+    ci_dir = ROOT / "docs" / "ci"
+    docs = sorted(ci_dir.glob("*.md"))
+    expected = {
+        "github-actions.md",
+        "gitlab-ci.md",
+        "azure-pipelines.md",
+        "circleci.md",
+        "jenkins.md",
+        "local-hooks.md",
+    }
+    assert expected.issubset({p.name for p in docs}), f"missing docs/ci guides: {docs}"
+    total = 0
+    for doc in docs:
+        blocks = extract_yaml_blocks(doc.read_text(encoding="utf-8"))
+        if doc.name not in ("local-hooks.md", "jenkins.md"):
+            assert blocks, f"{doc.name}: expected at least one ```yaml block"
+        if doc.name == "jenkins.md":
+            assert "```groovy" in doc.read_text(encoding="utf-8"), "jenkins.md needs groovy pipeline block"
+        for idx, block in enumerate(blocks):
+            parsed = yaml.safe_load(block)
+            assert isinstance(parsed, (dict, list)) and parsed, (
+                f"{doc.name} yaml block #{idx} parsed empty or non-collection: {parsed!r}"
+            )
+        total += len(blocks)
+    assert total >= 8, f"expected >= 8 yaml blocks across docs/ci, got {total}"
+    print(f"ok: {total} YAML blocks parsed via yaml.safe_load across docs/ci/*.md")
+
+    gh = (ci_dir / "github-actions.md").read_text(encoding="utf-8")
+    assert "merge_group:" in gh and "fail-on-violation" in gh
+    gl_blocks = extract_yaml_blocks((ci_dir / "gitlab-ci.md").read_text(encoding="utf-8"))
+    first_gl = gl_blocks[0]
+    assert first_gl.index("git fetch") < first_gl.index("--diff-base"), (
+        "gitlab-ci.md before_script must git fetch target branch before --diff-base in script"
+    )
+    gl = (ci_dir / "gitlab-ci.md").read_text(encoding="utf-8")
+    assert "CI_MERGE_REQUEST_TARGET_BRANCH_NAME" in gl and "GIT_DEPTH" in gl
+
+
+def check_precommit_and_lefthook() -> None:
+    hooks = yaml.safe_load((ROOT / ".pre-commit-hooks.yaml").read_text(encoding="utf-8"))
+    assert isinstance(hooks, list) and hooks, ".pre-commit-hooks.yaml must be a non-empty list"
+    by_id = {h["id"]: h for h in hooks}
+    assert {"rustmetrics-fast", "rustmetrics-full"}.issubset(by_id), f"bad hook ids: {list(by_id)}"
+    for hook in hooks:
+        assert hook.get("pass_filenames") is False, f"{hook['id']} must set pass_filenames: false"
+        assert hook.get("language") == "rust", f"{hook['id']} should use language: rust"
+        assert isinstance(hook.get("entry"), str) and "rustmetrics" in hook["entry"]
+    assert "--no-coverage" in by_id["rustmetrics-fast"]["entry"]
+
+    for rel in ("examples/lefthook.yml", "examples/hooks/lefthook.yml"):
+        cfg = yaml.safe_load((ROOT / rel).read_text(encoding="utf-8"))
+        assert isinstance(cfg, dict) and "pre-commit" in cfg and "pre-push" in cfg, rel
+        for stage in ("pre-commit", "pre-push"):
+            commands = cfg[stage].get("commands", {})
+            assert commands, f"{rel}: {stage} has no commands"
+
+
+def check_issue_templates() -> None:
+    tpl_dir = ROOT / ".github" / "ISSUE_TEMPLATE"
+    config = yaml.safe_load((tpl_dir / "config.yml").read_text(encoding="utf-8"))
+    assert config.get("blank_issues_enabled") is False
+    assert isinstance(config.get("contact_links"), list) and config["contact_links"]
+
+    bug = yaml.safe_load((tpl_dir / "bug_report.yml").read_text(encoding="utf-8"))
+    feature = yaml.safe_load((tpl_dir / "feature_request.yml").read_text(encoding="utf-8"))
+    for name, form in (("bug_report.yml", bug), ("feature_request.yml", feature)):
+        assert isinstance(form.get("name"), str) and form["name"]
+        assert isinstance(form.get("description"), str) and form["description"]
+        body = form.get("body")
+        assert isinstance(body, list) and len(body) >= 4, f"{name}: body list missing/short"
+        seen_ids: set[str] = set()
+        for item in body:
+            assert item.get("type") in VALID_FORM_TYPES, f"{name}: bad type {item.get('type')}"
+            attrs = item.get("attributes", {})
+            if item["type"] == "markdown":
+                continue
+            item_id = item.get("id", "")
+            assert ID_RE.match(item_id), f"{name}: invalid id {item_id!r}"
+            assert item_id not in seen_ids, f"{name}: duplicate id {item_id!r}"
+            seen_ids.add(item_id)
+            assert isinstance(attrs.get("label"), str) and attrs["label"], f"{name} {item_id} label"
+        if name == "bug_report.yml":
+            required_ids = {"version", "os", "install_method", "config", "repro", "expected", "actual"}
+            assert required_ids.issubset(seen_ids), f"bug form missing ids: {required_ids - seen_ids}"
+        else:
+            assert {"problem", "solution"}.issubset(seen_ids), "feature form needs problem/solution"
+    print("ok: pre-commit hooks, lefthook configs, and GitHub issue forms validated")
+
+
+def check_workflow_and_cursor() -> None:
+    wf = yaml.safe_load((ROOT / ".github" / "workflows" / "rustmetrics.yml").read_text(encoding="utf-8"))
+    jobs = wf.get("jobs")
+    assert isinstance(jobs, dict), "rustmetrics.yml jobs missing"
+    assert jobs["test"]["name"] == "Format, clippy, and tests"
+    assert jobs["test"]["runs-on"] == "ubuntu-latest"
+    msrv = jobs.get("msrv")
+    assert isinstance(msrv, dict) and msrv.get("runs-on") == "ubuntu-latest"
+    msrv_runs = "\n".join(str(s.get("run", "")) for s in msrv.get("steps", []))
+    assert "1.90" in msrv_runs and "cargo +1.90 check --workspace --all-targets --locked" in msrv_runs
+    test_runs = "\n".join(str(s.get("run", "")) for s in jobs["test"]["steps"])
+    for needle in (
+        "bash examples/run-all.sh",
+        "bash scripts/test_examples_stub.sh",
+        "python3 scripts/test_docs.py",
+    ):
+        assert needle in test_runs, f"test job missing step command: {needle}"
+
+    mdc = (ROOT / "docs" / "agents" / "snippets" / ".cursor" / "rules" / "rustmetrics.mdc").read_text(
+        encoding="utf-8"
+    )
+    assert mdc.startswith("---\n")
+    frontmatter = mdc.split("---\n", 2)[1]
+    fm = yaml.safe_load(frontmatter)
+    assert isinstance(fm.get("description"), str) and fm["description"]
+    assert fm.get("globs") == ["**/*.rs"], f"bad cursor globs: {fm.get('globs')!r}"
+    assert fm.get("alwaysApply") is False, f"alwaysApply must be false: {fm.get('alwaysApply')!r}"
+    print("ok: workflow jobs (test/msrv names, ubuntu-latest, commands) and Cursor frontmatter")
+
+
+def check_snippets_and_toml() -> None:
+    subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "generate_agent_snippets.py"), "--check"],
+        check=True,
+    )
+    claude = (ROOT / "docs" / "agents" / "snippets" / "CLAUDE.md.snippet").read_text(encoding="utf-8")
+    agents = (ROOT / "docs" / "agents" / "snippets" / "AGENTS.md.snippet").read_text(encoding="utf-8")
+    assert claude == agents, "CLAUDE.md.snippet and AGENTS.md.snippet must be identical"
+
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for block in re.findall(r"```toml\s*\n(.*?)```", readme, flags=re.S):
+        tomllib.loads(block)
+    for link in (
+        "docs/agents/snippets/CLAUDE.md.snippet",
+        "docs/agents/snippets/AGENTS.md.snippet",
+        "docs/agents/snippets/.cursor/rules/rustmetrics.mdc",
+        "docs/agents/README.md",
+        "examples/README.md",
+        "examples/agent-loop.sh",
+        "examples/pre-commit.sh",
+        "examples/pre-push.sh",
+        "examples/lefthook.yml",
+        ".pre-commit-hooks.yaml",
+        "docs/ci/github-actions.md",
+        "docs/ci/gitlab-ci.md",
+        "docs/ci/azure-pipelines.md",
+        "docs/ci/circleci.md",
+        "docs/ci/jenkins.md",
+        "docs/ci/local-hooks.md",
+    ):
+        assert link in readme, f"README.md missing link to {link}"
+    assert "MSRV is `1.90`" in readme
+
+    cargo_toml = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
+    assert cargo_toml["package"].get("rust-version") == "1.90", cargo_toml["package"].get("rust-version")
+    for name in ("greenfield", "brownfield-ratchet", "monorepo-overrides", "llm-loop"):
+        ex_toml = tomllib.loads((ROOT / "examples" / name / "Cargo.toml").read_text(encoding="utf-8"))
+        assert "workspace" in ex_toml, f"examples/{name}/Cargo.toml missing [workspace]"
+        assert (ROOT / "examples" / name / "src" / "main.rs").is_file(), f"{name} missing src/main.rs"
+    print("ok: snippets generator --check, README links/TOML blocks, Cargo MSRV, example manifests")
+
+
+def check_site_and_shell() -> None:
+    html = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+    assert "<section id=\"agents\">" in html, "docs/index.html missing <section id=\"agents\">"
+    for needle in (
+        'id="agent-snippet-claude"',
+        'data-copy="agent-snippet-claude"',
+        'id="agent-snippet-agents"',
+        'data-copy="agent-snippet-agents"',
+        'id="agent-snippet-cursor"',
+        'data-copy="agent-snippet-cursor"',
+        "copy-btn",
+        "docs/ci/gitlab-ci.md",
+        "docs/ci/azure-pipelines.md",
+        "docs/ci/circleci.md",
+        "docs/ci/jenkins.md",
+        "docs/ci/local-hooks.md",
+        FAQ_QUESTION,
+        "How do I make Claude Code / Codex / Cursor",
+    ):
+        assert needle in html, f"docs/index.html missing {needle!r}"
+    assert "__AGENT_CLAUDE_SNIPPET__" not in html, "unreplaced snippet placeholder in index.html"
+
+    for script_dir in ("examples", "scripts"):
+        for sh in sorted((ROOT / script_dir).rglob("*.sh")):
+            subprocess.run(["bash", "-n", str(sh)], check=True)
+    print("ok: generated site #agents section, FAQ, CI links, and bash -n on all .sh scripts")
+
+
+def main() -> int:
+    check_ci_yaml_blocks()
+    check_precommit_and_lefthook()
+    check_issue_templates()
+    check_workflow_and_cursor()
+    check_snippets_and_toml()
+    check_site_and_shell()
+    print("scripts/test_docs.py: ALL CHECKS PASSED")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

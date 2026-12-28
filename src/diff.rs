@@ -121,6 +121,51 @@ pub fn compute_from_texts(base_ref: &str, diff_text: &str, lcov_text: &str) -> D
     }
 }
 
+fn is_missing_ref_stderr(stderr: &str) -> bool {
+    let lower = stderr.to_ascii_lowercase();
+    [
+        "bad revision",
+        "unknown revision",
+        "bad object",
+        "not found",
+        "could not parse object",
+        "ambiguous argument",
+        "invalid symmetric difference",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
+}
+
+fn branch_for_fetch_hint(base_ref: &str) -> String {
+    let without_remote_refs = base_ref.strip_prefix("refs/remotes/").unwrap_or(base_ref);
+    without_remote_refs
+        .strip_prefix("origin/")
+        .unwrap_or(without_remote_refs)
+        .to_string()
+}
+
+fn is_full_hex_sha(s: &str) -> bool {
+    s.len() == 40 && s.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// Format a failed `git diff` error, appending shallow-clone remediation when the base ref is missing.
+pub fn format_git_diff_error(base_ref: &str, stderr: &str, ref_missing: bool) -> String {
+    let mut msg = format!("git diff against '{base_ref}' failed: {}", stderr.trim());
+    if !ref_missing && !is_missing_ref_stderr(stderr) {
+        return msg;
+    }
+    let branch = branch_for_fetch_hint(base_ref);
+    msg.push_str(&format!(
+        "\nref '{base_ref}' not found; in shallow CI clones run: git fetch --depth=... origin {branch} (or git fetch --unshallow, or set diff_base to a fetched ref). In GitHub Actions set actions/checkout fetch-depth: 0."
+    ));
+    if !is_full_hex_sha(&branch) {
+        msg.push_str(&format!(
+            " On single-branch checkouts where `git fetch origin {branch}` leaves `origin/{branch}` missing, run: git fetch --depth=100 origin +refs/heads/{branch}:refs/remotes/origin/{branch}."
+        ));
+    }
+    msg
+}
+
 fn ref_exists(crate_root: &Path, git_ref: &str) -> bool {
     Command::new("git")
         .args(["rev-parse", "--verify", "--quiet", git_ref])
@@ -170,10 +215,9 @@ pub fn collect(crate_root: &Path, base_ref: &str, coverage_command: &str) -> Res
         .output()
         .context("failed to run git diff for diff coverage")?;
     if !diff_out.status.success() {
-        anyhow::bail!(
-            "git diff against '{base_ref}' failed: {}",
-            String::from_utf8_lossy(&diff_out.stderr).trim()
-        );
+        let stderr = String::from_utf8_lossy(&diff_out.stderr);
+        let ref_missing = !ref_exists(crate_root, base_ref);
+        anyhow::bail!(format_git_diff_error(base_ref, &stderr, ref_missing));
     }
 
     let mut cov_cmd = if coverage_command == "cargo-llvm-cov" {

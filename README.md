@@ -165,11 +165,52 @@ steps:
 
 With a `rustmetrics.toml` that sets `min_diff_coverage = 0.80` and `max_unused_deps = 0` (and `[providers.unused_deps] enabled = true`), this gate runs automatically on every PR.
 
+### CI recipes for GitHub, GitLab, Azure, CircleCI, Jenkins, and local hooks
+
+Copy-paste recipes with valid YAML, shallow-clone fetch fixes, merge-queue support, and local hook tiers:
+
+- [GitHub Actions (`docs/ci/github-actions.md`)](docs/ci/github-actions.md) — fork-safe PRs, `merge_group`, concurrency cancellation, and `fail-on-violation` vs tool errors.
+- [GitLab CI (`docs/ci/gitlab-ci.md`)](docs/ci/gitlab-ci.md) — MR pipelines, JUnit reports, and explicit target-branch fetch (`GIT_DEPTH`).
+- [Azure Pipelines (`docs/ci/azure-pipelines.md`)](docs/ci/azure-pipelines.md) — `PublishTestResults@2` and HTML artifacts.
+- [CircleCI (`docs/ci/circleci.md`)](docs/ci/circleci.md) — `store_test_results` and `store_artifacts`.
+- [Jenkins (`docs/ci/jenkins.md`)](docs/ci/jenkins.md) — JUnit / `xunit` post-build publishing and credentials-free binary install.
+- [Local git hook tiers (`docs/ci/local-hooks.md`)](docs/ci/local-hooks.md) — manual `.git/hooks`, Lefthook, pre-commit framework, and why server-side branch rules are the real enforcement boundary.
+
+Junit/XML publishing recipes reference `--format junit` from issue #45; on `v0.2.1` use `--format html --output report.html` and exit-code gating as noted in each guide. Runnable scenario crates and an end-to-end runner live in [`examples/README.md`](examples/README.md) (`bash examples/run-all.sh`).
+
+### Minimum Supported Rust Version (MSRV) policy
+
+MSRV is `1.90`, bumped at most in minor releases with a release-note callout; toolchain stable only (no nightly features required).
+
+- Declared via `rust-version = "1.90"` in `Cargo.toml` and verified by the CI `msrv` job (`MSRV (Rust 1.90)` on `ubuntu-latest`), which runs `cargo +1.90 check --workspace --all-targets --locked` so dev-dependency MSRV drift is caught too.
+- On stable Rust `clippy::incompatible_msrv` also flags std APIs newer than `rust-version` during `cargo clippy`.
+- Branch protection: ruleset `protect-main` currently requires the exact status check contexts `Format, clippy, and tests`, `Self-check via composite action`, and `rustmetrics/self-report`. We recommend adding `MSRV (Rust 1.90)` to the required check contexts so MSRV regressions block merges automatically (owner ruleset change).
+
+### AI coding agents and local git hooks
+
+Official copy-paste instructions and bounded loop scripts keep coding agents fixing Rust quality-gate findings without lowering thresholds or adding `#[allow]` suppressions. Full guide: [`docs/agents/README.md`](docs/agents/README.md).
+
+Verbatim agent config snippets (generated from one source of truth via `python3 scripts/generate_agent_snippets.py`):
+
+- Claude Code: [`docs/agents/snippets/CLAUDE.md.snippet`](docs/agents/snippets/CLAUDE.md.snippet)
+- Codex / AGENTS.md-aware agents: [`docs/agents/snippets/AGENTS.md.snippet`](docs/agents/snippets/AGENTS.md.snippet)
+- Cursor rule (copy to `.cursor/rules/rustmetrics.mdc`): [`docs/agents/snippets/.cursor/rules/rustmetrics.mdc`](docs/agents/snippets/.cursor/rules/rustmetrics.mdc)
+
+Closed-loop script and two-tier local hooks:
+
+- Bounded agent loop (`0` pass, `1` retry up to `MAX_ITERATIONS` default 3, fail-fast `2`/`3`/`4`, one-line harness status): [`examples/agent-loop.sh`](examples/agent-loop.sh)
+- Fast pre-commit gate (`--no-coverage`): [`examples/pre-commit.sh`](examples/pre-commit.sh)
+- Full pre-push gate (`--diff-base origin/main`): [`examples/pre-push.sh`](examples/pre-push.sh)
+- Lefthook example: [`examples/lefthook.yml`](examples/lefthook.yml) (thin wrappers in `examples/hooks/`)
+- pre-commit.com framework hook definitions (`rustmetrics-fast`, `rustmetrics-full` with `language: rust` and `pass_filenames: false`): [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml)
+
+See [GitHub Pages `#agents`](https://kevincouton.github.io/rustmetrics/#agents) for copy-button snippets and runnable scenarios in [`examples/README.md`](examples/README.md).
+
 ### CI on `kevincouton/rustmetrics` itself
 
 This repository uses both:
 
-1. **GitHub Actions on GitHub-hosted runners** (`.github/workflows/rustmetrics.yml`): a `metrics` job runs the composite action with `version: source` to self-gate the checkout; `test` runs `cargo fmt --check`, `cargo clippy -D warnings`, and `cargo test --workspace` on `ubuntu-latest` and `macos-latest`; `site` runs `python3 scripts/test_site.py`; `deny` runs `cargo-deny`; `zizmor` audits workflows and `action.yml`. Tag pushes (`v*`) trigger `.github/workflows/release.yml` to build, checksum-verify, and attach all four prebuilt target archives to the GitHub Release. No self-hosted runner is attached.
+1. **GitHub Actions on GitHub-hosted runners** (`.github/workflows/rustmetrics.yml`): a `metrics` job runs the composite action with `version: source` to self-gate the checkout; `test` runs `cargo fmt --check`, `cargo clippy -D warnings`, and `cargo test --workspace` on `ubuntu-latest` plus `python3 scripts/test_docs.py` and `bash examples/run-all.sh` (after stub verification), `test-macos` runs formatting, clippy, and `cargo test --workspace` on `macos-26-intel`, and `msrv` runs `cargo +1.90 check --workspace --all-targets --locked` on `ubuntu-latest`; `site` runs `python3 scripts/test_site.py`; `deny` runs `cargo-deny`; `zizmor` audits workflows and `action.yml`. Tag pushes (`v*`) trigger `.github/workflows/release.yml` to build, checksum-verify, and attach all four prebuilt target archives to the GitHub Release. No self-hosted runner is attached.
 2. **A nightly systemd timer on `myserver`** (`scripts/ci/self-report-cron.sh` via `scripts/ci/self-report.sh --publish`): runs in a dedicated clone under `flock` with `CARGO_BUILD_JOBS=2`, refreshes `docs/report.json`, `docs/report.html`, badges, and the Pages site, commits them, and posts a GitHub commit status with context `rustmetrics/self-report` pointing to `https://kevincouton.github.io/rustmetrics/report.html`. `docs/badge.json` powers the shields.io endpoint badge.
 
 ## How dead-code detection works (and its cost)
