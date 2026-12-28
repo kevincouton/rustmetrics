@@ -1,5 +1,6 @@
 pub mod coverage;
 pub mod dead_code;
+pub mod exec;
 pub mod function_size;
 pub mod unused_deps;
 
@@ -29,6 +30,12 @@ pub enum MetricError {
     },
     #[error("tool `{tool}` is not installed")]
     ToolNotFound { tool: String },
+    #[error("provider `{provider}` exceeded timeout of {timeout_secs}s")]
+    Timeout { provider: String, timeout_secs: u64 },
+    #[error(
+        "neither `{tool}` nor `cargo machete` fallback is available; install cargo-machete with `cargo install --locked cargo-machete` OR run with `--no-unused-deps` (or disable `[providers.unused_deps]`)"
+    )]
+    MacheteNotFound { tool: String },
 }
 
 #[derive(Debug)]

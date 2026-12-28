@@ -8,12 +8,33 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "providers",
     "thresholds",
     "exit_codes",
+    "cargo",
 ];
 const PROVIDER_KEYS: &[&str] = &["coverage", "dead_code", "function_size", "unused_deps"];
-const COVERAGE_KEYS: &[&str] = &["enabled", "command", "branch"];
-const DEAD_CODE_KEYS: &[&str] = &["enabled", "rustflags"];
+const COVERAGE_KEYS: &[&str] = &[
+    "enabled",
+    "command",
+    "command_argv",
+    "extra_args",
+    "timeout_secs",
+    "branch",
+];
+const DEAD_CODE_KEYS: &[&str] = &[
+    "enabled",
+    "rustflags",
+    "command_argv",
+    "extra_args",
+    "timeout_secs",
+];
 const FUNCTION_SIZE_KEYS: &[&str] = &["enabled"];
-const UNUSED_DEPS_KEYS: &[&str] = &["enabled", "command"];
+const UNUSED_DEPS_KEYS: &[&str] = &[
+    "enabled",
+    "command",
+    "command_argv",
+    "extra_args",
+    "timeout_secs",
+];
+const CARGO_KEYS: &[&str] = &["offline", "frozen", "extra_args"];
 const EXIT_CODES_KEYS: &[&str] = &["mode"];
 const THRESHOLD_KEYS: &[&str] = &[
     "min_line_coverage",
@@ -35,6 +56,7 @@ const KNOWN_TABLES: &[&str] = &[
     "providers.unused_deps",
     "thresholds",
     "exit_codes",
+    "cargo",
 ];
 
 fn keys_for_table(table: &str) -> &'static [&'static str] {
@@ -47,6 +69,7 @@ fn keys_for_table(table: &str) -> &'static [&'static str] {
         "providers.unused_deps" => UNUSED_DEPS_KEYS,
         "exit_codes" => EXIT_CODES_KEYS,
         "thresholds" => THRESHOLD_KEYS,
+        "cargo" => CARGO_KEYS,
         _ => &[],
     }
 }
@@ -219,6 +242,7 @@ mod tests {
             ),
             ("thresholds", schema_property_keys::<Thresholds>()),
             ("exit_codes", schema_property_keys::<ExitCodesConfig>()),
+            ("cargo", schema_property_keys::<CargoConfig>()),
         ];
         for (table, schema_keys) in cases {
             let strict_keys: BTreeSet<String> = keys_for_table(table)
