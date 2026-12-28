@@ -52,6 +52,10 @@ pub struct Args {
     #[arg(long, num_args = 0..=1, default_missing_value = "true", value_name = "BOOL")]
     pub strict_config: Option<bool>,
 
+    /// Continue running remaining providers on failure, emitting partial results and errors[].
+    #[arg(long)]
+    pub partial_on_error: bool,
+
     /// Validate and load config only, print its source path, and exit (exit 2 on error).
     #[arg(long, conflicts_with_all = ["print_effective_config", "config_schema"])]
     pub check_config: bool,

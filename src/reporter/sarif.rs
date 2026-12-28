@@ -19,7 +19,7 @@ const RULE_IDS: [&str; 10] = [
 ];
 
 fn rules() -> Vec<Value> {
-    RULE_IDS
+    let mut rules: Vec<Value> = RULE_IDS
         .iter()
         .map(|id| {
             json!({
@@ -27,7 +27,14 @@ fn rules() -> Vec<Value> {
                 "shortDescription": { "text": format!("rustmetrics {id} check") }
             })
         })
-        .collect()
+        .collect();
+    // #42 minimal provider_error rule so `ruleId` references are self-contained.
+    // #44 B2a-2 extends rules/locations below (helpUri, fingerprints, etc.).
+    rules.push(json!({
+        "id": "provider_error",
+        "shortDescription": { "text": "rustmetrics provider error (partial run — unevaluated gates)" }
+    }));
+    rules
 }
 
 fn uri(path: &Path) -> String {
@@ -114,11 +121,37 @@ fn unused_dep_results(report: &Report) -> Vec<Value> {
         .collect()
 }
 
+// #44 B2a-2 extends rules/locations below (partialFingerprints, helpUri, file/line).
+fn render_error_results(report: &Report) -> Vec<Value> {
+    report
+        .errors
+        .iter()
+        .map(|e| {
+            let gates = if e.affected_thresholds.is_empty() {
+                "none configured".to_string()
+            } else {
+                e.affected_thresholds.join(", ")
+            };
+            json!({
+                "ruleId": "provider_error",
+                "level": "error",
+                "message": {
+                    "text": format!(
+                        "provider `{}` failed (kind {}, tool {}): {}. Remediation: {}. Unevaluated thresholds: {}",
+                        e.provider, e.kind, e.tool, e.message, e.remediation, gates
+                    )
+                }
+            })
+        })
+        .collect()
+}
+
 impl Reporter for SarifReporter {
     fn render(&self, report: &Report) -> String {
         let mut results = dead_results(report);
         results.extend(unused_dep_results(report));
         results.extend(violation_results(report));
+        results.extend(render_error_results(report));
 
         let sarif = json!({
             "$schema": "https://json.schemastore.org/sarif-2.1.0.json",

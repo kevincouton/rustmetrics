@@ -40,6 +40,9 @@ fn coverage_cards(report: &Report) -> String {
             cards.push(card("Branch coverage", &branch));
             cards.push(card("Function coverage", &func));
         }
+        None if crate::partial::provider_failed(report, "coverage") => {
+            cards.push(card("Coverage", "unevaluated"));
+        }
         None => cards.push(card("Coverage", "skipped")),
     }
     if let Some(dc) = &report.diff_coverage {
@@ -52,17 +55,28 @@ fn coverage_cards(report: &Report) -> String {
             &format!("{} / {}", dc.lines_covered, dc.lines_changed),
         ));
     }
-    cards.push(card("Dead-code items", &report.dead_code.len().to_string()));
-    cards.push(card(
-        "Unused dependencies",
-        &report.unused_deps.len().to_string(),
-    ));
+    let dead_val = if crate::partial::provider_failed(report, "dead_code") {
+        "n/a (provider failed)".to_string()
+    } else {
+        report.dead_code.len().to_string()
+    };
+    cards.push(card("Dead-code items", &dead_val));
+    let deps_val = if crate::partial::provider_failed(report, "unused_deps") {
+        "n/a (provider failed)".to_string()
+    } else {
+        report.unused_deps.len().to_string()
+    };
+    cards.push(card("Unused dependencies", &deps_val));
     cards.push(card("Functions", &report.function_sizes.len().to_string()));
     cards.join("")
 }
 
 fn violations_block(report: &Report) -> String {
     if report.threshold_violations.is_empty() {
+        if !report.errors.is_empty() {
+            return "<p class=\"muted\">No measured violations — affected gates were left unevaluated due to provider errors above.</p>"
+                .to_string();
+        }
         return "<p class=\"muted\">None — all configured thresholds passed.</p>".to_string();
     }
     let rows: Vec<String> = report
@@ -148,23 +162,70 @@ fn function_rows(report: &Report) -> String {
         .join("")
 }
 
+fn errors_section(report: &Report) -> String {
+    if report.errors.is_empty() {
+        return String::new();
+    }
+    let rows: String = report
+        .errors
+        .iter()
+        .map(|e| {
+            let gates = if e.affected_thresholds.is_empty() {
+                "none configured".to_string()
+            } else {
+                e.affected_thresholds.join(", ")
+            };
+            format!(
+                "<tr><td><code>{}</code></td><td><code>{}</code></td><td><code>{}</code></td><td>{}</td><td>{}</td><td><code>{}</code></td></tr>",
+                esc(&e.provider),
+                esc(&e.kind),
+                esc(&e.tool),
+                esc(&e.message),
+                esc(&e.remediation),
+                esc(&gates)
+            )
+        })
+        .collect();
+    format!(
+        "<h2>Errors — partial results ({n})</h2><p><strong>PARTIAL RESULTS:</strong> provider failures left the listed thresholds unevaluated (never treated as passing).</p><table><thead><tr><th>Provider</th><th>Kind</th><th>Tool</th><th>Message</th><th>Remediation</th><th>Unevaluated thresholds</th></tr></thead><tbody>{rows}</tbody></table>",
+        n = report.errors.len()
+    )
+}
+
+fn status_banner(report: &Report) -> (&'static str, String) {
+    let errors = report.errors.len();
+    let violations = report.threshold_violations.len();
+    if errors > 0 && violations > 0 {
+        return (
+            "fail",
+            format!("FAIL — {violations} threshold violation(s), {errors} provider error(s) (partial results)"),
+        );
+    }
+    if errors > 0 {
+        return (
+            "fail",
+            format!(
+                "ERROR — partial results: {errors} provider error(s); affected gates unevaluated"
+            ),
+        );
+    }
+    if violations == 0 {
+        (
+            "pass",
+            "PASS — all configured thresholds satisfied".to_string(),
+        )
+    } else {
+        (
+            "fail",
+            format!("FAIL — {violations} threshold violation(s)"),
+        )
+    }
+}
+
 impl Reporter for HtmlReporter {
     fn render(&self, report: &Report) -> String {
         let template = include_str!("report_template.html");
-        let (status_class, status_text) = if report.threshold_violations.is_empty() {
-            (
-                "pass",
-                "PASS — all configured thresholds satisfied".to_string(),
-            )
-        } else {
-            (
-                "fail",
-                format!(
-                    "FAIL — {} threshold violation(s)",
-                    report.threshold_violations.len()
-                ),
-            )
-        };
+        let (status_class, status_text) = status_banner(report);
         template
             .replace(
                 "__CRATE_ROOT__",
@@ -173,6 +234,7 @@ impl Reporter for HtmlReporter {
             .replace("__STATUS_CLASS__", status_class)
             .replace("__STATUS_TEXT__", &esc(&status_text))
             .replace("__COVERAGE_CARDS__", &coverage_cards(report))
+            .replace("__ERRORS_SECTION__", &errors_section(report))
             .replace("__VIOLATIONS_BLOCK__", &violations_block(report))
             .replace("__DEAD_COUNT__", &report.dead_code.len().to_string())
             .replace("__DEAD_ROWS__", &dead_rows(report))

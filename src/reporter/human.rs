@@ -3,10 +3,40 @@ use crate::reporter::Reporter;
 
 pub struct HumanReporter;
 
+fn errors_block(report: &Report) -> Vec<String> {
+    if report.errors.is_empty() {
+        return Vec::new();
+    }
+    let mut out = vec![
+        String::new(),
+        "Errors (incomplete results — provider failures; affected gates unevaluated)".to_string(),
+    ];
+    for e in &report.errors {
+        out.push(format!(
+            "  {} [{}] (tool {}): {}",
+            e.provider, e.kind, e.tool, e.message
+        ));
+        out.push(format!("    Remediation: {}", e.remediation));
+        let gates = if e.affected_thresholds.is_empty() {
+            "none configured".to_string()
+        } else {
+            e.affected_thresholds.join(", ")
+        };
+        out.push(format!("    Unevaluated thresholds: {gates}"));
+    }
+    out
+}
+
 impl Reporter for HumanReporter {
     fn render(&self, report: &Report) -> String {
         let mut lines = Vec::new();
         lines.push(format!("Crate: {}", report.crate_root.display()));
+        if !report.errors.is_empty() {
+            lines.push(format!(
+                "PARTIAL RESULTS — {} provider error(s); affected gates unevaluated",
+                report.errors.len()
+            ));
+        }
         lines.push(String::new());
 
         lines.push("Coverage".to_string());
@@ -17,6 +47,9 @@ impl Reporter for HumanReporter {
                 c.lines_covered,
                 c.lines_total
             )),
+            None if crate::partial::provider_failed(report, "coverage") => {
+                lines.push("  (unevaluated — coverage provider failed)".to_string());
+            }
             None => lines.push("  (skipped)".to_string()),
         }
         lines.push(String::new());
@@ -86,6 +119,7 @@ impl Reporter for HumanReporter {
             }
         }
 
+        lines.extend(errors_block(report));
         lines.join("\n")
     }
 }

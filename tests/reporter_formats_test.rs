@@ -1,5 +1,5 @@
 use rustmetrics::model::{
-    CoverageSummary, DeadCodeItem, FunctionMetric, Report, ThresholdViolation,
+    CoverageSummary, DeadCodeItem, FunctionMetric, ProviderErrorInfo, Report, ThresholdViolation,
 };
 use rustmetrics::reporter::{is_supported_format, reporter_for};
 
@@ -111,6 +111,59 @@ fn html_reporter_handles_skipped_coverage() {
     let out = reporter_for("html").render(&report);
     assert!(out.contains("PASS"));
     assert!(out.contains("skipped"));
+}
+
+#[test]
+fn reporters_render_partial_errors_and_escape_html_and_pipes() {
+    let mut report = Report::new(PathBuf::from("/tmp/partial"));
+    report.errors.push(ProviderErrorInfo {
+        provider: "unused_deps".into(),
+        kind: "tool_not_found".into(),
+        tool: "cargo-machete".into(),
+        message: "tool `<script>` is missing | yes".into(),
+        remediation: "install `cargo-machete` or pass --no-unused-deps".into(),
+        affected_thresholds: vec!["max_unused_deps".into()],
+    });
+
+    let clean = Report::new(PathBuf::from("/tmp/clean"));
+    assert!(!reporter_for("human")
+        .render(&clean)
+        .contains("Errors (incomplete"));
+    assert!(!reporter_for("markdown")
+        .render(&clean)
+        .contains("Errors — partial"));
+    assert!(!reporter_for("html")
+        .render(&clean)
+        .contains("Errors — partial"));
+    let clean_sarif: serde_json::Value =
+        serde_json::from_str(&reporter_for("sarif").render(&clean)).unwrap();
+    assert!(clean_sarif["runs"][0]["results"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+
+    let human = reporter_for("human").render(&report);
+    assert!(human.contains("PARTIAL RESULTS"));
+    assert!(human.contains("max_unused_deps"));
+    assert!(human.contains("Remediation:"));
+
+    let md = reporter_for("markdown").render(&report);
+    assert!(md.contains("PARTIAL / INCOMPLETE"));
+    assert!(md.contains("is missing \\| yes"), "{md}");
+    assert!(md.contains("max_unused_deps"));
+    assert!(!md.contains("| Branch coverage"));
+
+    let html = reporter_for("html").render(&report);
+    assert!(html.contains("Errors — partial results"));
+    assert!(html.contains("&lt;script&gt;"));
+    assert!(!html.contains("tool `<script>`"));
+
+    let sarif: serde_json::Value =
+        serde_json::from_str(&reporter_for("sarif").render(&report)).unwrap();
+    let results = sarif["runs"][0]["results"].as_array().unwrap();
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0]["ruleId"], "provider_error");
+    assert_eq!(results[0]["level"], "error");
 }
 
 #[test]

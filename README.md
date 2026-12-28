@@ -73,6 +73,7 @@ Common flags:
 | `--no-dead-code` | Skip the dead-code provider. |
 | `--no-function-size` | Skip the function-size provider. |
 | `--strict-config[=<BOOL>]` | Reject unknown TOML keys (default: `true`; `--strict-config=false` temporarily ignores them with a deprecation warning). |
+| `--partial-on-error` | Keep running other providers when one fails and emit partial results plus `errors[]` (default: off / fail-fast exit `3`). Enables `[runner].partial_on_error` (CLI flag wins over `partial_on_error = false` in file). |
 | `--check-config` | Load and validate config only (zero subprocesses), print the resolved source path, and exit. |
 | `--print-effective-config` | Print the fully resolved `Config` as canonical TOML (sorted keys) to stdout and exit. |
 | `--config-schema` | Print the JSON Schema for `rustmetrics.toml` to stdout and exit (for editor autocomplete). |
@@ -94,7 +95,44 @@ In the default `standard` mode (`v0.3.0` and later), rustmetrics uses distinct e
 
 Clap's own argument parser rejects unknown flags and invalid `--exit-code-mode` values with exit code `2` before config loads. Unsupported `--format` values (for example `--format xml`) are validated in code and also exit `2` in standard mode. Config errors include TOML syntax errors, unknown or misplaced keys, invalid threshold ranges (`*_coverage` outside `0.0..=1.0`), `min_branch_coverage` with `branch = false`, and `diff_base` set while `providers.coverage.enabled = false`. Tool failures (`3`) include missing or non-zero provider binaries, failing `cargo check` / `cargo llvm-cov`, and `git diff` against a nonexistent ref. Fail-closed gates from #27 (for example `min_branch_coverage` set when `branch_rate` is `None`/`n/a`) are threshold violations and exit `1`, because the report was produced.
 
-Precedence rule (also used with `--partial-on-error` when added in Wave B): if any configured threshold failed → exit `1`; otherwise if any provider failed (leaving a configured gate unevaluated) → exit `3` (or `4` for timeout). Rustmetrics never returns `0` when a configured gate could not be evaluated.
+Precedence rule for provider failures: if any configured threshold failed (including fail-closed gates on metrics that **were** measured, such as `branch_rate: None`) → exit `1`; otherwise if any provider failed (leaving a configured gate unevaluated) → exit `3` (or `4` for timeout). Rustmetrics never returns `0` when a configured gate could not be evaluated, unless the loud opt-in `partial_on_error_fail_open = true` is explicitly configured (see below).
+
+### Partial results on provider failure (`--partial-on-error`)
+
+By default (`partial_on_error = false`), rustmetrics is **fail-fast**: the first failing provider (or failing diff-coverage `git` / `cargo llvm-cov` command) aborts the run with exit `3` and actionable `remediation:` text on stderr, with no report emitted.
+
+With `--partial-on-error` (or `[runner] partial_on_error = true` in TOML), a failing provider does not block the remaining providers. Rustmetrics:
+
+- records a structured `ProviderErrorInfo` object in `Report.errors` (JSON key `errors`, omitted entirely from JSON when empty), with fields `provider` (`coverage`, `dead_code`, `function_size`, `unused_deps`), `kind`, `tool`, `message`, `remediation`, and `affected_thresholds`;
+- `kind` vocabulary: `"tool_not_found"` (binary missing on PATH / nonexistent command), `"execution_failed"` (non-zero exit / spawn error / diff git failure), `"parse_failed"` (unparseable tool output), and `"timeout"` (reserved for provider timeouts; exits `4`). `CommandExit` messages include the **last 20 lines of stderr** bounded to **≤ 2000 characters** so huge compiler logs never flood LLM context;
+- `affected_thresholds` lists **only the thresholds configured in `[thresholds]`** that depend on the failed provider (for example `max_unused_deps` for a failed `unused_deps` run, or `min_line_coverage` / `min_branch_coverage` / `min_function_coverage` for a failed `coverage` run). Diff-coverage collection failures list `min_diff_coverage`;
+- **never evaluates affected gates on missing/empty data**: an affected gate is left *unevaluated* (listed under `errors[].affected_thresholds`), not counted as passing and not emitted as a fake measured violation. Unaffected providers' thresholds — including `None` fail-closed checks like `min_branch_coverage` when branch data was not reported by a succeeded coverage run — still evaluate normally;
+- surfaces the errors section prominently in `human`, `markdown`, `html`, and as `ruleId: "provider_error"` (`level: "error"`) results in `sarif` (declared in `driver.rules`); Markdown/HTML also show `n/a` / `unevaluated` instead of `0` or `skipped` for failed provider metrics, and `branch_rate: None` still renders as `n/a`;
+- prints plain `provider error (<name>): ...` lines plus remediation and unevaluated thresholds to **stderr only** — **stdout stays pure and parses cleanly** as JSON / SARIF / Markdown / HTML (`-o FILE` writes the partial report to `FILE` with stdout empty), then exits according to the exact precedence table below.
+
+Exact exit-code precedence in partial mode (standard mode; `--exit-code-mode legacy` then maps any non-zero result to `1`):
+
+| Priority | Condition | Exit code |
+| --- | --- | --- |
+| 1 | Config / CLI error (bad TOML, unknown `[runner]` key, invalid `--format`) — checked **before** providers run; `--partial-on-error` never swallows config errors | `2` |
+| 2 | No config error; partial run produced ≥1 measured threshold violation (including fail-closed `None` metric gates on succeeded providers), even if a provider also failed | `1` |
+| 3 | No threshold violation; at least one provider/diff failure is a timeout (`kind == "timeout"`) | `4` (never swallowed by fail-open) |
+| 4 | No threshold violation and no timeout; ≥1 provider failed — **default** (`partial_on_error_fail_open = false`) | `3` (never silently `0`) |
+| 5 | Same as 4, but explicit `[runner] partial_on_error_fail_open = true` opt-in | `0` **with a loud `WARNING` on stderr** naming the unevaluated gates (never default) |
+| — | Partial run with `errors` empty and no violations | `0` |
+
+`[runner]` is a TOML **table**, so place it alongside `[thresholds]` / `[providers]` — never put bare `partial_on_error = true` at top level *after* a `[table]` header (TOML would attach it to that preceding table, where strict validation rejects it). Precedence is CLI > file > default `false`: passing `--partial-on-error` forces partial mode on even when the config file leaves `partial_on_error = false`, and `[runner] partial_on_error = true` enables partial mode without a CLI flag.
+
+```toml
+# Example partial-on-error configuration (note: [runner] is a table header):
+[runner]
+partial_on_error = true
+# Loud opt-in ONLY — exits 0 on non-timeout tool failure with no violations even
+# though listed gates were left unevaluated. Defaults to false; keep it false in CI.
+partial_on_error_fail_open = false
+```
+
+**Composition with `action.yml`:** with `--partial-on-error` configured (via TOML or args), a partial run with unevaluated gates and no measured violation exits `3` (or `4` on timeout). In the composite action this **fails the job by default** (`continue-on-tool-error: "false"`), which is the safe fail-closed behavior. `fail-on-violation: "false"` swallows **only** exit `1` (measured violations); `continue-on-tool-error: "true"` explicitly tolerates `2`/`3`/`4` and must only be set deliberately. Setting `partial_on_error_fail_open = true` is the only way a failed-gate partial run exits `0`.
 
 ```bash
 rustmetrics . --format agent --output report.llm.md

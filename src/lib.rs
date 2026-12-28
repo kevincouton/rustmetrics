@@ -3,6 +3,7 @@ pub mod config;
 pub mod diff;
 pub mod errors;
 pub mod model;
+pub mod partial;
 pub mod providers;
 pub mod reporter;
 pub mod runner;
@@ -64,12 +65,16 @@ pub fn run(args: Args) -> Result<RunStatus> {
         }
         return Ok(RunStatus::Ok);
     }
+    let mut effective_config = loaded.config;
+    if args.partial_on_error {
+        effective_config.runner.partial_on_error = true;
+    }
     if args.print_effective_config {
-        print!("{}", loaded.config.to_canonical_toml()?);
+        print!("{}", effective_config.to_canonical_toml()?);
         return Ok(RunStatus::Ok);
     }
 
-    let mode = cli_mode.unwrap_or(loaded.config.exit_codes.mode);
+    let mode = cli_mode.unwrap_or(effective_config.exit_codes.mode);
     if !is_supported_format(&args.format) {
         return Err(ExitError::config(
             format!(
@@ -82,9 +87,9 @@ pub fn run(args: Args) -> Result<RunStatus> {
         .into());
     }
 
-    let config = loaded.config;
+    let config = effective_config;
     let output_path = args.output.clone();
-    let runner = Runner::new(config, args);
+    let runner = Runner::new(config.clone(), args);
     let report = runner.run()?;
 
     let rendered = reporter_for(runner.format()).render(&report);
@@ -103,9 +108,41 @@ pub fn run(args: Args) -> Result<RunStatus> {
         println!("{rendered}");
     }
 
-    if report.threshold_violations.is_empty() {
-        Ok(RunStatus::Ok)
-    } else {
-        Ok(RunStatus::ThresholdViolations)
+    finish_run(&report, &config, mode)
+}
+
+/// Map a completed report to `RunStatus` / `ExitError` after payload output.
+/// Partial runs print plain error summaries on stderr and follow
+/// `partial::resolve_partial_exit_code` (violations 1 > timeout 4 > tool 3, with
+/// explicit `partial_on_error_fail_open` opt-in allowed to return 0 only when no
+/// threshold violation and no timeout exists).
+fn finish_run(report: &Report, config: &Config, mode: ExitCodeMode) -> Result<RunStatus> {
+    if report.errors.is_empty() {
+        return if report.threshold_violations.is_empty() {
+            Ok(RunStatus::Ok)
+        } else {
+            Ok(RunStatus::ThresholdViolations)
+        };
     }
+
+    partial::emit_stderr_summary(&report.errors);
+    let has_violations = !report.threshold_violations.is_empty();
+    let has_timeout = partial::has_timeout(&report.errors);
+    let fail_open = config.runner.partial_on_error_fail_open;
+    let code = partial::resolve_partial_exit_code(has_violations, has_timeout, fail_open, mode);
+
+    if code == 0 {
+        let uneval = partial::unevaluated_set(&report.errors);
+        let gates: Vec<&str> = uneval.iter().map(String::as_str).collect();
+        eprintln!(
+            "WARNING: [runner] partial_on_error_fail_open = true is enabled — exiting 0 despite {} provider error(s); these gates were left UNEVALUATED: {}",
+            report.errors.len(),
+            if gates.is_empty() { "(none configured)".to_string() } else { gates.join(", ") }
+        );
+        return Ok(RunStatus::Ok);
+    }
+    if has_violations {
+        return Ok(RunStatus::ThresholdViolations);
+    }
+    Err(partial::partial_exit_error(&report.errors, mode).into())
 }
