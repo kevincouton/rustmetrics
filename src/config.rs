@@ -44,6 +44,15 @@ pub struct CoverageProviderConfig {
     /// Measure branch coverage via `cargo llvm-cov --branch` (default: true).
     #[serde(default = "default_branch")]
     pub branch: bool,
+    /// Populate per-file coverage (`file_coverage`) from the single llvm-cov JSON run.
+    #[serde(default)]
+    pub per_file: bool,
+    /// Include `uncovered_lines` in `file_coverage` (auto-enables `per_file`).
+    #[serde(default)]
+    pub uncovered_lines: bool,
+    /// Minimum executable lines for lowest-coverage file rankings (default: 10).
+    #[serde(default = "default_min_lines_for_lowest")]
+    pub min_lines_for_lowest: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -97,11 +106,18 @@ fn default_dead_code_rustflags() -> String {
     "-W dead_code".to_string()
 }
 
+fn default_min_lines_for_lowest() -> usize {
+    crate::model::DEFAULT_MIN_LINES_FOR_LOWEST
+}
+
 fn default_coverage() -> CoverageProviderConfig {
     CoverageProviderConfig {
         enabled: true,
         command: default_coverage_command(),
         branch: default_branch(),
+        per_file: false,
+        uncovered_lines: false,
+        min_lines_for_lowest: default_min_lines_for_lowest(),
     }
 }
 
@@ -363,4 +379,37 @@ pub(crate) fn preparse_exit_code_mode(
 
 pub fn config_schema_json() -> std::result::Result<String, serde_json::Error> {
     serde_json::to_string_pretty(&schemars::schema_for!(Config))
+}
+
+#[cfg(test)]
+mod per_file_config_tests {
+    use super::*;
+
+    #[test]
+    fn coverage_per_file_defaults_and_partial_toml() {
+        let cfg = Config::from_toml_str("[providers.coverage]\nenabled = true\n").unwrap();
+        assert!(!cfg.providers.coverage.per_file);
+        assert!(!cfg.providers.coverage.uncovered_lines);
+        assert_eq!(cfg.providers.coverage.min_lines_for_lowest, 10);
+
+        let cfg2 = Config::from_toml_str(
+            "[providers.coverage]\nenabled = true\nper_file = true\nuncovered_lines = true\nmin_lines_for_lowest = 25\n",
+        )
+        .unwrap();
+        assert!(cfg2.providers.coverage.per_file);
+        assert!(cfg2.providers.coverage.uncovered_lines);
+        assert_eq!(cfg2.providers.coverage.min_lines_for_lowest, 25);
+        assert!(cfg2.providers.coverage.enabled);
+    }
+
+    #[test]
+    fn effective_toml_round_trips_with_new_coverage_keys() {
+        let cfg = Config::default();
+        let toml_text = cfg.to_canonical_toml().unwrap();
+        let parsed = Config::from_toml_str(&toml_text).unwrap();
+        assert_eq!(parsed, cfg);
+        assert!(config_schema_json()
+            .unwrap()
+            .contains("min_lines_for_lowest"));
+    }
 }

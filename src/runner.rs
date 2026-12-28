@@ -16,18 +16,32 @@ pub struct Runner {
     format: String,
     diff_base_override: Option<String>,
     exit_mode: ExitCodeMode,
+    file_filter: Option<String>,
 }
 
 impl Runner {
     pub fn new(config: Config, args: Args) -> Self {
         let exit_mode = args.exit_code_mode.unwrap_or(config.exit_codes.mode);
         let mut providers: Vec<Arc<dyn MetricProvider>> = Vec::new();
+        let is_agent = matches!(
+            args.format.trim().to_ascii_lowercase().as_str(),
+            "agent" | "llm"
+        );
+        let uncovered_lines =
+            args.uncovered_lines || config.providers.coverage.uncovered_lines || is_agent;
+        let per_file = args.per_file_coverage
+            || config.providers.coverage.per_file
+            || uncovered_lines
+            || is_agent;
 
         if config.providers.coverage.enabled && !args.no_coverage {
-            providers.push(Arc::new(CoverageProvider::with_branch(
-                config.providers.coverage.command.clone(),
-                config.providers.coverage.branch,
-            )));
+            providers.push(Arc::new(
+                CoverageProvider::with_branch(
+                    config.providers.coverage.command.clone(),
+                    config.providers.coverage.branch,
+                )
+                .with_per_file(per_file, uncovered_lines),
+            ));
         }
 
         if config.providers.dead_code.enabled && !args.no_dead_code {
@@ -53,6 +67,7 @@ impl Runner {
             format: args.format,
             diff_base_override: args.diff_base,
             exit_mode,
+            file_filter: args.file_filter,
         }
     }
 
@@ -66,6 +81,10 @@ impl Runner {
         for provider in &self.providers {
             match provider.collect(&self.crate_root) {
                 Ok(ProviderOutput::Coverage(summary)) => report.coverage = Some(summary),
+                Ok(ProviderOutput::CoverageWithFiles(summary, files)) => {
+                    report.coverage = Some(summary);
+                    report.file_coverage = files;
+                }
                 Ok(ProviderOutput::DeadCode(items)) => report.dead_code.extend(items),
                 Ok(ProviderOutput::FunctionSizes(metrics)) => report.function_sizes.extend(metrics),
                 Ok(ProviderOutput::UnusedDeps(items)) => report.unused_deps.extend(items),
@@ -93,10 +112,22 @@ impl Runner {
                 .cmp(&b.manifest_path)
                 .then(a.name.cmp(&b.name))
         });
+        self.apply_file_filter(&mut report);
         self.attach_diff_coverage(&mut report)?;
         apply_thresholds(&mut report, &self.config);
 
         Ok(report)
+    }
+
+    /// Display-only filter on `file_coverage`; aggregate `coverage` and gates are untouched.
+    fn apply_file_filter(&self, report: &mut Report) {
+        if let Some(pattern) = &self.file_filter {
+            report.file_coverage.retain(|fc| {
+                let rel = fc.file.to_string_lossy().replace('\\', "/");
+                glob_match(pattern, &rel)
+            });
+        }
+        report.file_coverage.sort_by(|a, b| a.file.cmp(&b.file));
     }
 
     fn attach_diff_coverage(&self, report: &mut Report) -> anyhow::Result<()> {
@@ -238,29 +269,78 @@ fn collect_function_violations(
     for func in functions {
         if let Some(max) = t.max_function_lines {
             if func.line_count > max {
-                let detail = format!("{} has {} lines", func.name, func.line_count);
-                push_violation(
-                    out,
-                    "max_function_lines",
-                    func.line_count as f64,
-                    max as f64,
-                    detail,
-                );
+                out.push(ThresholdViolation {
+                    threshold: "max_function_lines".to_string(),
+                    actual: func.line_count as f64,
+                    limit: max as f64,
+                    detail: format!("{} has {} lines", func.name, func.line_count),
+                    file: Some(func.file.clone()),
+                    line: Some(func.line_start),
+                });
             }
         }
         if let Some(max) = t.max_function_statements {
             if func.statement_count > max {
-                let detail = format!("{} has {} statements", func.name, func.statement_count);
-                push_violation(
-                    out,
-                    "max_function_statements",
-                    func.statement_count as f64,
-                    max as f64,
-                    detail,
-                );
+                out.push(ThresholdViolation {
+                    threshold: "max_function_statements".to_string(),
+                    actual: func.statement_count as f64,
+                    limit: max as f64,
+                    detail: format!("{} has {} statements", func.name, func.statement_count),
+                    file: Some(func.file.clone()),
+                    line: Some(func.line_start),
+                });
             }
         }
     }
+}
+
+/// Glob matcher over `/`-separated relative paths (`**` crosses directories).
+pub fn glob_match(pattern: &str, text: &str) -> bool {
+    let pat_segs: Vec<&str> = pattern.split('/').filter(|s| !s.is_empty()).collect();
+    let text_segs: Vec<&str> = text.split('/').filter(|s| !s.is_empty()).collect();
+    let cols = text_segs.len() + 1;
+    let mut dp = vec![vec![false; cols]; pat_segs.len() + 1];
+    dp[0][0] = true;
+    for i in 1..=pat_segs.len() {
+        if pat_segs[i - 1] == "**" {
+            dp[i][0] = dp[i - 1][0];
+        }
+        for j in 1..cols {
+            dp[i][j] = if pat_segs[i - 1] == "**" {
+                dp[i - 1][j] || dp[i][j - 1]
+            } else {
+                dp[i - 1][j - 1] && segment_glob_match(pat_segs[i - 1], text_segs[j - 1])
+            };
+        }
+    }
+    dp[pat_segs.len()][text_segs.len()]
+}
+
+fn segment_glob_match(pattern: &str, text: &str) -> bool {
+    let pat: Vec<char> = pattern.chars().collect();
+    let txt: Vec<char> = text.chars().collect();
+    let (mut p, mut t) = (0, 0);
+    let (mut star, mut star_txt) = (None, 0);
+    while t < txt.len() {
+        if p < pat.len() && (pat[p] == '?' || pat[p] == txt[t]) {
+            p += 1;
+            t += 1;
+        } else if p < pat.len() && pat[p] == '*' {
+            star = Some(p);
+            star_txt = t;
+            p += 1;
+        } else if let Some(s) = star {
+            star_txt += 1;
+            t = star_txt;
+            p = s + 1;
+        } else {
+            return false;
+        }
+    }
+    while p < pat.len() && pat[p] == '*' {
+        p += 1;
+    }
+    p == pat.len()
 }
 
 fn collect_dead_code_violation(
@@ -424,5 +504,62 @@ mod threshold_tests {
         assert!(out.is_empty());
         collect_diff_violation(Some(&bad), Some(0.8), &mut out);
         assert_eq!(out.len(), 1);
+    }
+
+    #[test]
+    fn glob_match_supports_recursive_and_segment_wildcards() {
+        assert!(glob_match("src/**", "src/api/pay.rs"));
+        assert!(glob_match("src/**", "src/lib.rs"));
+        assert!(glob_match("src/**/*.rs", "src/api/pay.rs"));
+        assert!(!glob_match("*.rs", "src/lib.rs"));
+        assert!(glob_match("src/*.rs", "src/lib.rs"));
+        assert!(!glob_match("src/*.rs", "src/api/pay.rs"));
+        assert!(glob_match("src/**/pay.rs", "src/api/pay.rs"));
+        assert!(glob_match("src/**/*.rs", "src/lib.rs"));
+        assert!(!glob_match("tests/**", "src/lib.rs"));
+    }
+
+    #[test]
+    fn file_filter_never_changes_aggregate_coverage_or_gate() {
+        use crate::model::{CoverageSummary, FileCoverage};
+        use clap::Parser;
+        let mut config = Config::default();
+        config.thresholds.min_line_coverage = Some(0.80);
+        let mut args = Args::parse_from(["rustmetrics"]);
+        args.format = "json".to_string();
+        args.file_filter = Some("src/core/**".to_string());
+        args.per_file_coverage = true;
+        let runner = Runner::new(config, args);
+        let mut report = Report::new(std::path::PathBuf::from("."));
+        report.coverage = Some(CoverageSummary {
+            line_rate: 0.70,
+            branch_rate: None,
+            function_rate: None,
+            lines_covered: 70,
+            lines_total: 100,
+        });
+        report.file_coverage = vec![
+            FileCoverage {
+                file: std::path::PathBuf::from("src/other/bad.rs"),
+                lines_covered: 0,
+                lines_total: 50,
+                line_rate: 0.0,
+                uncovered_lines: vec![1, 2],
+            },
+            FileCoverage {
+                file: std::path::PathBuf::from("src/core/good.rs"),
+                lines_covered: 40,
+                lines_total: 50,
+                line_rate: 0.8,
+                uncovered_lines: vec![3],
+            },
+        ];
+        runner.apply_file_filter(&mut report);
+        assert_eq!(report.file_coverage.len(), 1);
+        assert_eq!(
+            report.file_coverage[0].file,
+            std::path::PathBuf::from("src/core/good.rs")
+        );
+        assert_eq!(report.coverage.as_ref().unwrap().line_rate, 0.70);
     }
 }

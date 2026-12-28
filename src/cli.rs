@@ -12,9 +12,49 @@ pub struct Args {
     #[arg(default_value = ".")]
     pub crate_root: PathBuf,
 
-    /// Output format: human, json, markdown (or md), html, or sarif.
+    /// Output format: human, json, markdown (or md), html, sarif, or agent (alias llm).
     #[arg(short, long, default_value = "human")]
     pub format: String,
+
+    /// Populate report.file_coverage (default: on for agent format, off otherwise).
+    #[arg(long)]
+    pub per_file_coverage: bool,
+
+    /// Include uncovered_lines arrays in file_coverage (auto-enables per-file coverage).
+    #[arg(long)]
+    pub uncovered_lines: bool,
+
+    /// Display/report filter (glob, e.g. 'src/**') for file_coverage only; never scopes the coverage gate.
+    #[arg(long, value_name = "GLOB")]
+    pub file_filter: Option<String>,
+
+    /// Maximum items per finding list in agent format (default: 25).
+    #[arg(long, value_name = "N")]
+    pub max_findings: Option<usize>,
+
+    /// Maximum functions listed in agent format (defaults to --max-findings).
+    #[arg(long, value_name = "N")]
+    pub top_functions: Option<usize>,
+
+    /// Also list largest passing functions in agent format (default: only violating functions).
+    #[arg(long)]
+    pub include_nonviolating: bool,
+
+    /// Include fix instructions per finding group (default in agent format).
+    #[arg(long, conflicts_with = "no_remediation")]
+    pub with_remediation: bool,
+
+    /// Omit fix instructions from agent format to save tokens.
+    #[arg(long)]
+    pub no_remediation: bool,
+
+    /// Verification command printed in agent report; omit value to auto-derive from invocation.
+    #[arg(long, value_name = "CMD", num_args = 0..=1, default_missing_value = "")]
+    pub rerun_command: Option<String>,
+
+    /// Opt in to bounded source snippets (±3 lines, inside crate root only). OFF by default.
+    #[arg(long)]
+    pub include_snippets: bool,
 
     /// Path to a TOML configuration file.
     #[arg(short, long)]

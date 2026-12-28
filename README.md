@@ -5,7 +5,7 @@
 [![CI](https://github.com/kevincouton/rustmetrics/actions/workflows/rustmetrics.yml/badge.svg)](https://github.com/kevincouton/rustmetrics/actions/workflows/rustmetrics.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](https://github.com/kevincouton/rustmetrics)
 
-**One CI quality gate for Rust** — line and changed-line (diff) coverage, dead code, function size, and unused Cargo dependencies behind a single pass/fail command, with human, JSON, Markdown, self-contained HTML, and SARIF 2.1.0 reports.
+**One CI quality gate for Rust** — line and changed-line (diff) coverage, dead code, function size, and unused Cargo dependencies behind a single pass/fail command, with human, JSON, Markdown, self-contained HTML, SARIF 2.1.0, and compact `agent`/`llm` reports.
 
 It combines `cargo llvm-cov`, `rustc` dead-code checks, tree-sitter function metrics, and (optionally) `cargo-machete` into one threshold policy so a PR fails once with a consolidated Job Summary instead of across four separate CI scripts.
 
@@ -63,7 +63,7 @@ Common flags:
 | Flag | Description |
 | --- | --- |
 | `CRATE_ROOT` | Path to analyze (default: `.`). |
-| `-f, --format <FORMAT>` | `human` (default), `json`, `markdown` (`md`), `html`, or `sarif`. Unknown values fail with an error. |
+| `-f, --format <FORMAT>` | `human` (default), `json`, `markdown` (`md`), `html`, `sarif`, or `agent` (alias `llm`, case-insensitive). Unknown values fail with an error (exit `2` in `standard` mode). |
 | `-o, --output <FILE>` | Write report to a file instead of stdout. |
 | `-c, --config <FILE>` | Explicit TOML config path. |
 | `--diff-base <REF>` | Also compute line coverage on changed executable lines vs `<REF>` (see below). |
@@ -82,13 +82,13 @@ Common flags:
 
 ## Exit codes
 
-In the default `standard` mode (`v0.3.0` and later), rustmetrics uses distinct exit codes so humans and LLM agents can tell code failures apart from config or environment failures. Errors and remediation hints go to **stderr**, never stdout.
+In the default `standard` mode (`v0.3.0` and later), rustmetrics uses distinct exit codes so humans and LLM agents can tell code failures apart from config or environment failures. Config/CLI/tool-fatal errors and their remediation hints go to **stderr** (with nothing on stdout); reports for exit `0` and `1` go to **stdout** (or `--output <FILE>`).
 
 | Exit code | Meaning | Agent next action |
 | --- | --- | --- |
 | `0` | All enabled thresholds passed | Stop; report success. |
-| `1` | Threshold violation(s) only — report was produced | Read report, edit source/tests, re-run. Never edit thresholds. |
-| `2` | CLI argument or TOML config error | Inspect error on stderr (or `--format agent` stderr block once #40 lands), fix invocation/config only after asking human if policy changes. |
+| `1` | Threshold violation(s) only — report was produced (stdout or `-o` is non-empty and structured) | Read report, edit source/tests, re-run. Never edit thresholds. |
+| `2` | CLI argument, unsupported `--format`, or TOML config error | Inspect error on stderr, fix invocation/config only after asking human if policy changes. |
 | `3` | Provider / external tool failure or missing tool (e.g. `cargo-machete` absent, `cargo llvm-cov` missing, `git diff` bad ref) | Follow the structured remediation hint (install tool or enable explicit skip flag) — do not edit project source. |
 | `4` | Timeout exceeded (`timeout_secs` from provider timeout issue) | Re-run with higher timeout or fewer jobs, or report infra bottleneck. |
 
@@ -108,7 +108,82 @@ case "$rc" in
 esac
 ```
 
-Note: `--format agent` is implemented in issue #40 and is not supported in this build — running the snippet verbatim today exits `2` (unsupported format). It works as written once #40 lands; today use `rustmetrics . --format markdown --output report.llm.md` (or `--format json`) with the exact same `case "$rc"` block.
+### LLM / AI agent loop (`--format agent`, alias `llm`)
+
+`--format agent` (alias `llm`, case-insensitive, identical output) renders a deterministic, token-budgeted plain-text/Markdown report designed to be pasted straight into an LLM context window:
+
+```bash
+# Print compact agent report to stdout (exit 0 on pass, exit 1 on threshold violations)
+rustmetrics . --format agent
+
+# Alias — byte-for-byte identical output
+rustmetrics . --format llm
+
+# Save to a file instead of stdout
+rustmetrics . --format agent --output report.llm.md
+
+# Include bounded source snippets around findings (OFF by default)
+rustmetrics . --format agent --include-snippets
+```
+
+Report layout:
+
+1. **Title line**: `# RUSTMETRICS RESULT: PASS (exit 0 = all gates passed)` or `# RUSTMETRICS RESULT: FAIL (exit 1 = threshold violations only)` (or a tool/provider error title when `report.errors` is non-empty).
+2. **`## ENVIRONMENT / TOOL ERRORS (fix before code)`**: emitted whenever `report.errors` is non-empty, before any code findings — lists `provider` / `kind` / `tool`, message, remediation hint, install commands (`cargo install --locked cargo-llvm-cov ...`, `cargo-machete`), and affected thresholds, telling the agent to fix the toolchain instead of editing source. (Populating `report.errors` from non-fatal provider failures with `--partial-on-error` is tracked separately in Wave B #42; today fatal tool errors exit `3`/`4` with remediation on stderr.)
+3. **Summary**: scope (`Scope: .`, never absolute machine paths), line / branch (`n/a` when unmeasured) / diff coverage with covered/total counts, function-size, dead-code, and unused-dependency totals.
+4. **`## Violations to fix (N groups; fix code/tests, NEVER edit rustmetrics.toml thresholds)`**: grouped per threshold with `[file:line]`, offending files with compact uncovered line ranges (`112-113, 118-120`), dead-code items, violating functions (passing functions appear only with `--include-nonviolating`), and unused dependencies. Every truncated list prints an explicit `... and N more ...` notice telling you which flag raises the cap, plus `Fix:` remediation lines unless `--no-remediation` is set. When uncovered line ranges exist and were not already listed, a `## Top uncovered files (compact line ranges)` section is also emitted (even on PASS).
+5. **Optional `## Snippets (opt-in, ±3 lines, crate-local only)`**: only with `--include-snippets`; at most 5 items, ±3 context lines, ≤160 chars per line, restricted to files inside `CRATE_ROOT` (absolute/`..` paths rejected).
+6. **`## Re-verify loop`**: exact command to run next (`2. Run: <cmd>`) and the anti-gaming rule. Custom `--rerun-command "<cmd>"` is printed verbatim; bare `--rerun-command` (or default) auto-derives `rustmetrics . --format agent` plus `--config`, `--diff-base` (from the invocation or resolved diff base ref), `--unused-deps`, and `--exit-code-mode` when set. The footer always includes the verbatim anti-gaming line:
+   `Never to make this pass: lowering thresholds in rustmetrics.toml, adding #[allow(dead_code)], deleting tests, or marking tested code #[ignore].`
+
+**Determinism:** the agent output contains no timestamps, random IDs, or absolute crate machine paths — running the same command twice on an unchanged tree produces byte-identical output (only coverage/provider results themselves vary if tests are flaky).
+
+Companion flags for `agent` (and formatting budgets):
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `--max-findings <N>` | `25` | Maximum items per finding list in agent format. |
+| `--top-functions <N>` | `--max-findings` | Maximum functions listed in agent format (also capped by `--max-findings`). |
+| `--include-nonviolating` | off | Also list largest passing functions after violating functions. |
+| `--with-remediation` / `--no-remediation` | remediation on | Include/omit `Fix:` remediation lines (mutually exclusive; `--no-remediation` saves tokens). |
+| `--rerun-command [<CMD>]` | auto-derived | Override the `Re-verify loop` command verbatim; omit `<CMD>` value to auto-derive. |
+| `--include-snippets` | off | Include bounded snippets (±3 lines, ≤5 items, inside `CRATE_ROOT` only). |
+| `--per-file-coverage` | on for `agent`/`llm`, off otherwise | Populate `report.file_coverage` from the single `llvm-cov` JSON run. |
+| `--uncovered-lines` | on for `agent`/`llm`, off otherwise | Include `uncovered_lines` arrays (auto-enables per-file coverage). |
+| `--file-filter <GLOB>` | none | Filter `report.file_coverage` display/report entries only (supports `**`); never narrows the coverage gate. |
+
+CI usage (call the CLI directly so you control the format; the composite action writes a Markdown Job Summary):
+
+```yaml
+- name: Agent quality report
+  run: |
+    rustmetrics . --format agent --output report.llm.md
+    rc=$?
+    if [ "$rc" -eq 1 ]; then
+      cat report.llm.md >> "$GITHUB_STEP_SUMMARY"
+    elif [ "$rc" -ne 0 ]; then
+      exit "$rc"
+    fi
+    exit "$rc"
+```
+
+### Per-file coverage and lowest-coverage sections (#50)
+
+- Per-file rows live in `report.file_coverage` as `FileCoverage { file, lines_covered, lines_total, line_rate, uncovered_lines }`. `file` is a sorted, repo-relative POSIX path (files outside `CRATE_ROOT` are skipped); `uncovered_lines` is sorted, deduplicated executable lines with 0 hits (computed from llvm-cov segments; omitted from serialized JSON when empty).
+- **`json` default is unchanged:** `file_coverage` is omitted unless `--per-file-coverage` or `--uncovered-lines` (or config `per_file`/`uncovered_lines`) is enabled, or `--format agent`/`llm` is used. Per-file mode runs **one** `cargo llvm-cov --json` invocation (drops `--summary-only`) and computes the whole-crate summary from the same `totals` object — verified equal to `--summary-only` `line_rate`/`lines_covered`/`lines_total`.
+- `--file-filter <GLOB>` filters only the reported `file_coverage` list — `coverage` totals and `min_line_coverage` gating are untouched. `uncovered_lines` compact ranges render via `format_line_ranges` (e.g. `112-113, 118-120`).
+- Markdown (`markdown`/`md`) and HTML (`html`) reports render a `Lowest coverage files (bottom 10 by line coverage, min N executable lines)` table (files with `lines_total < min_lines_for_lowest` are excluded so tiny 1-line modules don't dominate). `human` prints `Branch coverage: n/a` when branch is unmeasured and a `File coverage (lowest 25)` list with compact uncovered ranges.
+
+Configure in `rustmetrics.toml` (note `enabled = true` is required if `[providers.coverage]` is written explicitly as a table):
+
+```toml
+[providers.coverage]
+enabled = true
+branch = true
+per_file = true
+uncovered_lines = false
+min_lines_for_lowest = 10
+```
 
 ### Legacy exit-code mode (`legacy`)
 
@@ -243,7 +318,7 @@ This repository uses both:
 - Runs `cargo check --workspace --all-targets --message-format=json` with `rustflags` (`-W dead_code` by default) and deduplicates warnings by `(file, line, column, name)`.
 - Uses an isolated target directory `target/rustmetrics-dead-code` so changing `RUSTFLAGS` never invalidates your normal `cargo build` / `cargo test` cache.
 - Strips inherited `cargo llvm-cov` wrapper variables (`RUSTC_WRAPPER`, `CARGO_LLVM_COV`, `LLVM_PROFILE_FILE`, etc.) when nested inside an outer coverage run — both for dead-code `cargo check`, `cargo-machete`, and diff-coverage `cargo llvm-cov` invocations. Without this, spawning cargo inside an llvm-cov test run can recursively re-invoke the wrapper.
-- Uses `cargo llvm-cov --json --summary-only --branch` for whole-crate coverage (when `coverage.branch` is true, the default) so reports stay small while branch counters are measured.
+- Uses `cargo llvm-cov --json --summary-only --branch` for whole-crate coverage (when `coverage.branch` is true, the default) so reports stay small while branch counters are measured. When per-file coverage is enabled (`agent`/`llm` default, `--per-file-coverage`, `--uncovered-lines`, or `per_file`/`uncovered_lines` in TOML), rustmetrics drops `--summary-only` and makes a single full `cargo llvm-cov --json` call to get both the summary and `file_coverage`.
 
 ## Honest limitations
 

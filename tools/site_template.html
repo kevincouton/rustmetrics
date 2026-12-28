@@ -230,7 +230,7 @@ tar -xzf rustmetrics-__VERSION__-x86_64-unknown-linux-musl.tar.gz</code></pre></
 
   <section id="cli">
     <h2>Interactive CLI builder</h2>
-    <p class="muted">Build a command and copy it into your terminal or CI script. Formats <code>markdown</code>/<code>md</code>, <code>html</code>, and <code>sarif</code> are supported alongside <code>human</code> and <code>json</code>. Unknown formats exit with an error instead of silently falling back.</p>
+    <p class="muted">Build a command and copy it into your terminal or CI script. Formats <code>markdown</code>/<code>md</code>, <code>html</code>, <code>sarif</code>, and token-budgeted <code>agent</code> (alias <code>llm</code>) are supported alongside <code>human</code> and <code>json</code>. Unknown formats exit with an error instead of silently falling back.</p>
     <div class="card">
       <div class="form-grid">
         <label>Crate path<br><input type="text" id="c-root" value="."></label>
@@ -242,6 +242,8 @@ tar -xzf rustmetrics-__VERSION__-x86_64-unknown-linux-musl.tar.gz</code></pre></
             <option value="md">md</option>
             <option value="html">html</option>
             <option value="sarif">sarif</option>
+            <option value="agent">agent</option>
+            <option value="llm">llm</option>
           </select>
         </label>
         <label>--config (optional)<br><input type="text" id="c-config" placeholder="rustmetrics.toml"></label>
@@ -267,6 +269,7 @@ tar -xzf rustmetrics-__VERSION__-x86_64-unknown-linux-musl.tar.gz</code></pre></
           <tr><td><code>--format markdown</code> / <code>md</code></td><td>GitHub Job Summaries, PR comments</td><td>GFM tables, status badge line, top 25 largest functions.</td></tr>
           <tr><td><code>--format html</code></td><td>Hosted report pages, artifacts</td><td>Single self-contained HTML file, inline CSS + filter boxes, HTML-escaped strings.</td></tr>
           <tr><td><code>--format sarif</code></td><td>GitHub Code Scanning</td><td>SARIF 2.1.0 with rule descriptors and file/line/column locations.</td></tr>
+          <tr><td><code>--format agent</code> / <code>llm</code></td><td>Coding LLM / AI agent fix loop</td><td>Token-budgeted remediation-first report with violations, compact uncovered line ranges, anti-gaming rules, and re-verify command. Deterministic and no source snippets by default.</td></tr>
         </tbody>
       </table>
     </div>

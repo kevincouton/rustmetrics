@@ -3,7 +3,7 @@ pub mod dead_code;
 pub mod function_size;
 pub mod unused_deps;
 
-use crate::model::{CoverageSummary, DeadCodeItem, FunctionMetric, UnusedDependency};
+use crate::model::{CoverageSummary, DeadCodeItem, FileCoverage, FunctionMetric, UnusedDependency};
 use std::path::Path;
 use thiserror::Error;
 
@@ -34,6 +34,7 @@ pub enum MetricError {
 #[derive(Debug)]
 pub enum ProviderOutput {
     Coverage(CoverageSummary),
+    CoverageWithFiles(CoverageSummary, Vec<FileCoverage>),
     DeadCode(Vec<DeadCodeItem>),
     FunctionSizes(Vec<FunctionMetric>),
     UnusedDeps(Vec<UnusedDependency>),

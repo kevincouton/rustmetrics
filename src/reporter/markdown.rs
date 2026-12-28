@@ -1,7 +1,64 @@
-use crate::model::Report;
+use crate::model::{
+    format_line_ranges, lowest_coverage_files, Report, DEFAULT_MIN_LINES_FOR_LOWEST,
+};
 use crate::reporter::Reporter;
 
 pub struct MarkdownReporter;
+
+pub const LOWEST_FILES_LIMIT: usize = 10;
+
+impl MarkdownReporter {
+    pub fn render_with_min_lines(&self, report: &Report, min_lines: usize) -> String {
+        let mut lines = summary_section(report);
+        lines.extend(violations_section(report));
+        lines.extend(lowest_files_section(report, min_lines));
+        lines.extend(dead_code_section(report));
+        lines.extend(unused_deps_section(report));
+        lines.extend(functions_section(report));
+        lines.push(String::new());
+        lines.join("\n")
+    }
+}
+
+fn lowest_files_section(report: &Report, min_lines: usize) -> Vec<String> {
+    if report.file_coverage.is_empty() {
+        return Vec::new();
+    }
+    let mut out = vec![
+        String::new(),
+        format!(
+            "### Lowest coverage files (bottom {LOWEST_FILES_LIMIT} by line coverage, min {min_lines} executable lines)"
+        ),
+        String::new(),
+    ];
+    let lowest = lowest_coverage_files(&report.file_coverage, min_lines as u64, LOWEST_FILES_LIMIT);
+    if lowest.is_empty() {
+        out.push(format!(
+            "No files with at least {min_lines} executable lines."
+        ));
+        return out;
+    }
+    out.extend([
+        "| File | Line coverage | Covered lines | Uncovered lines |".to_string(),
+        "| --- | ---: | ---: | --- |".to_string(),
+    ]);
+    for fc in lowest {
+        let ranges = if fc.uncovered_lines.is_empty() {
+            "—".to_string()
+        } else {
+            format_line_ranges(&fc.uncovered_lines)
+        };
+        out.push(format!(
+            "| `{}` | {} | {} / {} | {} |",
+            md_cell(&fc.file.display().to_string()),
+            pct(fc.line_rate),
+            fc.lines_covered,
+            fc.lines_total,
+            md_cell(&ranges)
+        ));
+    }
+    out
+}
 
 fn md_cell(text: &str) -> String {
     text.replace('|', "\\|").replace('\n', " ")
@@ -181,12 +238,6 @@ fn functions_section(report: &Report) -> Vec<String> {
 
 impl Reporter for MarkdownReporter {
     fn render(&self, report: &Report) -> String {
-        let mut lines = summary_section(report);
-        lines.extend(violations_section(report));
-        lines.extend(dead_code_section(report));
-        lines.extend(unused_deps_section(report));
-        lines.extend(functions_section(report));
-        lines.push(String::new());
-        lines.join("\n")
+        self.render_with_min_lines(report, DEFAULT_MIN_LINES_FOR_LOWEST)
     }
 }

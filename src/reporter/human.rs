@@ -1,5 +1,28 @@
-use crate::model::Report;
+use crate::model::{format_line_ranges, lowest_coverage_files, Report};
 use crate::reporter::Reporter;
+
+fn file_coverage_lines(report: &Report) -> Vec<String> {
+    if report.file_coverage.is_empty() {
+        return Vec::new();
+    }
+    let mut out = vec![String::new(), "File coverage (lowest 25)".to_string()];
+    for fc in lowest_coverage_files(&report.file_coverage, 1, 25) {
+        let ranges = if fc.uncovered_lines.is_empty() {
+            "none reported".to_string()
+        } else {
+            format_line_ranges(&fc.uncovered_lines)
+        };
+        out.push(format!(
+            "  {}: {:.1}% ({}/{} lines) uncovered: {}",
+            fc.file.display(),
+            fc.line_rate * 100.0,
+            fc.lines_covered,
+            fc.lines_total,
+            ranges
+        ));
+    }
+    out
+}
 
 pub struct HumanReporter;
 
@@ -18,6 +41,12 @@ impl Reporter for HumanReporter {
                 c.lines_total
             )),
             None => lines.push("  (skipped)".to_string()),
+        }
+        if let Some(c) = &report.coverage {
+            let branch = c
+                .branch_rate
+                .map_or_else(|| "n/a".to_string(), |r| format!("{:.1}%", r * 100.0));
+            lines.push(format!("  Branch coverage: {branch}"));
         }
         lines.push(String::new());
 
@@ -86,6 +115,7 @@ impl Reporter for HumanReporter {
             }
         }
 
+        lines.extend(file_coverage_lines(report));
         lines.join("\n")
     }
 }
