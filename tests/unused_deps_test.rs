@@ -26,13 +26,16 @@ fn parse_json_handles_empty_and_invalid_input() {
 
 #[test]
 fn collect_finds_planted_unused_dependency_when_machete_available() {
-    if Command::new("cargo-machete")
+    let direct_ok = Command::new("cargo-machete")
         .arg("--version")
         .output()
-        .map(|o| !o.status.success())
-        .unwrap_or(true)
-    {
-        eprintln!("skipping: cargo-machete not installed");
+        .is_ok_and(|o| o.status.success());
+    let cargo_subcommand_ok = Command::new("cargo")
+        .args(["machete", "--version"])
+        .output()
+        .is_ok_and(|o| o.status.success());
+    if !direct_ok && !cargo_subcommand_ok {
+        eprintln!("skipping: neither cargo-machete nor cargo machete available");
         return;
     }
     let dir = tempfile::tempdir().unwrap();

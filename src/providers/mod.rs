@@ -1,5 +1,6 @@
 pub mod coverage;
 pub mod dead_code;
+pub mod exec;
 pub mod function_size;
 pub mod unused_deps;
 
@@ -29,27 +30,40 @@ pub enum MetricError {
     },
     #[error("tool `{tool}` is not installed")]
     ToolNotFound { tool: String },
+    #[error("provider `{provider}` exceeded timeout of {timeout_secs}s")]
+    Timeout { provider: String, timeout_secs: u64 },
+    #[error(
+        "neither `{tool}` nor `cargo machete` fallback is available; install cargo-machete with `cargo install --locked cargo-machete` OR run with `--no-unused-deps` (or disable `[providers.unused_deps]`)"
+    )]
+    MacheteNotFound { tool: String },
 }
 
 impl MetricError {
     /// Structured `ProviderErrorInfo.kind` classification (issue #42).
     pub const fn kind(&self) -> &'static str {
         match self {
-            Self::ToolNotFound { .. } => "tool_not_found",
+            Self::ToolNotFound { .. } | Self::MacheteNotFound { .. } => "tool_not_found",
             Self::CommandExit { .. } | Self::CommandFailed { .. } => "execution_failed",
             Self::ParseError { .. } => "parse_failed",
+            Self::Timeout { .. } => "timeout",
         }
     }
 
     /// External tool / command label recorded in `ProviderErrorInfo.tool`.
     pub fn tool_label(&self) -> String {
         match self {
-            Self::ToolNotFound { tool } => tool.clone(),
+            Self::ToolNotFound { tool } | Self::MacheteNotFound { tool } => tool.clone(),
             Self::CommandExit { command, .. } | Self::CommandFailed { command, .. } => {
                 command.clone()
             }
             Self::ParseError { provider, .. } => match provider.as_str() {
                 "coverage" => "cargo-llvm-cov".to_string(),
+                "unused_deps" => "cargo-machete".to_string(),
+                other => other.to_string(),
+            },
+            Self::Timeout { provider, .. } => match provider.as_str() {
+                "coverage" => "cargo-llvm-cov".to_string(),
+                "dead_code" => "cargo check".to_string(),
                 "unused_deps" => "cargo-machete".to_string(),
                 other => other.to_string(),
             },
@@ -80,6 +94,13 @@ impl MetricError {
     pub fn remediation(&self, provider: &str) -> String {
         let skip_flag = skip_flag_for_provider(provider);
         match self {
+            Self::Timeout { .. } => format!(
+                "{}; to skip this provider pass {skip_flag}.",
+                crate::errors::TIMEOUT_REMEDIATION
+            ),
+            Self::MacheteNotFound { tool } => format!(
+                "Install cargo-machete with `cargo install --locked cargo-machete` (neither `{tool}` nor `cargo machete` fallback was available); to skip this provider pass `--no-unused-deps` or set `[providers.unused_deps]` `enabled = false`."
+            ),
             Self::ToolNotFound { tool } if tool.contains("machete") || provider == "unused_deps" => {
                 "Install prebuilt cargo-machete from https://github.com/bnjbvr/cargo-machete/releases or run `cargo install cargo-machete --locked`; to skip this provider pass --no-unused-deps."
                     .to_string()

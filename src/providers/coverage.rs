@@ -1,4 +1,8 @@
+use crate::config::DEFAULT_TIMEOUT_SECS;
 use crate::model::{relative_posix_path, CoverageSummary, FileCoverage};
+use crate::providers::exec::{
+    push_extra_args, push_unique_flag, run_command_with_timeout, CargoOptions,
+};
 use crate::providers::{MetricError, MetricProvider, ProviderOutput};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -7,7 +11,11 @@ use std::process::Command;
 
 pub struct CoverageProvider {
     command: String,
+    command_argv: Option<Vec<String>>,
+    extra_args: Vec<String>,
+    timeout_secs: u64,
     branch: bool,
+    cargo: CargoOptions,
     per_file: bool,
     uncovered_lines: bool,
     quiet: bool,
@@ -21,11 +29,40 @@ impl CoverageProvider {
     pub fn with_branch(command: String, branch: bool) -> Self {
         Self {
             command,
+            command_argv: None,
+            extra_args: Vec::new(),
+            timeout_secs: DEFAULT_TIMEOUT_SECS,
             branch,
+            cargo: CargoOptions::default(),
             per_file: false,
             uncovered_lines: false,
             quiet: false,
         }
+    }
+
+    pub fn with_branch_flag(mut self, branch: bool) -> Self {
+        self.branch = branch;
+        self
+    }
+
+    pub fn with_command_argv(mut self, command_argv: Option<Vec<String>>) -> Self {
+        self.command_argv = command_argv;
+        self
+    }
+
+    pub fn with_extra_args(mut self, extra_args: Vec<String>) -> Self {
+        self.extra_args = extra_args;
+        self
+    }
+
+    pub fn with_timeout_secs(mut self, timeout_secs: u64) -> Self {
+        self.timeout_secs = timeout_secs;
+        self
+    }
+
+    pub fn with_cargo_options(mut self, cargo: CargoOptions) -> Self {
+        self.cargo = cargo;
+        self
     }
 
     pub fn with_quiet(mut self, quiet: bool) -> Self {
@@ -41,6 +78,7 @@ impl CoverageProvider {
         self
     }
 
+    /// Default llvm-cov arguments (`--summary-only` omitted when per-file mode is on).
     fn summary_args(&self, branch: bool) -> Vec<&'static str> {
         let mut args = vec!["llvm-cov", "--json"];
         if !self.per_file {
@@ -52,32 +90,52 @@ impl CoverageProvider {
         args
     }
 
+    fn is_cargo_llvm_cov(&self) -> bool {
+        match &self.command_argv {
+            Some(argv) => argv.len() >= 2 && argv[0] == "cargo" && argv[1] == "llvm-cov",
+            None => self.command == "cargo-llvm-cov",
+        }
+    }
+
+    fn program_and_prefix(&self) -> (String, Vec<String>) {
+        if let Some(argv) = &self.command_argv {
+            (argv[0].clone(), argv[1..].to_vec())
+        } else if self.command == "cargo-llvm-cov" {
+            ("cargo".to_string(), vec!["llvm-cov".to_string()])
+        } else {
+            (self.command.clone(), Vec::new())
+        }
+    }
+
+    /// Build the exact `Command` used for summary coverage (public for inspection/tests).
+    pub fn command_for(&self, crate_root: &Path, branch: bool) -> Command {
+        let (program, mut args) = self.program_and_prefix();
+        let is_cargo = self.is_cargo_llvm_cov();
+        for flag in self.summary_args(branch).into_iter().skip(1) {
+            push_unique_flag(&mut args, flag);
+        }
+        if is_cargo {
+            for flag in self.cargo.network_flags() {
+                push_unique_flag(&mut args, flag);
+            }
+            push_extra_args(&mut args, &self.cargo.extra_args);
+        }
+        push_extra_args(&mut args, &self.extra_args);
+        let mut cmd = Command::new(&program);
+        cmd.args(&args).current_dir(crate_root);
+        self.cargo.apply_offline_env(&mut cmd);
+        crate::providers::sanitize_nested_coverage_env(&mut cmd);
+        cmd
+    }
+
     fn run_summary(
         &self,
         crate_root: &Path,
         branch: bool,
     ) -> Result<std::process::Output, MetricError> {
-        let mut cmd = if self.command == "cargo-llvm-cov" {
-            let mut c = Command::new("cargo");
-            c.args(self.summary_args(branch));
-            c
-        } else {
-            Command::new(&self.command)
-        };
-        cmd.current_dir(crate_root);
-        crate::providers::sanitize_nested_coverage_env(&mut cmd);
-        cmd.output().map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                MetricError::ToolNotFound {
-                    tool: self.command.clone(),
-                }
-            } else {
-                MetricError::CommandFailed {
-                    command: self.command.clone(),
-                    source: e,
-                }
-            }
-        })
+        let (program, _) = self.program_and_prefix();
+        let mut cmd = self.command_for(crate_root, branch);
+        run_command_with_timeout(&mut cmd, &program, "coverage", self.timeout_secs)
     }
 
     pub fn parse_json(&self, text: &str) -> Result<CoverageSummary, MetricError> {
@@ -351,7 +409,7 @@ impl MetricProvider for CoverageProvider {
 
     fn collect(&self, crate_root: &Path) -> Result<ProviderOutput, MetricError> {
         let mut output = self.run_summary(crate_root, self.branch)?;
-        if self.command == "cargo-llvm-cov"
+        if self.is_cargo_llvm_cov()
             && self.branch
             && !output.status.success()
             && branch_needs_nightly(&output.stderr)

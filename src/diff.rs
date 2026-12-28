@@ -1,8 +1,36 @@
+use crate::config::DEFAULT_TIMEOUT_SECS;
 use crate::model::DiffCoverage;
+use crate::providers::exec::{
+    push_extra_args, push_unique_flag, run_command_with_timeout, CargoOptions,
+};
 use anyhow::{Context, Result};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+/// Options for diff-coverage LCOV execution (defaults preserve historical behavior).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiffOptions {
+    pub coverage_command: String,
+    pub command_argv: Option<Vec<String>>,
+    pub extra_args: Vec<String>,
+    pub timeout_secs: u64,
+    pub cargo: CargoOptions,
+    pub quiet: bool,
+}
+
+impl Default for DiffOptions {
+    fn default() -> Self {
+        Self {
+            coverage_command: "cargo-llvm-cov".to_string(),
+            command_argv: None,
+            extra_args: Vec::new(),
+            timeout_secs: DEFAULT_TIMEOUT_SECS,
+            cargo: CargoOptions::default(),
+            quiet: false,
+        }
+    }
+}
 
 /// Parse unified=0 git diff text into added line numbers per new-file path.
 pub fn parse_added_lines(diff: &str) -> BTreeMap<PathBuf, BTreeSet<u64>> {
@@ -152,15 +180,56 @@ pub fn resolve_base_ref(crate_root: &Path, configured: Option<&str>) -> String {
     }
 }
 
+/// Build the LCOV coverage command used by diff coverage (public for inspection/tests).
+pub fn diff_coverage_command(options: &DiffOptions) -> Command {
+    let (program, mut args, is_cargo) = match &options.command_argv {
+        Some(argv) => {
+            let is_cargo = argv.len() >= 2 && argv[0] == "cargo" && argv[1] == "llvm-cov";
+            (argv[0].clone(), argv[1..].to_vec(), is_cargo)
+        }
+        None if options.coverage_command == "cargo-llvm-cov" => {
+            ("cargo".to_string(), vec!["llvm-cov".to_string()], true)
+        }
+        None => (options.coverage_command.clone(), Vec::new(), false),
+    };
+    if is_cargo {
+        push_unique_flag(&mut args, "--lcov");
+        for flag in options.cargo.network_flags() {
+            push_unique_flag(&mut args, flag);
+        }
+        push_extra_args(&mut args, &options.cargo.extra_args);
+    }
+    push_extra_args(&mut args, &options.extra_args);
+    let mut cmd = Command::new(program);
+    cmd.args(args);
+    options.cargo.apply_offline_env(&mut cmd);
+    crate::providers::sanitize_nested_coverage_env(&mut cmd);
+    cmd
+}
+
 pub fn collect(crate_root: &Path, base_ref: &str, coverage_command: &str) -> Result<DiffCoverage> {
     collect_with_quiet(crate_root, base_ref, coverage_command, false)
 }
 
+/// Convenience wrapper threading `quiet` with default timeout/argv options.
 pub fn collect_with_quiet(
     crate_root: &Path,
     base_ref: &str,
     coverage_command: &str,
     quiet: bool,
+) -> Result<DiffCoverage> {
+    let options = DiffOptions {
+        coverage_command: coverage_command.to_string(),
+        quiet,
+        ..DiffOptions::default()
+    };
+    collect_with_options(crate_root, base_ref, &options)
+}
+
+pub fn collect_with_options(
+    crate_root: &Path,
+    base_ref: &str,
+    options: &DiffOptions,
 ) -> Result<DiffCoverage> {
     let mut git_cmd = Command::new("git");
     git_cmd
@@ -185,18 +254,14 @@ pub fn collect_with_quiet(
         );
     }
 
-    let mut cov_cmd = if coverage_command == "cargo-llvm-cov" {
-        let mut c = Command::new("cargo");
-        c.args(["llvm-cov", "--lcov"]);
-        c
-    } else {
-        Command::new(coverage_command)
-    };
+    let mut cov_cmd = diff_coverage_command(options);
     cov_cmd.current_dir(crate_root);
-    crate::providers::sanitize_nested_coverage_env(&mut cov_cmd);
-    let cov_out = cov_cmd
-        .output()
-        .context("failed to run coverage tool for diff coverage")?;
+    let cov_out = run_command_with_timeout(
+        &mut cov_cmd,
+        &options.coverage_command,
+        "diff_coverage",
+        options.timeout_secs,
+    )?;
     if !cov_out.status.success() {
         anyhow::bail!(
             "coverage tool for diff coverage exited with {}: {}",
@@ -211,7 +276,7 @@ pub fn collect_with_quiet(
     let diff_text = String::from_utf8_lossy(&diff_out.stdout);
     let lcov_text = String::from_utf8_lossy(&cov_out.stdout);
     let result = compute_from_texts(base_ref, &diff_text, &lcov_text);
-    if !quiet {
+    if !options.quiet {
         eprintln!(
             "diff_coverage: {:.1}% of {} changed executable lines covered (base {base_ref})",
             result.line_rate * 100.0,

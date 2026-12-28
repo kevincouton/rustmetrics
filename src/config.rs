@@ -35,12 +35,24 @@ pub struct ExitCodesConfig {
     pub mode: ExitCodeMode,
 }
 
+/// Default per-provider command timeout in seconds (10 minutes).
+pub const DEFAULT_TIMEOUT_SECS: u64 = 600;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct CoverageProviderConfig {
     pub enabled: bool,
     #[serde(default = "default_coverage_command")]
     pub command: String,
+    /// Structured argv replacing program + `cargo llvm-cov` prefix (mutually exclusive with non-default `command`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command_argv: Option<Vec<String>>,
+    /// Extra discrete argv elements appended last (never shell-split).
+    #[serde(default)]
+    pub extra_args: Vec<String>,
+    /// Per-provider command timeout in seconds; `0` disables the timeout.
+    #[serde(default = "default_timeout_secs")]
+    pub timeout_secs: u64,
     /// Measure branch coverage via `cargo llvm-cov --branch` (default: true).
     #[serde(default = "default_branch")]
     pub branch: bool,
@@ -61,6 +73,15 @@ pub struct DeadCodeProviderConfig {
     pub enabled: bool,
     #[serde(default = "default_dead_code_rustflags")]
     pub rustflags: String,
+    /// Structured argv replacing `["cargo", "check"]` prefix.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command_argv: Option<Vec<String>>,
+    /// Extra discrete argv elements appended to `cargo check` last.
+    #[serde(default)]
+    pub extra_args: Vec<String>,
+    /// Per-provider command timeout in seconds; `0` disables the timeout.
+    #[serde(default = "default_timeout_secs")]
+    pub timeout_secs: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -75,6 +96,27 @@ pub struct UnusedDepsProviderConfig {
     pub enabled: bool,
     #[serde(default = "default_machete_command")]
     pub command: String,
+    /// Structured argv replacing program prefix (e.g. `["cargo", "machete"]`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command_argv: Option<Vec<String>>,
+    /// Extra discrete argv elements passed before the `.` path argument.
+    #[serde(default)]
+    pub extra_args: Vec<String>,
+    /// Per-provider command timeout in seconds; `0` disables the timeout.
+    #[serde(default = "default_timeout_secs")]
+    pub timeout_secs: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+#[schemars(deny_unknown_fields)]
+pub struct CargoConfig {
+    /// Pass `--offline` to `cargo llvm-cov` / `cargo check` and set `CARGO_NET_OFFLINE=true`.
+    pub offline: bool,
+    /// Pass `--frozen` to `cargo llvm-cov` / `cargo check` and set `CARGO_NET_OFFLINE=true` (supersedes `offline`).
+    pub frozen: bool,
+    /// Extra discrete flags passed to `cargo llvm-cov` / `cargo check` after rustmetrics flags (never after `--`).
+    pub extra_args: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -92,6 +134,10 @@ pub struct ProvidersConfig {
 
 fn default_coverage_command() -> String {
     "cargo-llvm-cov".to_string()
+}
+
+fn default_timeout_secs() -> u64 {
+    DEFAULT_TIMEOUT_SECS
 }
 
 fn default_branch() -> bool {
@@ -114,6 +160,9 @@ fn default_coverage() -> CoverageProviderConfig {
     CoverageProviderConfig {
         enabled: true,
         command: default_coverage_command(),
+        command_argv: None,
+        extra_args: Vec::new(),
+        timeout_secs: default_timeout_secs(),
         branch: default_branch(),
         per_file: false,
         uncovered_lines: false,
@@ -125,6 +174,9 @@ fn default_dead_code() -> DeadCodeProviderConfig {
     DeadCodeProviderConfig {
         enabled: true,
         rustflags: default_dead_code_rustflags(),
+        command_argv: None,
+        extra_args: Vec::new(),
+        timeout_secs: default_timeout_secs(),
     }
 }
 
@@ -136,6 +188,9 @@ fn default_unused_deps() -> UnusedDepsProviderConfig {
     UnusedDepsProviderConfig {
         enabled: false,
         command: default_machete_command(),
+        command_argv: None,
+        extra_args: Vec::new(),
+        timeout_secs: default_timeout_secs(),
     }
 }
 
@@ -217,6 +272,7 @@ pub struct Config {
     pub providers: ProvidersConfig,
     pub thresholds: Thresholds,
     pub exit_codes: ExitCodesConfig,
+    pub cargo: CargoConfig,
     pub runner: RunnerConfig,
     pub governance: GovernanceConfig,
 }
@@ -229,6 +285,7 @@ impl Default for Config {
             providers: ProvidersConfig::default(),
             thresholds: Thresholds::default(),
             exit_codes: ExitCodesConfig::default(),
+            cargo: CargoConfig::default(),
             runner: RunnerConfig::default(),
             governance: GovernanceConfig::default(),
         }
@@ -326,6 +383,22 @@ impl Config {
                 }
             }
         }
+        validate_exec_spec(
+            "providers.coverage",
+            &self.providers.coverage.command,
+            &default_coverage_command(),
+            &self.providers.coverage.command_argv,
+        )?;
+        validate_exec_spec(
+            "providers.unused_deps",
+            &self.providers.unused_deps.command,
+            &default_machete_command(),
+            &self.providers.unused_deps.command_argv,
+        )?;
+        validate_command_argv(
+            "providers.dead_code",
+            &self.providers.dead_code.command_argv,
+        )?;
         self.validate_protected_keys()?;
         Ok(())
     }
@@ -410,6 +483,40 @@ fn parse_str(
         );
     }
     Ok(config)
+}
+
+fn validate_exec_spec(
+    table: &str,
+    command: &str,
+    default_command: &str,
+    command_argv: &Option<Vec<String>>,
+) -> std::result::Result<(), ConfigError> {
+    validate_command_argv(table, command_argv)?;
+    if command.is_empty() || command.chars().any(char::is_whitespace) {
+        return Err(ConfigError(format!(
+            "[{table}] `command` must be a binary name/path without arguments; use `extra_args` or `command_argv` to pass arguments (got `{command}`; for binary paths containing spaces use `command_argv`)"
+        )));
+    }
+    if command_argv.is_some() && command != default_command {
+        return Err(ConfigError(format!(
+            "[{table}].command_argv is mutually exclusive with overriding `{table}.command` (got command = `{command}`); remove `command` or use default `{default_command}`"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_command_argv(
+    table: &str,
+    command_argv: &Option<Vec<String>>,
+) -> std::result::Result<(), ConfigError> {
+    if let Some(argv) = command_argv {
+        if argv.is_empty() || argv[0].trim().is_empty() {
+            return Err(ConfigError(format!(
+                "[{table}].command_argv must be a non-empty array whose first element is a binary program (got {argv:?})"
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn default_config_candidates(crate_root: &Path) -> [PathBuf; 4] {

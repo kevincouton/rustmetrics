@@ -207,6 +207,18 @@ pub struct Args {
         conflicts_with_all = ["config_schema", "check_config", "print_effective_config", "print_schema", "update_baseline"]
     )]
     pub version_json: bool,
+
+    /// Per-provider command timeout in seconds (overrides timeout_secs; 0 = no timeout).
+    #[arg(long, value_name = "SECONDS")]
+    pub timeout: Option<u64>,
+
+    /// Pass --offline to cargo children and set CARGO_NET_OFFLINE=true (conflicts with --frozen).
+    #[arg(long, conflicts_with = "frozen")]
+    pub offline: bool,
+
+    /// Pass --frozen to cargo check/llvm-cov children and set CARGO_NET_OFFLINE=true.
+    #[arg(long, conflicts_with = "offline")]
+    pub frozen: bool,
 }
 
 impl Args {

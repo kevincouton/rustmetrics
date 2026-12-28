@@ -1,8 +1,10 @@
 use crate::cli::Args;
 use crate::config::{Config, ExitCodeMode};
-use crate::errors::{ExitError, DIFF_REMEDIATION};
+use crate::diff::DiffOptions;
+use crate::errors::{ExitError, DIFF_REMEDIATION, TIMEOUT_REMEDIATION};
 use crate::model::{display_path, Report, ReportMeta, ThresholdViolation, TimingsMs};
 use crate::partial;
+use crate::providers::exec::CargoOptions;
 use crate::providers::{
     coverage::CoverageProvider, dead_code::DeadCodeProvider, function_size::FunctionSizeProvider,
     unused_deps::UnusedDepsProvider, MetricError, MetricProvider, ProviderOutput,
@@ -20,8 +22,8 @@ pub struct Runner {
     format: String,
     diff_base_override: Option<String>,
     exit_mode: ExitCodeMode,
+    diff_options: DiffOptions,
     file_filter: Option<String>,
-    quiet: bool,
     include_meta: bool,
     include_timings: bool,
 }
@@ -33,48 +35,9 @@ impl Runner {
         if args.partial_on_error {
             config.runner.partial_on_error = true;
         }
-        let mut providers: Vec<Arc<dyn MetricProvider>> = Vec::new();
-        let is_agent = matches!(
-            args.format.trim().to_ascii_lowercase().as_str(),
-            "agent" | "llm"
-        );
-        let uncovered_lines =
-            args.uncovered_lines || config.providers.coverage.uncovered_lines || is_agent;
-        let per_file = args.per_file_coverage
-            || config.providers.coverage.per_file
-            || uncovered_lines
-            || is_agent;
-
-        let quiet = args.quiet;
-        if config.providers.coverage.enabled && !args.no_coverage {
-            providers.push(Arc::new(
-                CoverageProvider::with_branch(
-                    config.providers.coverage.command.clone(),
-                    config.providers.coverage.branch,
-                )
-                .with_per_file(per_file, uncovered_lines)
-                .with_quiet(quiet),
-            ));
-        }
-
-        if config.providers.dead_code.enabled && !args.no_dead_code {
-            providers.push(Arc::new(
-                DeadCodeProvider::new(config.providers.dead_code.rustflags.clone())
-                    .with_quiet(quiet),
-            ));
-        }
-
-        if config.providers.function_size.enabled && !args.no_function_size {
-            providers.push(Arc::new(FunctionSizeProvider::new().with_quiet(quiet)));
-        }
-
-        if (config.providers.unused_deps.enabled || args.unused_deps) && !args.no_unused_deps {
-            providers.push(Arc::new(
-                UnusedDepsProvider::new(config.providers.unused_deps.command.clone())
-                    .with_quiet(quiet),
-            ));
-        }
-
+        let cargo = CargoOptions::from_config_and_cli(&config.cargo, args.offline, args.frozen);
+        let providers = build_providers(&config, &args, &cargo);
+        let diff_options = diff_options_for(&config, &args, cargo);
         Self {
             providers,
             config,
@@ -82,8 +45,8 @@ impl Runner {
             format: args.format,
             diff_base_override: args.diff_base,
             exit_mode,
+            diff_options,
             file_filter: args.file_filter,
-            quiet,
             include_meta: args.meta || args.timings,
             include_timings: args.timings,
         }
@@ -180,12 +143,20 @@ impl Runner {
     }
 
     fn fail_fast_error(&self, provider_name: &str, e: &MetricError) -> ExitError {
-        let key = partial::canonical_provider_name(provider_name);
-        ExitError::tool(
-            format!("provider {provider_name} failed: {}", e.summary()),
-            &e.remediation(key),
-        )
-        .with_mode(self.exit_mode)
+        if matches!(e, MetricError::Timeout { .. }) {
+            ExitError::timeout(
+                format!("provider {provider_name} timed out: {}", e.summary()),
+                TIMEOUT_REMEDIATION,
+            )
+            .with_mode(self.exit_mode)
+        } else {
+            let key = partial::canonical_provider_name(provider_name);
+            ExitError::tool(
+                format!("provider {provider_name} failed: {}", e.summary()),
+                &e.remediation(key),
+            )
+            .with_mode(self.exit_mode)
+        }
     }
 
     fn attach_diff_coverage(
@@ -196,32 +167,125 @@ impl Runner {
         let want_diff = self.diff_base_override.is_some()
             || self.config.diff_base.is_some()
             || self.config.thresholds.min_diff_coverage.is_some();
-        if want_diff {
-            let configured = self
-                .diff_base_override
-                .as_deref()
-                .or(self.config.diff_base.as_deref());
-            let base = crate::diff::resolve_base_ref(&self.crate_root, configured);
-            let cov_cmd = &self.config.providers.coverage.command;
-            let started = Instant::now();
-            let collected =
-                crate::diff::collect_with_quiet(&self.crate_root, &base, cov_cmd, self.quiet);
-            self.record_diff_timing(report, started.elapsed().as_millis());
-            match collected {
-                Ok(dc) => report.diff_coverage = Some(dc),
-                Err(e) if !self.config.runner.partial_on_error => {
-                    return Err(ExitError::tool(format!("{e:#}"), DIFF_REMEDIATION)
-                        .with_mode(self.exit_mode)
-                        .into());
+        if !want_diff {
+            return Ok(());
+        }
+        let configured = self
+            .diff_base_override
+            .as_deref()
+            .or(self.config.diff_base.as_deref());
+        let base = crate::diff::resolve_base_ref(&self.crate_root, configured);
+        let started = Instant::now();
+        let collected =
+            crate::diff::collect_with_options(&self.crate_root, &base, &self.diff_options);
+        self.record_diff_timing(report, started.elapsed().as_millis());
+        match collected {
+            Ok(dc) => report.diff_coverage = Some(dc),
+            Err(e) if !self.config.runner.partial_on_error => {
+                return Err(diff_error_exit(&e, self.exit_mode).into());
+            }
+            Err(e) => {
+                let mut info = partial::from_diff_error(&format!("{e:#}"), &self.config);
+                if is_timeout_chain(&e) {
+                    info.kind = partial::KIND_TIMEOUT.to_string();
+                    info.remediation = TIMEOUT_REMEDIATION.to_string();
                 }
-                Err(e) => {
-                    let info = partial::from_diff_error(&format!("{e:#}"), &self.config);
-                    unevaluated.extend(info.affected_thresholds.iter().cloned());
-                    report.errors.push(info);
-                }
+                unevaluated.extend(info.affected_thresholds.iter().cloned());
+                report.errors.push(info);
             }
         }
         Ok(())
+    }
+}
+
+fn build_providers(
+    config: &Config,
+    args: &Args,
+    cargo: &CargoOptions,
+) -> Vec<Arc<dyn MetricProvider>> {
+    let mut providers: Vec<Arc<dyn MetricProvider>> = Vec::new();
+    let is_agent = matches!(
+        args.format.trim().to_ascii_lowercase().as_str(),
+        "agent" | "llm"
+    );
+    let cov = &config.providers.coverage;
+    let uncovered_lines = args.uncovered_lines || cov.uncovered_lines || is_agent;
+    let per_file = args.per_file_coverage || cov.per_file || uncovered_lines || is_agent;
+    let quiet = args.quiet;
+    let timeout_for = |configured: u64| args.timeout.unwrap_or(configured);
+
+    if cov.enabled && !args.no_coverage {
+        providers.push(Arc::new(
+            CoverageProvider::with_branch(cov.command.clone(), cov.branch)
+                .with_command_argv(cov.command_argv.clone())
+                .with_extra_args(cov.extra_args.clone())
+                .with_timeout_secs(timeout_for(cov.timeout_secs))
+                .with_cargo_options(cargo.clone())
+                .with_per_file(per_file, uncovered_lines)
+                .with_quiet(quiet),
+        ));
+    }
+
+    let dc = &config.providers.dead_code;
+    if dc.enabled && !args.no_dead_code {
+        providers.push(Arc::new(
+            DeadCodeProvider::new(dc.rustflags.clone())
+                .with_command_argv(dc.command_argv.clone())
+                .with_extra_args(dc.extra_args.clone())
+                .with_timeout_secs(timeout_for(dc.timeout_secs))
+                .with_cargo_options(cargo.clone())
+                .with_quiet(quiet),
+        ));
+    }
+
+    if config.providers.function_size.enabled && !args.no_function_size {
+        providers.push(Arc::new(FunctionSizeProvider::new().with_quiet(quiet)));
+    }
+
+    let ud = &config.providers.unused_deps;
+    if (ud.enabled || args.unused_deps) && !args.no_unused_deps {
+        providers.push(Arc::new(
+            UnusedDepsProvider::new(ud.command.clone())
+                .with_command_argv(ud.command_argv.clone())
+                .with_extra_args(ud.extra_args.clone())
+                .with_timeout_secs(timeout_for(ud.timeout_secs))
+                .with_cargo_options(cargo.clone())
+                .with_quiet(quiet),
+        ));
+    }
+    providers
+}
+
+fn diff_options_for(config: &Config, args: &Args, cargo: CargoOptions) -> DiffOptions {
+    let cov = &config.providers.coverage;
+    DiffOptions {
+        coverage_command: cov.command.clone(),
+        command_argv: cov.command_argv.clone(),
+        extra_args: cov.extra_args.clone(),
+        timeout_secs: args.timeout.unwrap_or(cov.timeout_secs),
+        cargo,
+        quiet: args.quiet,
+    }
+}
+
+fn is_timeout_chain(err: &anyhow::Error) -> bool {
+    err.chain().any(|cause| {
+        matches!(
+            cause.downcast_ref::<MetricError>(),
+            Some(MetricError::Timeout { .. })
+        )
+    })
+}
+
+fn diff_error_exit(err: &anyhow::Error, mode: ExitCodeMode) -> ExitError {
+    if is_timeout_chain(err) {
+        ExitError::timeout(
+            format!("diff coverage timed out: {err:#}"),
+            TIMEOUT_REMEDIATION,
+        )
+        .with_mode(mode)
+    } else {
+        ExitError::tool(format!("{err:#}"), DIFF_REMEDIATION).with_mode(mode)
     }
 }
 
