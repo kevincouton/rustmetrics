@@ -1,0 +1,54 @@
+name: Feature request
+description: Suggest a new capability, flag, provider, reporter, or integration
+title: "feat: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before proposing large features, check [ROADMAP.md](https://github.com/kevincouton/rustmetrics/blob/main/ROADMAP.md) and the [milestones](https://github.com/kevincouton/rustmetrics/milestones). Owner-gated items (billing, crates.io tokens, runner policy) are not open for unsolicited implementation PRs.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What concrete Rust CI, local workflow, or agent problem are you trying to solve?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: Proposed CLI flags, config keys, TOML example, or report format. Specify exit-code behavior on violations vs tool/config failures.
+      placeholder: |
+        Example CLI/config proposal...
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Existing flags, cargo tools (llvm-cov, machete, clippy), or workarounds you considered.
+    validations:
+      required: false
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Area
+      description: Which area does this affect most?
+      options:
+        - Coverage / diff coverage
+        - Dead code / function size / unused deps
+        - Output formats / CI integration
+        - Agent / LLM loop integration
+        - Other
+      default: 2
+    validations:
+      required: false
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Links to related issues, prior art in other tools, or references.
+    validations:
+      required: false

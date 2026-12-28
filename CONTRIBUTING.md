@@ -1,8 +1,8 @@
 # Contributing to rustmetrics
 
-Thank you for your interest in contributing!
+Thank you for your interest in contributing! Please read this guide, [`AGENTS.md`](AGENTS.md), and [`RUST_STYLE.md`](RUST_STYLE.md) before opening a pull request. By participating you agree to the [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
 
-## Getting Started
+## Getting started
 
 ```bash
 git clone https://github.com/kevincouton/rustmetrics.git
@@ -10,39 +10,73 @@ cd rustmetrics
 cargo test --workspace --locked
 ```
 
-## Development Workflow
+MSRV is **Rust `1.90`** (stable only; see the MSRV policy in [`README.md`](README.md)). Install `llvm-tools-preview` and `cargo-llvm-cov` for coverage tests, and `cargo-machete` for unused-dependency checks. On Linux install Python 3 (stdlib `tomllib` requires Python 3.11+; PyYAML is needed only for `scripts/test_docs.py`).
 
-1. Create a feature branch: `git checkout -b feat/my-change` (or `fix/...`).
-2. Make your changes (read `AGENTS.md` and `RUST_STYLE.md` first).
-3. Ensure local checks pass:
-   ```bash
-   cargo fmt --all -- --check
-   cargo clippy --workspace --all-targets --locked -- -D warnings
-   cargo test --workspace --locked
-   python3 scripts/test_site.py
-   ```
-4. Commit with a descriptive message and open a pull request against `main`.
+## Golden verification commands
 
-## CI Expectations
+Run all four before opening or updating a PR (CI runs them on `ubuntu-latest` and the first three on `macos-26-intel`):
 
-GitHub Actions is the CI gate on pull requests and `main` (GitHub-hosted runners only; no `act` or local watcher daemon):
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+python3 scripts/test_site.py
+```
 
-- `metrics` — runs the composite action (`version: source`) as a self-gate on the repo itself. Your changes must not introduce dead code, >100-line functions, unused dependencies, or drop line coverage below `min_line_coverage`.
-- `test` and `test-macos` — formatting, clippy `-D warnings`, and `cargo test --workspace --locked` on `ubuntu-latest` and `macos-latest`. Branch ruleset `protect-main` requires PRs plus the `Format, clippy, and tests` and `Self-check via composite action` checks.
-- `site` — `python3 scripts/test_site.py` validating JSON-LD (`SoftwareApplication`, `SoftwareSourceCode`, `FAQPage`), canonical/OG tags, sitemap XML, and local assets in `docs/`.
-- `deny` — `cargo-deny` checks against `deny.toml` (advisories, bans, licenses, sources).
-- `zizmor` — GitHub Actions security audit of workflows and `action.yml`.
+Additional hygiene checks when touching docs, CI YAML, snippets, or examples:
 
-If you change `tools/generate_site.py` or `tools/site_template.html`, run `python3 tools/generate_site.py` locally (requires Pillow) and commit the updated `docs/` files so the generated site stays in sync with the generator.
+```bash
+python3 scripts/generate_agent_snippets.py --check
+python3 scripts/test_docs.py          # requires PyYAML (python3 -m pip install --user pyyaml)
+bash scripts/test_examples_stub.sh     # stubbed examples runner check
+```
 
-## Code Style
+If you have a built debug binary, also run `bash examples/run-all.sh` (requires Wave B flags for full scenarios; see `examples/README.md`) and the binary self-check `cargo build --locked && ./target/debug/rustmetrics`.
 
-- Run `cargo fmt` before committing.
-- Keep `cargo clippy --all-targets -- -D warnings` clean.
-- Write tests for new behavior; never silently skip configured gates.
-- Never modify license text files with paraphrased clauses (`LICENSE-APACHE` must stay verbatim Apache-2.0).
-- Update documentation and examples as needed.
+## Non-negotiable engineering invariants
 
-## Reporting Issues
+1. **Functions ≤ 100 lines (`max_function_lines`).** The repository self-gates with `max_function_lines = 100` (enforced by `metrics` / `Self-check via composite action`). Keep functions small and cohesive — including test helpers and Rust tests — and never raise the self-check limit to fit a PR. Never add `#[allow(...)]` to silence dead-code or clippy findings without a documented, reviewed reason (agent instructions explicitly forbid it).
+2. **Nested cargo isolation: `sanitize_nested_coverage_env`.** Every spawned `cargo`, `cargo llvm-cov`, or `cargo machete` / `cargo-machete` child command (in production code **and** integration tests) MUST pass through `rustmetrics::providers::sanitize_nested_coverage_env(&mut cmd)` — see `src/providers/mod.rs`. When rustmetrics runs inside an outer `cargo llvm-cov` test run, inherited `RUSTC_WRAPPER`, `CARGO_LLVM_COV`, and `LLVM_PROFILE_FILE` variables cause the child `cargo` to invoke the llvm-cov rustc wrapper recursively (fork-loop CPU load spikes and broken instrumentation). Shell scripts invoking cargo directly must likewise `unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_LLVM_COV LLVM_PROFILE_FILE`.
+3. **Stdout purity.** The report payload goes **only** to stdout (or to `--output <FILE>` when `-o` is passed); progress messages, diagnostics, and warnings go to **stderr**. Never print banners, timings, or logs to stdout in report modes (`json`, `agent`, `sarif`, `junit`, `markdown`), or machine consumers break.
+4. **Strict config (`deny_unknown_fields`).** Config structs must reject unknown TOML keys (`#[serde(deny_unknown_fields)]` across `src/config.rs` types — tracked/completed in issue #36) so a typo like `min_lien_coverage` fails fast instead of silently disabling a gate. Remember TOML nesting rules: top-level keys (`diff_base`) belong **before** `[providers]` or `[thresholds]` tables. Never remove `deny_unknown_fields` or add catch-all flatten maps to silence a config error.
+5. **No unnecessary new dependencies.** Before adding or upgrading a crate:
+   - Show reverse/duplicate impact with `cargo tree` (e.g. `cargo tree -d` for duplicate versions) in the PR description — justify why stdlib or an existing dep cannot do the job.
+   - Confirm `rust-version` compatibility with **MSRV `1.90`** and keep `Cargo.lock` updated via `--locked`-compatible resolution.
+   - Pass `cargo deny check` (`deny.toml` licenses, bans, advisories, sources) and `cargo machete` (zero unused deps).
+   - Run `cargo +1.90 check --workspace --all-targets --locked` — MSRV bumps are not allowed outside minor releases with a release-note callout and maintainer agreement.
+6. **Runnable examples layout.** Every standalone crate in `examples/<name>/` has its own `[workspace]` table in `Cargo.toml` and its executable in `src/main.rs` (never `examples/<name>/main.rs`, which Cargo auto-discovers as a root package example target). Workspace member crates *inside* an example workspace must not have their own `[workspace]`. Do not commit `examples/**/target/` or `examples/*/Cargo.lock` (ignored in `.gitignore`), and document expected exit codes/goldens in `examples/README.md`. Audit `function_size` path skipping when adding new top-level directories, and keep `examples/` listed in root `.ignore` so `cargo-machete` never scans `llm-loop`'s intentional unused `itoa` dependency during root self-check.
+7. **Exit-code and threshold contract.** Configured gates fail closed on missing metrics. Documented exit codes (`0` pass, `1` threshold violations, `2` config/CLI error, `3` tool/git error, `4` timeout in standard mode) must match `src/main.rs` and the snippets generated by `scripts/generate_agent_snippets.py`. Never lower default thresholds to make a test pass.
+8. **Licensing & licenses.** `LICENSE-APACHE` and `LICENSE-MIT` are canonical verbatim texts guarded by `tests/license_test.rs` — never edit or paraphrase them.
 
-Use the issue templates for bug reports and feature requests. Check existing issues and milestones before opening duplicates.
+## Pages regeneration and the nightly self-report bot
+
+GitHub Pages serves `docs/` from `main`. Two different processes update files there — **do not confuse them**:
+
+- **Site template / FAQ changes (`tools/site_template.html`, `tools/generate_site.py`):** edit the generator/template and run `python3 tools/generate_site.py` (requires Python Pillow for `og-image.png`). Commit **only** `tools/` changes and the intended `docs/index.html` diff; if `tools/generate_site.py` rewrites `docs/site-data.json`, `docs/badge.json`, `docs/sitemap.xml`, `docs/robots.txt`, or `docs/og-image.png` from your local `docs/report.json`, revert those to avoid clobbering the nightly measured artifacts (`git checkout -- docs/site-data.json docs/badge.json docs/sitemap.xml docs/robots.txt docs/og-image.png`). Always run `python3 scripts/test_site.py` afterwards.
+- **Measured self-report artifacts (`docs/report.json`, `docs/report.html`, `docs/site-data.json`, `docs/badge.json`, `docs/og-image.png`):** generated by `scripts/ci/self-report.sh`. Running `bash scripts/ci/self-report.sh` locally (without `--publish`) runs a full coverage self-check and refreshes local report files for inspection — review or discard the result locally. **Do NOT commit `docs/report.json` or `docs/site-data.json` churn in feature PRs unless the maintainer explicitly asks.** They conflict with every other PR and get overwritten nightly.
+- **Nightly bot behavior:** systemd timer `rustmetrics-self-report.timer` on the maintainer server runs `scripts/ci/self-report-cron.sh` in a dedicated clone `/srv/rustmetrics-selfreport` (under `flock`), **hard-resets that clone to `origin/main`**, and runs `scripts/ci/self-report.sh --publish` which commits regenerated `docs/` artifacts and pushes directly to `main` plus a commit status `rustmetrics/self-report`. Never run `--publish` from a PR or manual local checkout, and never touch `/srv/rustmetrics-selfreport`.
+
+## CI expectations
+
+GitHub Actions runs on **GitHub-hosted runners only** (`ubuntu-latest`, plus `macos-26-intel` for the macOS test job — never `macos-latest` while arm64 capacity is constrained, and never attach self-hosted runners):
+
+- `metrics` (`Self-check via composite action`) — composite action self-gate: 0 dead code, 0 functions > 100 lines, 0 unused deps, line coverage above `min_line_coverage`.
+- `test` (`Format, clippy, and tests`, on `ubuntu-latest`) — fmt, clippy `-D warnings`, `cargo test --workspace --locked`, `scripts/test_docs.py` (PyYAML), stub-verified and real `examples/run-all.sh`.
+- `test-macos` (`macOS format, clippy, and tests`, on `macos-26-intel`) — fmt, clippy, `cargo test --workspace --locked` on macOS.
+- `msrv` (`MSRV (Rust 1.90)`, on `ubuntu-latest`) — `cargo +1.90 check --workspace --all-targets --locked`.
+- `site` (`Pages SEO/AEO and asset checks`) — `python3 scripts/test_site.py` (stdlib only).
+- `deny` (`Supply-chain policy (cargo-deny)`) — `cargo-deny` against `deny.toml`.
+- `zizmor` (`GitHub Actions static audit (zizmor)`) — offline security audit of `.github/workflows/` and `action.yml`. Pin all `uses:` to full commit SHAs, keep `persist-credentials: false`, pin downloads by SHA-256, and never use third-party `pull_request_target` checkout of untrusted code.
+
+Ruleset `protect-main` requires PRs plus exact check contexts `Format, clippy, and tests`, `Self-check via composite action`, and `rustmetrics/self-report` (and we recommend adding `MSRV (Rust 1.90)`). Because the nightly timer posts `rustmetrics/self-report` on `main`, maintainers may merge green PRs via admin bypass when that context is pending on a branch.
+
+## Commit messages and pull requests
+
+Use [Conventional Commits](https://www.conventionalcommits.org/):
+
+- Format: `type(scope): lowercase subject` (types such as `feat`, `fix`, `docs`, `test`, `chore`, `refactor`, `ci`).
+- Subject line in **lowercase, ≤ 72 characters**, imperative mood, no trailing period.
+
+Examples: `feat: add junit reporter`, `docs(ci): document gitlab shallow clone fetch`, `fix(diff): hint shallow fetch on missing ref`.
+
+Before submitting a PR, verify the checklist in [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md): tests added/passing, fmt & clippy `--locked` clean, ≤ 100-line functions, README/`docs/agents`/FAQ sync for user-facing flags or exit codes, snippets regenerated via `python3 scripts/generate_agent_snippets.py`, no secrets committed, no `docs/report.json`/`docs/site-data.json` churn, and no threshold weakening. Check [`ROADMAP.md`](ROADMAP.md) before starting large features — owner-gated items (crates.io publishing, macOS runner expansion, billing decisions) are not open for unsolicited implementation PRs.
