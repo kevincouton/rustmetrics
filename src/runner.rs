@@ -3,7 +3,7 @@ use crate::config::Config;
 use crate::model::{Report, ThresholdViolation};
 use crate::providers::{
     coverage::CoverageProvider, dead_code::DeadCodeProvider, function_size::FunctionSizeProvider,
-    MetricProvider, ProviderOutput,
+    unused_deps::UnusedDepsProvider, MetricProvider, ProviderOutput,
 };
 use anyhow::Result;
 use std::sync::Arc;
@@ -13,6 +13,7 @@ pub struct Runner {
     config: Config,
     crate_root: std::path::PathBuf,
     format: String,
+    diff_base_override: Option<String>,
 }
 
 impl Runner {
@@ -35,11 +36,18 @@ impl Runner {
             providers.push(Arc::new(FunctionSizeProvider::new()));
         }
 
+        if (config.providers.unused_deps.enabled || args.unused_deps) && !args.no_unused_deps {
+            providers.push(Arc::new(UnusedDepsProvider::new(
+                config.providers.unused_deps.command.clone(),
+            )));
+        }
+
         Self {
             providers,
             config,
             crate_root: args.crate_root,
             format: args.format,
+            diff_base_override: args.diff_base,
         }
     }
 
@@ -55,6 +63,7 @@ impl Runner {
                 Ok(ProviderOutput::Coverage(summary)) => report.coverage = Some(summary),
                 Ok(ProviderOutput::DeadCode(items)) => report.dead_code.extend(items),
                 Ok(ProviderOutput::FunctionSizes(metrics)) => report.function_sizes.extend(metrics),
+                Ok(ProviderOutput::UnusedDeps(items)) => report.unused_deps.extend(items),
                 Err(e) => {
                     anyhow::bail!("provider {} failed: {}", provider.name(), e);
                 }
@@ -68,9 +77,31 @@ impl Runner {
             .dead_code
             .sort_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)));
 
+        report.unused_deps.sort_by(|a, b| {
+            a.manifest_path
+                .cmp(&b.manifest_path)
+                .then(a.name.cmp(&b.name))
+        });
+        self.attach_diff_coverage(&mut report)?;
         apply_thresholds(&mut report, &self.config);
 
         Ok(report)
+    }
+
+    fn attach_diff_coverage(&self, report: &mut Report) -> anyhow::Result<()> {
+        let want_diff = self.diff_base_override.is_some()
+            || self.config.diff_base.is_some()
+            || self.config.thresholds.min_diff_coverage.is_some();
+        if want_diff {
+            let configured = self
+                .diff_base_override
+                .as_deref()
+                .or(self.config.diff_base.as_deref());
+            let base = crate::diff::resolve_base_ref(&self.crate_root, configured);
+            let cov_cmd = &self.config.providers.coverage.command;
+            report.diff_coverage = Some(crate::diff::collect(&self.crate_root, &base, cov_cmd)?);
+        }
+        Ok(())
     }
 }
 
@@ -85,6 +116,16 @@ fn apply_thresholds(report: &mut Report, config: &Config) {
     collect_dead_code_violation(
         report.dead_code.len(),
         config.thresholds.max_dead_code_items,
+        &mut violations,
+    );
+    collect_diff_violation(
+        report.diff_coverage.as_ref(),
+        config.thresholds.min_diff_coverage,
+        &mut violations,
+    );
+    collect_unused_deps_violation(
+        report.unused_deps.len(),
+        config.thresholds.max_unused_deps,
         &mut violations,
     );
     report.threshold_violations.extend(violations);
@@ -202,6 +243,48 @@ fn collect_dead_code_violation(
                 count as f64,
                 max as f64,
                 format!("{count} dead-code items found"),
+            );
+        }
+    }
+}
+
+fn collect_diff_violation(
+    dc: Option<&crate::model::DiffCoverage>,
+    min: Option<f64>,
+    out: &mut Vec<ThresholdViolation>,
+) {
+    if let (Some(dc), Some(min)) = (dc, min) {
+        if dc.line_rate < min {
+            push_violation(
+                out,
+                "min_diff_coverage",
+                dc.line_rate,
+                min,
+                format!(
+                    "diff line coverage {}% ({} of {} changed lines) is below {}%",
+                    dc.line_rate * 100.0,
+                    dc.lines_covered,
+                    dc.lines_changed,
+                    min * 100.0
+                ),
+            );
+        }
+    }
+}
+
+fn collect_unused_deps_violation(
+    count: usize,
+    max: Option<usize>,
+    out: &mut Vec<ThresholdViolation>,
+) {
+    if let Some(max) = max {
+        if count > max {
+            push_violation(
+                out,
+                "max_unused_deps",
+                count as f64,
+                max as f64,
+                format!("{count} unused dependencies found"),
             );
         }
     }

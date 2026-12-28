@@ -120,10 +120,9 @@
 
     <div class="badges">
       <a href="report.html"><img src="https://img.shields.io/endpoint?url=https://kevincouton.github.io/rustmetrics/badge.json" alt="rustmetrics self-check badge"></a>
-      <a href="https://crates.io/crates/rustmetrics"><img src="https://img.shields.io/crates/v/rustmetrics.svg" alt="crates.io version"></a>
       <a href="https://github.com/kevincouton/rustmetrics/releases/tag/__TAG__"><img src="https://img.shields.io/badge/release-__TAG__-f4662b" alt="release __TAG__"></a>
       <a href="https://github.com/kevincouton/rustmetrics#license"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue" alt="license MIT OR Apache-2.0"></a>
-      <a href="#report"><img src="https://img.shields.io/badge/actions-disabled%20(local%20CI)-8b949e" alt="Actions disabled — local CI used"></a>
+      <a href="https://github.com/kevincouton/rustmetrics/actions/workflows/rustmetrics.yml"><img src="https://github.com/kevincouton/rustmetrics/actions/workflows/rustmetrics.yml/badge.svg" alt="GitHub Actions CI"></a>
     </div>
 
     <div class="actions">
@@ -141,20 +140,15 @@
 
   <section id="quickstart">
     <h2>Install in one command</h2>
-    <p class="muted">Install <code>rustmetrics</code> from <a href="https://crates.io/crates/rustmetrics">crates.io</a> with cargo, grab the prebuilt static Linux x86_64 musl binary (runs on Debian, Ubuntu, Alpine, Fedora), or use the composite GitHub Action.</p>
+    <p class="muted">Grab the prebuilt static Linux x86_64 musl binary (runs on Debian, Ubuntu, Alpine, Fedora), install from git with cargo, or use the composite GitHub Action. crates.io publication is planned next.</p>
     <div class="tabs" role="tablist" aria-label="Install methods">
-      <button class="tab-btn active" role="tab" data-tab="t-crates" aria-selected="true">crates.io (recommended)</button>
-      <button class="tab-btn" role="tab" data-tab="t-prebuilt" aria-selected="false">Prebuilt binary</button>
+      <button class="tab-btn active" role="tab" data-tab="t-prebuilt" aria-selected="true">Prebuilt binary</button>
       <button class="tab-btn" role="tab" data-tab="t-cargo" aria-selected="false">Cargo from git</button>
       <button class="tab-btn" role="tab" data-tab="t-action" aria-selected="false">GitHub Action</button>
       <button class="tab-btn" role="tab" data-tab="t-docker" aria-selected="false">Download with checksum</button>
     </div>
 
-    <div id="t-crates" class="tab-panel active" role="tabpanel">
-      <div class="code-wrap"><pre><code>cargo install rustmetrics</code></pre></div>
-      <p class="muted" style="margin-top:8px">For coverage checks also install <code>cargo-llvm-cov</code> — or run with <code>--no-coverage</code>. Prebuilt GitHub Release binaries work on any Linux distro without a Rust toolchain.</p>
-    </div>
-    <div id="t-prebuilt" class="tab-panel" role="tabpanel">
+    <div id="t-prebuilt" class="tab-panel active" role="tabpanel">
       <div class="code-wrap"><pre><code>curl -fsSLO __ASSET_URL__
 tar -xzf rustmetrics-__VERSION__-x86_64-unknown-linux-musl.tar.gz rustmetrics
 ./rustmetrics --help</code></pre></div>
@@ -171,7 +165,7 @@ tar -xzf rustmetrics-__VERSION__-x86_64-unknown-linux-musl.tar.gz rustmetrics
     crate-root: "."
     upload-sarif: "false"   # set "true" with security-events: write to publish SARIF
     fail-on-violation: "true"</code></pre></div>
-      <p class="muted" style="margin-top:8px">Note: Actions are intentionally disabled on the <code>rustmetrics</code> repo itself; the composite action and reference workflow are provided for downstream repositories.</p>
+      <p class="muted" style="margin-top:8px">On PRs, pass <code>diff-base</code> (for example <code>origin/main</code>) or set <code>min_diff_coverage</code> in <code>rustmetrics.toml</code> to gate changed-line coverage. Set <code>install-machete: "true"</code> when enabling <code>unused_deps</code>.</p>
     </div>
     <div id="t-docker" class="tab-panel" role="tabpanel">
       <div class="code-wrap"><pre><code>curl -fsSLO __ASSET_URL__
@@ -251,11 +245,13 @@ tar -xzf rustmetrics-__VERSION__-x86_64-unknown-linux-musl.tar.gz</code></pre></
         </label>
         <label>--config (optional)<br><input type="text" id="c-config" placeholder="rustmetrics.toml"></label>
         <label>--output (optional)<br><input type="text" id="c-output" value="summary.md"></label>
+        <label>--diff-base (optional)<br><input type="text" id="c-diffbase" placeholder="origin/main"></label>
       </div>
       <div class="checks">
         <label><input type="checkbox" id="c-nocov"> --no-coverage</label>
         <label><input type="checkbox" id="c-nodead"> --no-dead-code</label>
         <label><input type="checkbox" id="c-nofn"> --no-function-size</label>
+        <label><input type="checkbox" id="c-unuseddeps"> --unused-deps</label>
       </div>
       <div class="code-wrap"><pre><code id="cli-out">rustmetrics . --format markdown --output summary.md</code></pre><button class="copy-btn" data-copy="cli-out">Copy</button></div>
     </div>
@@ -290,23 +286,38 @@ tar -xzf rustmetrics-__VERSION__-x86_64-unknown-linux-musl.tar.gz</code></pre></
       </div>
       <div class="card">
         <h3>Self-hosted CI + commit status (how this repo runs)</h3>
-        <p class="muted" style="font-size:13.5px">This repository has Actions disabled. On the build server, a script regenerates Pages reports, pushes them, and posts a GitHub commit status that links straight to <code>report.html</code>:</p>
+        <p class="muted" style="font-size:13.5px">Both GitHub Actions (<code>ubuntu-latest</code>) and a nightly systemd timer on the build server run self-checks. The script regenerates Pages reports, pushes them, and posts a commit status linking straight to <code>report.html</code>:</p>
         <div class="code-wrap"><pre><code>scripts/ci/self-report.sh --publish
 # Posts commit status context: rustmetrics/self-report
 # target_url: https://kevincouton.github.io/rustmetrics/report.html</code></pre></div>
       </div>
     </div>
 
-    <h3 style="margin-top:22px">Threshold configuration (rustmetrics.toml)</h3>
-    <p class="muted" style="font-size:13.5px">Lookup order: <code>--config</code> path → <code>.rustmetrics.toml</code> in crate root → <code>rustmetrics.toml</code> in crate root → CWD fallback → built-in defaults. Three optional extra gates default to off (<code>None</code>):</p>
-    <div class="code-wrap"><pre><code>[thresholds]
+    <h3 style="margin-top:22px">Threshold and provider configuration (rustmetrics.toml)</h3>
+    <p class="muted" style="font-size:13.5px">Lookup order: <code>--config</code> path → <code>.rustmetrics.toml</code> in crate root → <code>rustmetrics.toml</code> in crate root → CWD fallback → built-in defaults. Top-level keys like <code>diff_base</code> must appear before any <code>[table]</code> header in TOML.</p>
+    <div class="code-wrap"><pre><code>diff_base = "origin/main"  # optional default base for diff coverage
+
+[providers]
+coverage = { enabled = true, command = "cargo-llvm-cov" }
+dead_code = { enabled = true, rustflags = "-W dead_code" }
+function_size = { enabled = true }
+# Optional (default disabled; requires cargo-machete on PATH):
+# [providers.unused_deps]
+# enabled = true
+# command = "cargo-machete"
+
+[thresholds]
 min_line_coverage = 0.80
 max_function_lines = 100
 max_dead_code_items = 0
-# Optional (disabled unless set):
+# Optional gates — disabled (None) unless explicitly set:
 min_branch_coverage = 0.60
 min_function_coverage = 0.85
-max_function_statements = 50</code></pre></div>
+max_function_statements = 50
+min_diff_coverage = 0.80
+max_unused_deps = 0</code></pre></div>
+  </section>
+
   </section>
 
   <section id="compare">
@@ -322,8 +333,8 @@ max_function_statements = 50</code></pre></div>
           <tr><td>Function statement-count metric</td><td class="yes">Yes</td><td class="no">No</td><td class="no">Lines only</td><td class="no">No</td><td class="no">No</td></tr>
           <tr><td>Markdown Job Summary out of the box</td><td class="yes">Yes</td><td class="no">Manual</td><td class="no">No</td><td class="no">No</td><td class="partial">PR comment</td></tr>
           <tr><td>Self-contained HTML report &amp; SARIF</td><td class="yes">Both</td><td class="partial">HTML cov only</td><td class="no">SARIF via clippy</td><td class="no">No</td><td class="no">Hosted</td></tr>
-          <tr><td>Diff coverage on PRs</td><td class="partial">Roadmap</td><td class="no">Manual</td><td class="no">N/A</td><td class="no">N/A</td><td class="yes">Yes (core strength)</td></tr>
-          <tr><td>Unused Cargo dependency detection</td><td class="no">Not yet</td><td class="no">No</td><td class="no">No</td><td class="yes">Yes (core strength)</td><td class="no">No</td></tr>
+          <tr><td>Diff coverage on PRs</td><td class="yes">Yes (--diff-base)</td><td class="no">Manual</td><td class="no">N/A</td><td class="no">N/A</td><td class="yes">Yes (core strength)</td></tr>
+          <tr><td>Unused Cargo dependency detection</td><td class="yes">Yes (via cargo-machete)</td><td class="no">No</td><td class="no">No</td><td class="yes">Yes (core strength)</td><td class="no">No</td></tr>
           <tr><td>Per-line covered/uncovered source view</td><td class="no">No</td><td class="yes">Yes (excellent)</td><td class="no">N/A</td><td class="no">N/A</td><td class="yes">Yes</td></tr>
         </tbody>
       </table>
@@ -333,11 +344,11 @@ max_function_statements = 50</code></pre></div>
   <section id="limits">
     <h2>Known limitations — read before adopting</h2>
     <ul class="clean">
-      <li><strong>Whole-crate gates, not diff coverage:</strong> thresholds evaluate aggregate coverage rates and all functions found. Brownfield projects should use a ratchet baseline rather than jumping to 90%.</li>
-      <li><strong>Public items &amp; dependencies:</strong> rustc's <code>dead_code</code> lint does not flag reachable <code>pub</code> items in a library crate and cannot detect unused Cargo dependencies. Pair with <code>cargo machete</code> or <code>cargo-udeps</code>.</li>
+      <li><strong>Diff coverage measures changed executable lines:</strong> default gates apply to aggregate rates, but <code>min_diff_coverage</code> / <code>--diff-base</code> also gate changed lines present in LCOV <code>DA</code> records. Diff coverage runs its own <code>cargo llvm-cov --lcov</code> pass (extra test run time), and its per-line sum can differ slightly from cargo-llvm-cov's summary totals. Brownfield repos should start with a ratchet baseline.</li>
+      <li><strong>Public API items &amp; tool prerequisites:</strong> rustc's <code>dead_code</code> lint does not flag reachable <code>pub</code> items in a library crate. Unused-dependency checks delegate to <code>cargo-machete</code>, which must be installed separately (or via the action's <code>install-machete: "true"</code>). Coverage requires <code>cargo-llvm-cov</code>.</li>
       <li><strong>Dead-code build cost:</strong> runs <code>cargo check --workspace --all-targets</code> in an isolated <code>target/rustmetrics-dead-code</code> target directory so your normal build fingerprint is never invalidated. First run compiles check metadata; subsequent runs are cached.</li>
       <li><strong>Coverage toolchain:</strong> coverage requires <code>cargo llvm-cov</code> installed on the runner. Use <code>--no-coverage</code> for size/dead-code-only checks.</li>
-      <li><strong>Distribution:</strong> prebuilt binary is Linux x86_64 static musl; crates.io and source installs build natively for Linux and macOS.</li>
+      <li><strong>Distribution:</strong> prebuilt binary is Linux x86_64 static musl; source installs (<code>cargo install --git</code>) build natively for Linux and macOS. crates.io publication is still pending.</li>
     </ul>
   </section>
 
@@ -381,7 +392,7 @@ max_function_statements = 50</code></pre></div>
   });
 
   // CLI builder.
-  var cliIds = ['c-root','c-format','c-config','c-output','c-nocov','c-nodead','c-nofn'];
+  var cliIds = ['c-root','c-format','c-config','c-output','c-diffbase','c-nocov','c-nodead','c-nofn','c-unuseddeps'];
   function shq(s) { return /[\s"']/.test(s) ? "'" + s.replace(/'/g, "'\\''") + "'" : s; }
   function renderCli() {
     var root = document.getElementById('c-root').value.trim() || '.';
@@ -394,6 +405,9 @@ max_function_statements = 50</code></pre></div>
     if (document.getElementById('c-nocov').checked) parts.push('--no-coverage');
     if (document.getElementById('c-nodead').checked) parts.push('--no-dead-code');
     if (document.getElementById('c-nofn').checked) parts.push('--no-function-size');
+    if (document.getElementById('c-unuseddeps').checked) parts.push('--unused-deps');
+    var diffBase = document.getElementById('c-diffbase').value.trim();
+    if (diffBase) parts.push('--diff-base', shq(diffBase));
     document.getElementById('cli-out').textContent = parts.join(' ');
   }
   cliIds.forEach(function (id) { document.getElementById(id).addEventListener('input', renderCli); });

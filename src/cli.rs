@@ -34,6 +34,18 @@ pub struct Args {
     /// Skip the function-size provider.
     #[arg(long)]
     pub no_function_size: bool,
+
+    /// Enable unused dependency detection (requires cargo-machete).
+    #[arg(long)]
+    pub unused_deps: bool,
+
+    /// Skip the unused dependency provider even if enabled in config.
+    #[arg(long)]
+    pub no_unused_deps: bool,
+
+    /// Compute line coverage on lines changed against this git ref.
+    #[arg(long, value_name = "REF")]
+    pub diff_base: Option<String>,
 }
 
 impl Args {

@@ -1,7 +1,7 @@
 use crate::model::FunctionMetric;
 use crate::providers::{MetricError, MetricProvider, ProviderOutput};
 use std::path::{Path, PathBuf};
-use tree_sitter::{Node, Parser, Query, QueryCursor};
+use tree_sitter::{Node, Parser, Query, QueryCursor, StreamingIterator};
 
 pub struct FunctionSizeProvider;
 
@@ -50,14 +50,14 @@ impl FunctionSizeProvider {
 
         let root = tree.root_node();
         let mut cursor = QueryCursor::new();
-        let matches = cursor.matches(&query, root, source.as_bytes());
+        let mut matches = cursor.matches(&query, root, source.as_bytes());
 
         let mut metrics = Vec::new();
-        for m in matches {
+        while let Some(m) = matches.next() {
             let mut name_node: Option<Node> = None;
             let mut function_node: Option<Node> = None;
 
-            for capture in m.captures {
+            for capture in m.captures() {
                 let name = query.capture_names()[capture.index as usize];
                 if name == "name" {
                     name_node = Some(capture.node);

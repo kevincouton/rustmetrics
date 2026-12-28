@@ -22,6 +22,13 @@ pub struct FunctionSizeProviderConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UnusedDepsProviderConfig {
+    pub enabled: bool,
+    #[serde(default = "default_machete_command")]
+    pub command: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProvidersConfig {
     #[serde(default = "default_coverage")]
     pub coverage: CoverageProviderConfig,
@@ -29,6 +36,8 @@ pub struct ProvidersConfig {
     pub dead_code: DeadCodeProviderConfig,
     #[serde(default = "default_function_size")]
     pub function_size: FunctionSizeProviderConfig,
+    #[serde(default = "default_unused_deps")]
+    pub unused_deps: UnusedDepsProviderConfig,
 }
 
 fn default_coverage_command() -> String {
@@ -53,6 +62,17 @@ fn default_dead_code() -> DeadCodeProviderConfig {
     }
 }
 
+fn default_machete_command() -> String {
+    "cargo-machete".to_string()
+}
+
+fn default_unused_deps() -> UnusedDepsProviderConfig {
+    UnusedDepsProviderConfig {
+        enabled: false,
+        command: default_machete_command(),
+    }
+}
+
 fn default_function_size() -> FunctionSizeProviderConfig {
     FunctionSizeProviderConfig { enabled: true }
 }
@@ -63,6 +83,7 @@ impl Default for ProvidersConfig {
             coverage: default_coverage(),
             dead_code: default_dead_code(),
             function_size: default_function_size(),
+            unused_deps: default_unused_deps(),
         }
     }
 }
@@ -76,6 +97,8 @@ pub struct Thresholds {
     pub min_branch_coverage: Option<f64>,
     pub min_function_coverage: Option<f64>,
     pub max_function_statements: Option<usize>,
+    pub max_unused_deps: Option<usize>,
+    pub min_diff_coverage: Option<f64>,
 }
 
 impl Default for Thresholds {
@@ -87,12 +110,16 @@ impl Default for Thresholds {
             min_branch_coverage: None,
             min_function_coverage: None,
             max_function_statements: None,
+            max_unused_deps: None,
+            min_diff_coverage: None,
         }
     }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Config {
+    #[serde(default)]
+    pub diff_base: Option<String>,
     #[serde(default)]
     pub providers: ProvidersConfig,
     #[serde(default)]

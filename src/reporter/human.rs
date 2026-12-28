@@ -21,6 +21,17 @@ impl Reporter for HumanReporter {
         }
         lines.push(String::new());
 
+        if let Some(dc) = &report.diff_coverage {
+            lines.push(format!(
+                "  Diff coverage vs {}: {:.1}% ({} / {} changed lines)",
+                dc.base_ref,
+                dc.line_rate * 100.0,
+                dc.lines_covered,
+                dc.lines_changed
+            ));
+        }
+        lines.push(String::new());
+
         lines.push("Dead code".to_string());
         if report.dead_code.is_empty() {
             lines.push("  None".to_string());
@@ -50,6 +61,19 @@ impl Reporter for HumanReporter {
                     func.name,
                     func.line_count,
                     func.statement_count
+                ));
+            }
+        }
+
+        if !report.unused_deps.is_empty() {
+            lines.push(String::new());
+            lines.push("Unused dependencies".to_string());
+            for dep in &report.unused_deps {
+                lines.push(format!(
+                    "  {}: {} (package {})",
+                    dep.manifest_path.display(),
+                    dep.name,
+                    dep.package_name
                 ));
             }
         }

@@ -1,5 +1,6 @@
 pub mod cli;
 pub mod config;
+pub mod diff;
 pub mod model;
 pub mod providers;
 pub mod reporter;
