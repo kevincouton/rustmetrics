@@ -28,6 +28,7 @@ jobs:
           version: "source"
           crate-root: tests/fixtures/minimal_crate
           install-llvm-cov: "false"
+          install-machete: "true"
           annotate: "true"
           extra-args: "--no-coverage --no-dead-code"
 
@@ -56,6 +57,7 @@ jobs:
           version: "v0.2.1"
           crate-root: tests/fixtures/minimal_crate
           install-llvm-cov: "false"
+          install-machete: "true"
           extra-args: "--no-coverage --no-dead-code"
 
       - name: Assert exit code is 0
