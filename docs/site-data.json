@@ -794,6 +794,6 @@
   "lines_covered": 1517,
   "lines_total": 1622,
   "max_lines": 84,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "violations": []
 }

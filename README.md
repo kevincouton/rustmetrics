@@ -1,7 +1,7 @@
 # rustmetrics
 
 [![rustmetrics self-check](https://img.shields.io/endpoint?url=https://kevincouton.github.io/rustmetrics/badge.json)](https://kevincouton.github.io/rustmetrics/report.html)
-[![Release](https://img.shields.io/badge/release-v0.2.0-f4662b)](https://github.com/kevincouton/rustmetrics/releases/tag/v0.2.0)
+[![Release](https://img.shields.io/badge/release-v0.2.1-f4662b)](https://github.com/kevincouton/rustmetrics/releases/tag/v0.2.1)
 [![CI](https://github.com/kevincouton/rustmetrics/actions/workflows/rustmetrics.yml/badge.svg)](https://github.com/kevincouton/rustmetrics/actions/workflows/rustmetrics.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](https://github.com/kevincouton/rustmetrics)
 
@@ -15,25 +15,30 @@ Self-check on `main` currently measures **93.5% line coverage** and **0 dead-cod
 
 ## Quick install
 
-**Prebuilt static Linux x86_64 binary (musl — works on glibc and musl distros, no Rust toolchain needed):**
+**Prebuilt binaries (from GitHub Releases, with published `.sha256` checksums):**
+
+| Platform | Target triple | Archive |
+| --- | --- | --- |
+| Linux x86_64 (glibc or musl, static musl binary) | `x86_64-unknown-linux-musl` | `rustmetrics-0.2.1-x86_64-unknown-linux-musl.tar.gz` |
+| Linux arm64 (static musl binary) | `aarch64-unknown-linux-musl` | `rustmetrics-0.2.1-aarch64-unknown-linux-musl.tar.gz` |
+| macOS Intel | `x86_64-apple-darwin` | `rustmetrics-0.2.1-x86_64-apple-darwin.tar.gz` |
+| macOS Apple Silicon | `aarch64-apple-darwin` | `rustmetrics-0.2.1-aarch64-apple-darwin.tar.gz` |
+
+Example on Linux x86_64:
 
 ```bash
-curl -fsSLO https://github.com/kevincouton/rustmetrics/releases/download/v0.2.0/rustmetrics-0.2.0-x86_64-unknown-linux-musl.tar.gz
-tar -xzf rustmetrics-0.2.0-x86_64-unknown-linux-musl.tar.gz rustmetrics
+TARGET=x86_64-unknown-linux-musl
+curl -fsSLO https://github.com/kevincouton/rustmetrics/releases/download/v0.2.1/rustmetrics-0.2.1-${TARGET}.tar.gz
+curl -fsSLO https://github.com/kevincouton/rustmetrics/releases/download/v0.2.1/rustmetrics-0.2.1-${TARGET}.tar.gz.sha256
+sha256sum -c rustmetrics-0.2.1-${TARGET}.tar.gz.sha256   # macOS: shasum -a 256 -c ...
+tar -xzf rustmetrics-0.2.1-${TARGET}.tar.gz rustmetrics
 ./rustmetrics --help
-```
-
-Verify integrity with the published checksum:
-
-```bash
-curl -fsSLO https://github.com/kevincouton/rustmetrics/releases/download/v0.2.0/rustmetrics-0.2.0-x86_64-unknown-linux-musl.tar.gz.sha256
-sha256sum -c rustmetrics-0.2.0-x86_64-unknown-linux-musl.tar.gz.sha256
 ```
 
 **From source (any platform with a Rust toolchain, Linux or macOS):**
 
 ```bash
-cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag v0.2.0
+cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag v0.2.1
 ```
 
 > **crates.io status:** publication is planned for a later step and is not live yet, so `cargo install rustmetrics` from crates.io will not resolve until the crate page is published.
@@ -131,13 +136,13 @@ max_unused_deps = 0
 
 ### GitHub Actions composite action
 
-`action.yml` is a composite action that installs rustmetrics (prebuilt musl binary with `.sha256` verification, `cargo install --git` fallback, or `version: source` to build the checkout), installs `cargo-llvm-cov` by default on Linux x86_64, optionally installs `cargo-machete`, writes a Markdown `$GITHUB_STEP_SUMMARY`, optionally uploads SARIF to Code Scanning, and fails on threshold violations.
+`action.yml` is a composite action that installs rustmetrics (prebuilt binary for the runner platform — Linux musl x86_64/aarch64 or macOS Intel/Apple Silicon — with mandatory `.sha256` verification once the tarball downloads and a `cargo install --git` fallback only when the asset is missing, or `version: source` to build the checkout), installs sha256-verified `cargo-llvm-cov` by default on Linux and macOS, optionally installs `cargo-machete`, writes a Markdown `$GITHUB_STEP_SUMMARY`, optionally uploads SARIF to Code Scanning, and fails on threshold violations.
 
 | Action input | Default | Purpose |
 | --- | --- | --- |
-| `version` | `v0.2.0` | Release tag to download, or `source` to build from the checked-out repo. |
-| `install-llvm-cov` | `"true"` | Install prebuilt `cargo-llvm-cov` and `llvm-tools-preview` on Linux x86_64. |
-| `install-machete` | `"false"` | Install `cargo-machete` v0.10.1 prebuilt binary on Linux x86_64. |
+| `version` | `v0.2.1` | Release tag to download, or `source` to build from the checked-out repo. |
+| `install-llvm-cov` | `"true"` | Install sha256-verified `cargo-llvm-cov` and `llvm-tools-preview` on Linux and macOS (x86_64/aarch64). |
+| `install-machete` | `"false"` | Install sha256-verified `cargo-machete` v0.10.1 binary on Linux and macOS (x86_64/aarch64). |
 | `diff-base` | `""` | Pass `--diff-base` (e.g. `origin/main`) to compute changed-line coverage. |
 | `upload-sarif` | `"false"` | Upload SARIF to Code Scanning (needs `security-events: write`). |
 | `fail-on-violation` | `"true"` | Exit non-zero when thresholds fail. |
@@ -149,10 +154,10 @@ permissions:
   contents: read
 
 steps:
-  - uses: actions/checkout@v4
+  - uses: actions/checkout@v7
     with:
       fetch-depth: 0
-  - uses: kevincouton/rustmetrics@v0.2.0
+  - uses: kevincouton/rustmetrics@v0.2.1
     with:
       diff-base: origin/main
       install-machete: "true"
@@ -164,7 +169,7 @@ With a `rustmetrics.toml` that sets `min_diff_coverage = 0.80` and `max_unused_d
 
 This repository uses both:
 
-1. **GitHub Actions on GitHub-hosted `ubuntu-latest` runners** (`.github/workflows/rustmetrics.yml`): a `metrics` job runs `uses: ./` with `version: source` to self-gate the checkout, and a `test` job runs `cargo fmt --check`, `cargo clippy -D warnings`, and `cargo test --workspace`. No self-hosted runner is attached.
+1. **GitHub Actions on GitHub-hosted runners** (`.github/workflows/rustmetrics.yml`): a `metrics` job runs the composite action with `version: source` to self-gate the checkout; `test` runs `cargo fmt --check`, `cargo clippy -D warnings`, and `cargo test --workspace` on `ubuntu-latest` and `macos-latest`; `site` runs `python3 scripts/test_site.py`; `deny` runs `cargo-deny`; `zizmor` audits workflows and `action.yml`. Tag pushes (`v*`) trigger `.github/workflows/release.yml` to build, checksum-verify, and attach all four prebuilt target archives to the GitHub Release. No self-hosted runner is attached.
 2. **A nightly systemd timer on `myserver`** (`scripts/ci/self-report-cron.sh` via `scripts/ci/self-report.sh --publish`): runs in a dedicated clone under `flock` with `CARGO_BUILD_JOBS=2`, refreshes `docs/report.json`, `docs/report.html`, badges, and the Pages site, commits them, and posts a GitHub commit status with context `rustmetrics/self-report` pointing to `https://kevincouton.github.io/rustmetrics/report.html`. `docs/badge.json` powers the shields.io endpoint badge.
 
 ## How dead-code detection works (and its cost)
@@ -176,6 +181,7 @@ This repository uses both:
 
 ## Honest limitations
 
+- **Configured gates fail closed on missing metrics.** If `min_branch_coverage`, `min_function_coverage`, or `min_diff_coverage` is set and the coverage report does not provide that metric, rustmetrics records a threshold violation instead of silently passing. Unset the threshold to opt out. Note: whole-crate branch rates require branch instrumentation from `cargo llvm-cov` (tracked in issue #38).
 - **Diff coverage counts LCOV-instrumented changed lines and runs a second coverage pass.** Whole-crate gates remain the default; enable `min_diff_coverage` when you want changed-line gating and budget the extra `cargo llvm-cov --lcov` runtime. Per-line `DA` sums can differ slightly from cargo-llvm-cov summary totals.
 - **No unused-`pub`-API detection.** Rustc's `dead_code` lint does not flag public library items that are reachable in principle. Unused Cargo dependencies are supported only through the optional external `cargo-machete` binary (not bundled).
 - **First-run build cost.** Cold runs compile check metadata into `target/rustmetrics-dead-code` and instrumented test binaries for llvm-cov. Subsequent runs are cached. Helper functions used only by tests but not marked `#[cfg(test)]` can still be reported as dead in non-test builds — mark test-only helpers `#[cfg(test)]` to exclude them from production builds.
@@ -190,7 +196,7 @@ Use a ratchet threshold in `rustmetrics.toml`: set `min_line_coverage` to the co
 cargo llvm-cov measures coverage, but does not enforce a combined policy across line/diff coverage, dead code, function size, and unused dependencies or emit GitHub Job Summaries, self-contained HTML, and SARIF out of the box. rustmetrics orchestrates those tools behind one threshold set and one pass/fail exit code.
 
 **How do I add rustmetrics to GitHub Actions CI?**
-Use `uses: kevincouton/rustmetrics@v0.2.0` (see above) or run the CLI and append `--format markdown` output to `$GITHUB_STEP_SUMMARY`. Uploading SARIF via Code Scanning requires `security-events: write`. For changed-line PR gates, pass `diff-base` or set `min_diff_coverage` in `rustmetrics.toml`.
+Use `uses: kevincouton/rustmetrics@v0.2.1` (see above) or run the CLI and append `--format markdown` output to `$GITHUB_STEP_SUMMARY`. Uploading SARIF via Code Scanning requires `security-events: write`. For changed-line PR gates, pass `diff-base` or set `min_diff_coverage` in `rustmetrics.toml`.
 
 **Does rustmetrics find unused Cargo dependencies or unused public functions?**
 Unused Cargo dependencies are supported via the optional cargo-machete provider: pass `--unused-deps` or set `providers.unused_deps.enabled = true` and `max_unused_deps = 0` (requires the cargo-machete binary on PATH). Unused public functions in library crates are still not flagged, because rustc's `dead_code` lint treats reachable `pub` API items as used; rustmetrics reliably catches private items unused even across test targets.
@@ -199,7 +205,7 @@ Unused Cargo dependencies are supported via the optional cargo-machete provider:
 Yes — download the static binary and run it in any CI, pre-push hook, or local shell. `scripts/ci/self-report.sh --publish` publishes reports, refreshes Pages, and posts commit statuses without Actions. This repo runs both GitHub-hosted Actions and a nightly systemd timer on the maintainer's server.
 
 **Is rustmetrics on crates.io, and which platforms are supported?**
-crates.io publication is planned but not live yet, so do not rely on `cargo install rustmetrics` until the crate page resolves. Today install the prebuilt static Linux x86_64 musl binary from GitHub Releases (works on glibc and musl distributions without a Rust toolchain) or build from source with `cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag v0.2.0` (Linux and macOS). Coverage additionally requires cargo-llvm-cov, and unused-dependency checks require cargo-machete.
+crates.io publication is planned but not live yet, so do not rely on `cargo install rustmetrics` until the crate page resolves. Today install a prebuilt binary from GitHub Releases (static musl on Linux x86_64/aarch64, native on macOS Intel/Apple Silicon) or build from source with `cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag v0.2.1` (Linux and macOS). Coverage additionally requires cargo-llvm-cov, and unused-dependency checks require cargo-machete.
 
 ## Development
 

@@ -153,14 +153,30 @@ fn collect_min_rate(
     min: Option<f64>,
     label: &str,
 ) {
-    if let (Some(rate), Some(min)) = (rate, min) {
-        if rate < min {
+    let Some(min) = min else {
+        return;
+    };
+    match rate {
+        Some(rate) if rate < min => {
             push_violation(
                 out,
                 key,
                 rate,
                 min,
                 format!("{label} {}% is below {}%", rate * 100.0, min * 100.0),
+            );
+        }
+        Some(_) => {}
+        None => {
+            push_violation(
+                out,
+                key,
+                0.0,
+                min,
+                format!(
+                    "{label} metric is unavailable in the coverage report (gate requires >= {}%); failing closed instead of passing an unmeasured gate (unset {key} in rustmetrics.toml to opt out)",
+                    min * 100.0
+                ),
             );
         }
     }
@@ -253,8 +269,11 @@ fn collect_diff_violation(
     min: Option<f64>,
     out: &mut Vec<ThresholdViolation>,
 ) {
-    if let (Some(dc), Some(min)) = (dc, min) {
-        if dc.line_rate < min {
+    let Some(min) = min else {
+        return;
+    };
+    match dc {
+        Some(dc) if dc.line_rate < min => {
             push_violation(
                 out,
                 "min_diff_coverage",
@@ -265,6 +284,19 @@ fn collect_diff_violation(
                     dc.line_rate * 100.0,
                     dc.lines_covered,
                     dc.lines_changed,
+                    min * 100.0
+                ),
+            );
+        }
+        Some(_) => {}
+        None => {
+            push_violation(
+                out,
+                "min_diff_coverage",
+                0.0,
+                min,
+                format!(
+                    "diff coverage metric is unavailable (gate requires >= {}%); failing closed instead of passing an unmeasured gate (unset min_diff_coverage in rustmetrics.toml to opt out)",
                     min * 100.0
                 ),
             );
@@ -287,5 +319,93 @@ fn collect_unused_deps_violation(
                 format!("{count} unused dependencies found"),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod threshold_tests {
+    use super::*;
+
+    #[test]
+    fn missing_rate_with_configured_min_fails_closed() {
+        let mut out = Vec::new();
+        collect_min_rate(
+            &mut out,
+            "min_branch_coverage",
+            None,
+            Some(0.7),
+            "branch coverage",
+        );
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].threshold, "min_branch_coverage");
+        assert_eq!(out[0].actual, 0.0);
+        assert!((out[0].limit - 0.7).abs() < f64::EPSILON);
+        assert!(out[0].detail.contains("unavailable"));
+    }
+
+    #[test]
+    fn missing_rate_without_min_is_ignored() {
+        let mut out = Vec::new();
+        collect_min_rate(
+            &mut out,
+            "min_branch_coverage",
+            None,
+            None,
+            "branch coverage",
+        );
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn measured_rate_above_and_below_min_behave() {
+        let mut out = Vec::new();
+        collect_min_rate(
+            &mut out,
+            "min_branch_coverage",
+            Some(0.85),
+            Some(0.7),
+            "branch coverage",
+        );
+        assert!(out.is_empty());
+        collect_min_rate(
+            &mut out,
+            "min_branch_coverage",
+            Some(0.65),
+            Some(0.7),
+            "branch coverage",
+        );
+        assert_eq!(out.len(), 1);
+        assert!(out[0].detail.contains("below"));
+    }
+
+    #[test]
+    fn missing_diff_coverage_with_min_fails_closed() {
+        let mut out = Vec::new();
+        collect_diff_violation(None, Some(0.8), &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].threshold, "min_diff_coverage");
+        assert!(out[0].detail.contains("unavailable"));
+        collect_diff_violation(None, None, &mut out);
+        assert_eq!(out.len(), 1);
+    }
+
+    #[test]
+    fn measured_diff_coverage_branches() {
+        use crate::model::DiffCoverage;
+        let mut out = Vec::new();
+        let good = DiffCoverage {
+            base_ref: "origin/main".into(),
+            lines_changed: 10,
+            lines_covered: 9,
+            line_rate: 0.9,
+        };
+        let bad = DiffCoverage {
+            line_rate: 0.5,
+            ..good.clone()
+        };
+        collect_diff_violation(Some(&good), Some(0.8), &mut out);
+        assert!(out.is_empty());
+        collect_diff_violation(Some(&bad), Some(0.8), &mut out);
+        assert_eq!(out.len(), 1);
     }
 }

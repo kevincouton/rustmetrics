@@ -1,6 +1,6 @@
 [package]
 name = "rustmetrics"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 authors = ["Kevin Couton"]
 description = "CI quality gate for Rust: line coverage, diff coverage, dead code, function size, and unused dependencies with SARIF, Markdown, and HTML reports."

@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Validate SEO/AEO structure and local assets of docs/ Pages output."""
+"""Validate SEO/AEO structure and local assets of docs/ Pages output (stdlib only)."""
 from __future__ import annotations
 
+import html as html_mod
 import json
 import pathlib
+import struct
 import unittest
+import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -19,7 +22,7 @@ class PageParser(HTMLParser):
         self.ld_chunks: list[str] = []
         self.ld_scripts: list[str] = []
         self.details_count = 0
-        self.canonical = ""
+        self.canonicals: list[str] = []
         self.links: list[str] = []
         self.og_image = ""
 
@@ -31,7 +34,7 @@ class PageParser(HTMLParser):
         if tag == "details" and "faq-item" in (a.get("class") or ""):
             self.details_count += 1
         if tag == "link" and a.get("rel") == "canonical":
-            self.canonical = a.get("href") or ""
+            self.canonicals.append(a.get("href") or "")
         if tag == "meta" and a.get("property") == "og:image":
             self.og_image = a.get("content") or ""
         for key in ("href", "src"):
@@ -55,27 +58,42 @@ class SiteTests(unittest.TestCase):
         cls.parser = PageParser()
         cls.parser.feed(cls.html)
 
-    def test_json_ld_parses_and_faq_matches_visible_items(self) -> None:
+    def test_json_ld_types_unique_ids_and_no_placeholder_leak(self) -> None:
         self.assertTrue(self.parser.ld_scripts, "expected JSON-LD script block")
         data = json.loads(self.parser.ld_scripts[0])
         graph = data["@graph"]
         types = {node["@type"] for node in graph}
         self.assertIn("SoftwareApplication", types)
+        self.assertIn("SoftwareSourceCode", types)
         self.assertIn("FAQPage", types)
-        faq = next(n for n in graph if n["@type"] == "FAQPage")
+        ids = [node["@id"] for node in graph if "@id" in node]
+        self.assertEqual(len(ids), len(set(ids)), "duplicate JSON-LD @id values")
+        self.assertNotIn("__TAG__", self.parser.ld_scripts[0])
+
+    def test_json_ld_faq_matches_visible_items(self) -> None:
+        data = json.loads(self.parser.ld_scripts[0])
+        faq = next(n for n in data["@graph"] if n["@type"] == "FAQPage")
         self.assertEqual(len(faq["mainEntity"]), self.parser.details_count)
+        self.assertGreater(self.parser.details_count, 0)
         for item in faq["mainEntity"]:
             self.assertIn(item["name"], self.html)
-            # Plain-escaped answer text should also be present in visible HTML.
-            import html as html_mod
-            self.assertIn(html_mod.escape(item["acceptedAnswer"]["text"], quote=True), self.html)
+            self.assertIn(
+                html_mod.escape(item["acceptedAnswer"]["text"], quote=True),
+                self.html,
+            )
 
     def test_canonical_sitemap_robots_and_og_consistent(self) -> None:
-        self.assertEqual(self.parser.canonical, SITE_URL)
+        self.assertEqual(self.parser.canonicals, [SITE_URL])
         self.assertEqual(self.parser.og_image, f"{SITE_URL}og-image.png")
-        sitemap = (DOCS / "sitemap.xml").read_text()
-        self.assertIn(f"<loc>{SITE_URL}</loc>", sitemap)
-        self.assertIn(f"<loc>{SITE_URL}report.html</loc>", sitemap)
+        root = ET.fromstring((DOCS / "sitemap.xml").read_text())
+        ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+        locs = [el.text for el in root.findall(".//sm:loc", ns)]
+        self.assertEqual(set(locs), {SITE_URL, f"{SITE_URL}report.html"})
+        for loc in locs:
+            assert loc is not None
+            self.assertTrue(loc.startswith(SITE_URL))
+            rel = loc[len(SITE_URL):] or "index.html"
+            self.assertTrue((DOCS / rel).is_file(), f"sitemap target missing: {rel}")
         robots = (DOCS / "robots.txt").read_text()
         self.assertIn(f"Sitemap: {SITE_URL}sitemap.xml", robots)
 
@@ -92,9 +110,14 @@ class SiteTests(unittest.TestCase):
         self.assertGreater(site_data["line_rate"], 0.0)
 
     def test_og_image_dimensions(self) -> None:
-        from PIL import Image
-        img = Image.open(DOCS / "og-image.png")
-        self.assertEqual(img.size, (1200, 630))
+        # Read the PNG IHDR header directly with stdlib struct (no Pillow needed).
+        with open(DOCS / "og-image.png", "rb") as fh:
+            header = fh.read(24)
+        self.assertEqual(len(header), 24)
+        self.assertEqual(header[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(header[12:16], b"IHDR")
+        width, height = struct.unpack(">II", header[16:24])
+        self.assertEqual((width, height), (1200, 630))
 
     def test_local_asset_links_exist(self) -> None:
         for link in self.parser.links:

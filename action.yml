@@ -15,15 +15,15 @@ inputs:
     required: false
     default: ""
   version:
-    description: "Release tag to download (e.g. v0.2.0), or 'source' to build from github.action_path (useful for testing local action changes)."
+    description: "Release tag to download (e.g. v0.2.1), or 'source' to build from github.action_path (useful for testing local action changes)."
     required: false
-    default: "v0.2.0"
+    default: "v0.2.1"
   install-llvm-cov:
-    description: "On Linux x86_64, install prebuilt cargo-llvm-cov and llvm-tools-preview if missing."
+    description: "On Linux and macOS (x86_64/aarch64), install sha256-verified cargo-llvm-cov and llvm-tools-preview if missing."
     required: false
     default: "true"
   install-machete:
-    description: "On Linux x86_64, install prebuilt cargo-machete so the unused_deps provider can run."
+    description: "On Linux and macOS (x86_64/aarch64), install sha256-verified cargo-machete so the unused_deps provider can run."
     required: false
     default: "false"
   diff-base:
@@ -60,10 +60,52 @@ runs:
       run: |
         set -euo pipefail
         BIN_DIR="$RUNNER_TEMP/rustmetrics-tool/bin"
-        mkdir -p "$BIN_DIR"
+        mkdir -p "$BIN_DIR" "$HOME/.cargo/bin"
         VERSION_NUM="${RM_VERSION#v}"
         ARCH="$(uname -m)"
         OS="$(uname -s)"
+
+        TRIPLE=""
+        LLVM_COV_SHA=""
+        MACHETE_SHA=""
+        case "$OS/$ARCH" in
+          Linux/x86_64)
+            TRIPLE="x86_64-unknown-linux-musl"
+            LLVM_COV_SHA="bbb821cd0a04d712d80a667724b86139373fdf534e51cdbf158ece6d90613267"
+            MACHETE_SHA="785d381985140ffa172246d82089adeb7f2eb9c774d961c48f77a4494023afb5"
+            ;;
+          Linux/aarch64|Linux/arm64)
+            TRIPLE="aarch64-unknown-linux-musl"
+            LLVM_COV_SHA="b167ba9b715c7d250583b39e7f5c69ede91e68eafe0d40d2b447b13bb4278505"
+            MACHETE_SHA="32271da65eee1b52af60aad7ed34c0466d05b58988fbaeadda510bcef5765282"
+            ;;
+          Darwin/x86_64)
+            TRIPLE="x86_64-apple-darwin"
+            LLVM_COV_SHA="00bd9128d1212c7643f7a9251313999f38d4ffa0dc1de309b8a83e92b7c54683"
+            MACHETE_SHA="19c7384d636a27032ff0b4695b67e79b75a366e5c0573b220bd12bc71b59b435"
+            ;;
+          Darwin/arm64)
+            TRIPLE="aarch64-apple-darwin"
+            LLVM_COV_SHA="9e913b05b0c9760dd1149be824af3f57aa2f5123d546f6a15f200bd24f48ae21"
+            MACHETE_SHA="0659860970e26179d730d1a2e99fc6513e41fea122ad5451d7ae43234fc1ebab"
+            ;;
+        esac
+
+        sha256_of() {
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha256sum "$1" | cut -d' ' -f1
+          else
+            shasum -a 256 "$1" | cut -d' ' -f1
+          fi
+        }
+        verify_sha() {
+          local file="$1" expected="$2" actual
+          actual="$(sha256_of "$file")"
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::sha256 mismatch for $file: expected $expected, got $actual" >&2
+            exit 1
+          fi
+        }
 
         if [ "$RM_VERSION" = "source" ]; then
           echo "Building rustmetrics from source in $GITHUB_ACTION_PATH..."
@@ -71,48 +113,61 @@ runs:
           cp "$GITHUB_ACTION_PATH/target/release/rustmetrics" "$BIN_DIR/rustmetrics"
           chmod +x "$BIN_DIR/rustmetrics"
         else
-          ASSET="rustmetrics-${VERSION_NUM}-x86_64-unknown-linux-musl.tar.gz"
           INSTALLED=0
-          if [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
+          if [ -n "$TRIPLE" ]; then
+            ASSET="rustmetrics-${VERSION_NUM}-${TRIPLE}.tar.gz"
             URL="https://github.com/kevincouton/rustmetrics/releases/download/${RM_VERSION}/${ASSET}"
             if curl -fsSL "$URL" -o "$RUNNER_TEMP/$ASSET"; then
-              if curl -fsSL "${URL}.sha256" -o "$RUNNER_TEMP/${ASSET}.sha256" 2>/dev/null; then
-                (cd "$RUNNER_TEMP" && sha256sum -c "${ASSET}.sha256")
-              fi
+              # Checksum verification is mandatory once the tarball downloads: fail closed.
+              curl -fsSL "${URL}.sha256" -o "$RUNNER_TEMP/${ASSET}.sha256"
+              (cd "$RUNNER_TEMP" && if command -v sha256sum >/dev/null 2>&1; then sha256sum -c "${ASSET}.sha256"; else shasum -a 256 -c "${ASSET}.sha256"; fi)
               tar -xzf "$RUNNER_TEMP/$ASSET" -C "$BIN_DIR" rustmetrics
               chmod +x "$BIN_DIR/rustmetrics"
               INSTALLED=1
+            else
+              echo "::notice::Prebuilt asset $ASSET unavailable at $RM_VERSION; falling back to cargo install."
             fi
           fi
           if [ "$INSTALLED" -ne 1 ]; then
-            echo "Prebuilt binary unavailable for $OS/$ARCH at $RM_VERSION; building with cargo install..."
+            echo "Building rustmetrics with cargo install for tag $RM_VERSION..."
             cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag "$RM_VERSION" --root "$RUNNER_TEMP/rustmetrics-tool"
           fi
         fi
 
-        if [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
-          if [ "$RM_INSTALL_LLVM_COV" = "true" ]; then
-            if command -v rustup >/dev/null 2>&1; then
-              rustup component add llvm-tools-preview || true
-            fi
-            if ! command -v cargo-llvm-cov >/dev/null 2>&1; then
-              echo "Installing cargo-llvm-cov prebuilt musl binary..."
-              curl -fsSL https://github.com/taiki-e/cargo-llvm-cov/releases/latest/download/cargo-llvm-cov-x86_64-unknown-linux-musl.tar.gz -o "$RUNNER_TEMP/cargo-llvm-cov.tar.gz"
-              tar -xzf "$RUNNER_TEMP/cargo-llvm-cov.tar.gz" -C "$BIN_DIR" cargo-llvm-cov
-              chmod +x "$BIN_DIR/cargo-llvm-cov"
-            fi
+        if [ "$RM_INSTALL_LLVM_COV" = "true" ]; then
+          if command -v rustup >/dev/null 2>&1; then
+            rustup component add llvm-tools-preview
           fi
-          if [ "$RM_INSTALL_MACHETE" = "true" ] && ! command -v cargo-machete >/dev/null 2>&1; then
-            echo "Installing cargo-machete prebuilt musl binary..."
-            curl -fsSL https://github.com/bnjbvr/cargo-machete/releases/download/v0.10.1/cargo-machete-v0.10.1-x86_64-unknown-linux-musl.tar.gz -o "$RUNNER_TEMP/machete.tar.gz"
-            mkdir -p "$RUNNER_TEMP/machete-x"
-            tar -xzf "$RUNNER_TEMP/machete.tar.gz" -C "$RUNNER_TEMP/machete-x"
-            cp "$RUNNER_TEMP/machete-x/cargo-machete-v0.10.1-x86_64-unknown-linux-musl/cargo-machete" "$BIN_DIR/cargo-machete"
-            chmod +x "$BIN_DIR/cargo-machete"
+          if ! command -v cargo-llvm-cov >/dev/null 2>&1; then
+            if [ -n "$LLVM_COV_SHA" ]; then
+              echo "Installing cargo-llvm-cov v0.9.4 prebuilt binary (sha256-verified)..."
+              LLVM_NAME="cargo-llvm-cov-$TRIPLE"
+              curl -fsSL "https://github.com/taiki-e/cargo-llvm-cov/releases/download/v0.9.4/${LLVM_NAME}.tar.gz" -o "$RUNNER_TEMP/${LLVM_NAME}.tar.gz"
+              verify_sha "$RUNNER_TEMP/${LLVM_NAME}.tar.gz" "$LLVM_COV_SHA"
+              tar -xzf "$RUNNER_TEMP/${LLVM_NAME}.tar.gz" -C "$HOME/.cargo/bin" cargo-llvm-cov
+              chmod +x "$HOME/.cargo/bin/cargo-llvm-cov"
+            else
+              cargo install --locked --version 0.9.4 cargo-llvm-cov
+            fi
           fi
         fi
 
-        echo "$BIN_DIR" >> "$GITHUB_PATH"
+        if [ "$RM_INSTALL_MACHETE" = "true" ] && ! command -v cargo-machete >/dev/null 2>&1; then
+          if [ -n "$MACHETE_SHA" ]; then
+            echo "Installing cargo-machete v0.10.1 prebuilt binary (sha256-verified)..."
+            MACHETE_NAME="cargo-machete-v0.10.1-$TRIPLE"
+            curl -fsSL "https://github.com/bnjbvr/cargo-machete/releases/download/v0.10.1/${MACHETE_NAME}.tar.gz" -o "$RUNNER_TEMP/${MACHETE_NAME}.tar.gz"
+            verify_sha "$RUNNER_TEMP/${MACHETE_NAME}.tar.gz" "$MACHETE_SHA"
+            mkdir -p "$RUNNER_TEMP/machete-x"
+            tar -xzf "$RUNNER_TEMP/${MACHETE_NAME}.tar.gz" -C "$RUNNER_TEMP/machete-x"
+            cp "$RUNNER_TEMP/machete-x/${MACHETE_NAME}/cargo-machete" "$HOME/.cargo/bin/cargo-machete"
+            chmod +x "$HOME/.cargo/bin/cargo-machete"
+          else
+            cargo install --locked --version 0.10.1 cargo-machete
+          fi
+        fi
+
+        export PATH="$HOME/.cargo/bin:$PATH"
         "$BIN_DIR/rustmetrics" --help >/dev/null
 
     - name: Run rustmetrics and write Job Summary
@@ -124,6 +179,8 @@ runs:
         RM_DIFF_BASE: ${{ inputs.diff-base }}
       run: |
         set -uo pipefail
+        export PATH="$HOME/.cargo/bin:$PATH"
+        BIN="$RUNNER_TEMP/rustmetrics-tool/bin/rustmetrics"
         ARGS=("$RM_CRATE_ROOT" "--format" "markdown" "--output" "$RUNNER_TEMP/rustmetrics-summary.md")
         if [ -n "$RM_CONFIG" ]; then
           ARGS+=("--config" "$RM_CONFIG")
@@ -131,10 +188,9 @@ runs:
         if [ -n "$RM_DIFF_BASE" ]; then
           ARGS+=("--diff-base" "$RM_DIFF_BASE")
         fi
-        rustmetrics "${ARGS[@]}"
+        "$BIN" "${ARGS[@]}"
         RC=$?
         echo "exit-code=$RC" >> "$GITHUB_OUTPUT"
-        echo "RM_RC=$RC" >> "$GITHUB_ENV"
         if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "$RUNNER_TEMP/rustmetrics-summary.md" ]; then
           cat "$RUNNER_TEMP/rustmetrics-summary.md" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
@@ -151,6 +207,8 @@ runs:
         RM_SARIF: ${{ inputs.sarif-file }}
       run: |
         set -uo pipefail
+        export PATH="$HOME/.cargo/bin:$PATH"
+        BIN="$RUNNER_TEMP/rustmetrics-tool/bin/rustmetrics"
         ARGS=("$RM_CRATE_ROOT" "--format" "sarif" "--output" "$RM_SARIF")
         if [ -n "$RM_CONFIG" ]; then
           ARGS+=("--config" "$RM_CONFIG")
@@ -158,12 +216,12 @@ runs:
         if [ -n "$RM_DIFF_BASE" ]; then
           ARGS+=("--diff-base" "$RM_DIFF_BASE")
         fi
-        rustmetrics "${ARGS[@]}" || true
+        "$BIN" "${ARGS[@]}" || true
         test -s "$RM_SARIF"
 
     - name: Upload SARIF to Code Scanning
       if: ${{ inputs.upload-sarif == 'true' }}
-      uses: github/codeql-action/upload-sarif@v3
+      uses: github/codeql-action/upload-sarif@ce28f5bb42b7a9f2c824e633a3f6ee835bab6858 # v3.39.7
       with:
         sarif_file: ${{ inputs.sarif-file }}
 
@@ -172,6 +230,7 @@ runs:
       shell: bash
       env:
         FAIL_ON_VIOLATION: ${{ inputs.fail-on-violation }}
+        RM_RC: ${{ steps.run-metrics.outputs.exit-code }}
       run: |
         if [ "$FAIL_ON_VIOLATION" = "true" ] && [ "${RM_RC:-0}" -ne 0 ]; then
           echo "::error::rustmetrics failed (exit code ${RM_RC:-0}); see Job Summary for details."

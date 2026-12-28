@@ -27,7 +27,7 @@ FAQS = [
     ),
     (
         "How do I add rustmetrics to GitHub Actions CI?",
-        "Use the composite action with uses: kevincouton/rustmetrics@__TAG__ in a workflow step. It downloads the prebuilt static Linux binary (falling back to cargo install), installs cargo-llvm-cov when needed, appends a Markdown report to GITHUB_STEP_SUMMARY, and can upload SARIF to Code Scanning with upload-sarif: true and permissions security-events: write. For changed-line PR gates, pass diff-base with the base ref or set min_diff_coverage in rustmetrics.toml.",
+        "Use the composite action with uses: kevincouton/rustmetrics@__TAG__ in a workflow step. It downloads a prebuilt binary for the runner platform (Linux musl x86_64/aarch64 or macOS Intel/Apple Silicon, with mandatory .sha256 verification and a cargo install fallback when the asset is missing), installs cargo-llvm-cov when needed, appends a Markdown report to GITHUB_STEP_SUMMARY, and can upload SARIF to Code Scanning with upload-sarif: true and permissions security-events: write. For changed-line PR gates, pass diff-base with the base ref or set min_diff_coverage in rustmetrics.toml.",
     ),
     (
         "Does rustmetrics find unused Cargo dependencies or unused public functions?",
@@ -35,11 +35,11 @@ FAQS = [
     ),
     (
         "Can I run rustmetrics without GitHub Actions?",
-        "Yes. Download the static Linux x86_64 musl binary from GitHub Releases and run it in any CI system, pre-push hook, or local shell. scripts/ci/self-report.sh --publish builds reports, refreshes GitHub Pages artifacts, and posts a GitHub commit status whose target_url links directly to report.html. This repository runs both GitHub-hosted ubuntu-latest workflows and a nightly systemd timer on the maintainer's server.",
+        "Yes. Download the prebuilt static binary from GitHub Releases (Linux x86_64/aarch64 musl or macOS Intel/Apple Silicon) and run it in any CI system, pre-push hook, or local shell. scripts/ci/self-report.sh --publish builds reports, refreshes GitHub Pages artifacts, and posts a GitHub commit status whose target_url links directly to report.html. This repository runs both GitHub-hosted ubuntu-latest workflows and a nightly systemd timer on the maintainer's server.",
     ),
     (
         "Is rustmetrics on crates.io, and which platforms are supported?",
-        "crates.io publication is planned but not live yet, so do not rely on cargo install rustmetrics until the crate page resolves. Today install the prebuilt static Linux x86_64 musl binary from GitHub Releases (works on glibc and musl distributions without a Rust toolchain) or build from source with cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag __TAG__ (Linux and macOS). Coverage additionally requires cargo-llvm-cov, and unused-dependency checks require cargo-machete.",
+        "crates.io publication is planned but not live yet, so do not rely on cargo install rustmetrics until the crate page resolves. Today install a prebuilt binary from GitHub Releases (static musl on Linux x86_64/aarch64, native on macOS Intel/Apple Silicon) or build from source with cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag __TAG__ (Linux and macOS). Coverage additionally requires cargo-llvm-cov, and unused-dependency checks require cargo-machete.",
     ),
 ]
 
@@ -196,7 +196,7 @@ def main() -> None:
         {
             "@type": "Question",
             "name": q,
-            "acceptedAnswer": {"@type": "Answer", "text": a},
+            "acceptedAnswer": {"@type": "Answer", "text": a.replace("__TAG__", tag)},
         }
         for q, a in FAQS
     ]
@@ -209,7 +209,7 @@ def main() -> None:
                 "name": "rustmetrics",
                 "applicationCategory": "DeveloperApplication",
                 "applicationSubCategory": "Code quality and CI metrics",
-                "operatingSystem": "Linux (prebuilt musl static binary), Linux and macOS (from source)",
+                "operatingSystem": "Linux (static musl x86_64/aarch64), macOS (Intel/Apple Silicon), or source builds",
                 "softwareVersion": version,
                 "description": (
                     "Rust CLI that combines cargo llvm-cov line and diff coverage, rustc dead-code checks, "
@@ -222,9 +222,18 @@ def main() -> None:
                     f"{REPO_URL}/releases/download/{tag}/"
                     f"rustmetrics-{version}-x86_64-unknown-linux-musl.tar.gz"
                 ),
-                "license": "https://opensource.org/licenses/MIT",
+                "license": "https://spdx.org/licenses/MIT-OR-Apache-2.0",
                 "author": {"@type": "Person", "name": "Kevin Couton", "url": "https://github.com/kevincouton"},
                 "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+            },
+            {
+                "@type": "SoftwareSourceCode",
+                "@id": f"{SITE_URL}#source",
+                "name": "rustmetrics",
+                "codeRepository": REPO_URL,
+                "programmingLanguage": {"@type": "ComputerLanguage", "name": "Rust"},
+                "license": "https://spdx.org/licenses/MIT-OR-Apache-2.0",
+                "targetProduct": {"@id": f"{SITE_URL}#software"},
             },
             {
                 "@type": "FAQPage",

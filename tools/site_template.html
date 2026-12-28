@@ -140,7 +140,7 @@
 
   <section id="quickstart">
     <h2>Install in one command</h2>
-    <p class="muted">Grab the prebuilt static Linux x86_64 musl binary (runs on Debian, Ubuntu, Alpine, Fedora), install from git with cargo, or use the composite GitHub Action. crates.io publication is planned next.</p>
+    <p class="muted">Grab a prebuilt binary — static musl on Linux x86_64/aarch64 or native macOS Intel/Apple Silicon — install from git with cargo, or use the composite GitHub Action. Examples below show Linux x86_64; substitute any target triple from the Releases page. crates.io publication is planned next.</p>
     <div class="tabs" role="tablist" aria-label="Install methods">
       <button class="tab-btn active" role="tab" data-tab="t-prebuilt" aria-selected="true">Prebuilt binary</button>
       <button class="tab-btn" role="tab" data-tab="t-cargo" aria-selected="false">Cargo from git</button>
@@ -152,6 +152,7 @@
       <div class="code-wrap"><pre><code>curl -fsSLO __ASSET_URL__
 tar -xzf rustmetrics-__VERSION__-x86_64-unknown-linux-musl.tar.gz rustmetrics
 ./rustmetrics --help</code></pre></div>
+      <p class="muted" style="margin-top:8px">Other target triples in Releases: <code>aarch64-unknown-linux-musl</code>, <code>x86_64-apple-darwin</code>, <code>aarch64-apple-darwin</code>. All four are sha256-verified automatically by the composite action.</p>
       <p class="muted" style="margin-top:8px">Requires <code>cargo-llvm-cov</code> for coverage (<code>cargo install cargo-llvm-cov</code> or prebuilt release) — or pass <code>--no-coverage</code>.</p>
     </div>
     <div id="t-cargo" class="tab-panel" role="tabpanel">
@@ -159,7 +160,7 @@ tar -xzf rustmetrics-__VERSION__-x86_64-unknown-linux-musl.tar.gz rustmetrics
       <p class="muted" style="margin-top:8px"><code>cargo-binstall</code> metadata is also included in Cargo.toml for prebuilt lookup once releases are published.</p>
     </div>
     <div id="t-action" class="tab-panel" role="tabpanel">
-      <div class="code-wrap"><pre><code>- uses: actions/checkout@v4
+      <div class="code-wrap"><pre><code>- uses: actions/checkout@v7
 - uses: kevincouton/rustmetrics@__TAG__
   with:
     crate-root: "."
@@ -348,7 +349,7 @@ max_unused_deps = 0</code></pre></div>
       <li><strong>Public API items &amp; tool prerequisites:</strong> rustc's <code>dead_code</code> lint does not flag reachable <code>pub</code> items in a library crate. Unused-dependency checks delegate to <code>cargo-machete</code>, which must be installed separately (or via the action's <code>install-machete: "true"</code>). Coverage requires <code>cargo-llvm-cov</code>.</li>
       <li><strong>Dead-code build cost:</strong> runs <code>cargo check --workspace --all-targets</code> in an isolated <code>target/rustmetrics-dead-code</code> target directory so your normal build fingerprint is never invalidated. First run compiles check metadata; subsequent runs are cached.</li>
       <li><strong>Coverage toolchain:</strong> coverage requires <code>cargo llvm-cov</code> installed on the runner. Use <code>--no-coverage</code> for size/dead-code-only checks.</li>
-      <li><strong>Distribution:</strong> prebuilt binary is Linux x86_64 static musl; source installs (<code>cargo install --git</code>) build natively for Linux and macOS. crates.io publication is still pending.</li>
+      <li><strong>Distribution:</strong> prebuilt archives for Linux x86_64/aarch64 static musl and macOS Intel/Apple Silicon, with <code>.sha256</code> checksums; source installs (<code>cargo install --git</code>) build natively on Linux and macOS. crates.io publication is still pending.</li>
     </ul>
   </section>
 
