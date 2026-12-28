@@ -9,6 +9,7 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "thresholds",
     "exit_codes",
     "cargo",
+    "runner",
 ];
 const PROVIDER_KEYS: &[&str] = &["coverage", "dead_code", "function_size", "unused_deps"];
 const COVERAGE_KEYS: &[&str] = &[
@@ -18,6 +19,9 @@ const COVERAGE_KEYS: &[&str] = &[
     "extra_args",
     "timeout_secs",
     "branch",
+    "per_file",
+    "uncovered_lines",
+    "min_lines_for_lowest",
 ];
 const DEAD_CODE_KEYS: &[&str] = &[
     "enabled",
@@ -36,6 +40,7 @@ const UNUSED_DEPS_KEYS: &[&str] = &[
 ];
 const CARGO_KEYS: &[&str] = &["offline", "frozen", "extra_args"];
 const EXIT_CODES_KEYS: &[&str] = &["mode"];
+const RUNNER_KEYS: &[&str] = &["partial_on_error", "partial_on_error_fail_open"];
 const THRESHOLD_KEYS: &[&str] = &[
     "min_line_coverage",
     "max_function_lines",
@@ -57,6 +62,7 @@ const KNOWN_TABLES: &[&str] = &[
     "thresholds",
     "exit_codes",
     "cargo",
+    "runner",
 ];
 
 fn keys_for_table(table: &str) -> &'static [&'static str] {
@@ -68,6 +74,7 @@ fn keys_for_table(table: &str) -> &'static [&'static str] {
         "providers.function_size" => FUNCTION_SIZE_KEYS,
         "providers.unused_deps" => UNUSED_DEPS_KEYS,
         "exit_codes" => EXIT_CODES_KEYS,
+        "runner" => RUNNER_KEYS,
         "thresholds" => THRESHOLD_KEYS,
         "cargo" => CARGO_KEYS,
         _ => &[],
@@ -243,6 +250,7 @@ mod tests {
             ("thresholds", schema_property_keys::<Thresholds>()),
             ("exit_codes", schema_property_keys::<ExitCodesConfig>()),
             ("cargo", schema_property_keys::<CargoConfig>()),
+            ("runner", schema_property_keys::<RunnerConfig>()),
         ];
         for (table, schema_keys) in cases {
             let strict_keys: BTreeSet<String> = keys_for_table(table)

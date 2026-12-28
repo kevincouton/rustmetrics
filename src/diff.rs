@@ -16,6 +16,7 @@ pub struct DiffOptions {
     pub extra_args: Vec<String>,
     pub timeout_secs: u64,
     pub cargo: CargoOptions,
+    pub quiet: bool,
 }
 
 impl Default for DiffOptions {
@@ -26,6 +27,7 @@ impl Default for DiffOptions {
             extra_args: Vec::new(),
             timeout_secs: DEFAULT_TIMEOUT_SECS,
             cargo: CargoOptions::default(),
+            quiet: false,
         }
     }
 }
@@ -206,8 +208,19 @@ pub fn diff_coverage_command(options: &DiffOptions) -> Command {
 }
 
 pub fn collect(crate_root: &Path, base_ref: &str, coverage_command: &str) -> Result<DiffCoverage> {
+    collect_with_quiet(crate_root, base_ref, coverage_command, false)
+}
+
+/// Convenience wrapper threading `quiet` with default timeout/argv options.
+pub fn collect_with_quiet(
+    crate_root: &Path,
+    base_ref: &str,
+    coverage_command: &str,
+    quiet: bool,
+) -> Result<DiffCoverage> {
     let options = DiffOptions {
         coverage_command: coverage_command.to_string(),
+        quiet,
         ..DiffOptions::default()
     };
     collect_with_options(crate_root, base_ref, &options)
@@ -263,10 +276,12 @@ pub fn collect_with_options(
     let diff_text = String::from_utf8_lossy(&diff_out.stdout);
     let lcov_text = String::from_utf8_lossy(&cov_out.stdout);
     let result = compute_from_texts(base_ref, &diff_text, &lcov_text);
-    eprintln!(
-        "diff_coverage: {:.1}% of {} changed executable lines covered (base {base_ref})",
-        result.line_rate * 100.0,
-        result.lines_changed
-    );
+    if !options.quiet {
+        eprintln!(
+            "diff_coverage: {:.1}% of {} changed executable lines covered (base {base_ref})",
+            result.line_rate * 100.0,
+            result.lines_changed
+        );
+    }
     Ok(result)
 }

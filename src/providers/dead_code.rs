@@ -15,6 +15,7 @@ pub struct DeadCodeProvider {
     extra_args: Vec<String>,
     timeout_secs: u64,
     cargo: CargoOptions,
+    quiet: bool,
 }
 
 impl DeadCodeProvider {
@@ -25,6 +26,7 @@ impl DeadCodeProvider {
             extra_args: Vec::new(),
             timeout_secs: DEFAULT_TIMEOUT_SECS,
             cargo: CargoOptions::default(),
+            quiet: false,
         }
     }
 
@@ -45,6 +47,11 @@ impl DeadCodeProvider {
 
     pub fn with_cargo_options(mut self, cargo: CargoOptions) -> Self {
         self.cargo = cargo;
+        self
+    }
+
+    pub fn with_quiet(mut self, quiet: bool) -> Self {
+        self.quiet = quiet;
         self
     }
 
@@ -243,7 +250,9 @@ impl MetricProvider for DeadCodeProvider {
             });
         }
 
-        eprintln!("dead_code: found {} dead-code item(s)", items.len());
+        if !self.quiet {
+            eprintln!("dead_code: found {} dead-code item(s)", items.len());
+        }
         Ok(ProviderOutput::DeadCode(items))
     }
 }

@@ -2,12 +2,16 @@ use crate::config::CargoConfig;
 use crate::providers::{sanitize_nested_coverage_env, MetricError};
 use std::io::Read;
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// Bounded grace window for pipe readers to observe EOF after child exit/timeout.
 const READER_DRAIN_GRACE: Duration = Duration::from_millis(500);
+
+/// Hard ceiling on buffered pipe output per stream (belt-and-suspenders memory bound).
+const MAX_BUFFERED_BYTES: usize = 64 * 1024 * 1024;
 
 /// Singleton flags owned by rustmetrics; user `extra_args` must not duplicate them.
 const RUSTMETRICS_SINGLETON_FLAGS: &[&str] = &[
@@ -138,27 +142,41 @@ fn terminate_child_tree(child: &mut Child) {
 struct ReaderPipe {
     rx: Receiver<std::io::Result<()>>,
     buf: Arc<Mutex<Vec<u8>>>,
+    stop_append: Arc<AtomicBool>,
 }
 
 fn spawn_reader<R: Read + Send + 'static>(mut reader: R) -> ReaderPipe {
     let (tx, rx) = mpsc::channel();
     let buf = Arc::new(Mutex::new(Vec::new()));
     let thread_buf = Arc::clone(&buf);
+    let stop_append = Arc::new(AtomicBool::new(false));
+    let thread_stop = Arc::clone(&stop_append);
     std::thread::spawn(move || {
-        let mut chunk = [0u8; 65_536];
+        let mut chunk = [0u8; 8192];
         loop {
             match reader.read(&mut chunk) {
                 Ok(0) => {
                     let _ = tx.send(Ok(()));
                     return;
                 }
-                Ok(n) => match thread_buf.lock() {
-                    Ok(mut guard) => guard.extend_from_slice(&chunk[..n]),
-                    Err(_) => {
-                        let _ = tx.send(Err(std::io::Error::other("reader buffer poisoned")));
-                        return;
+                Ok(n) => {
+                    // After grace-timeout detach, keep draining into scratch buffer so
+                    // surviving pipe holders never block on backpressure, but never append.
+                    if thread_stop.load(Ordering::Relaxed) {
+                        continue;
                     }
-                },
+                    match thread_buf.lock() {
+                        Ok(mut guard) => {
+                            if guard.len().saturating_add(n) <= MAX_BUFFERED_BYTES {
+                                guard.extend_from_slice(&chunk[..n]);
+                            }
+                        }
+                        Err(_) => {
+                            let _ = tx.send(Err(std::io::Error::other("reader buffer poisoned")));
+                            return;
+                        }
+                    }
+                }
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
                 Err(e) => {
                     let _ = tx.send(Err(e));
@@ -167,7 +185,11 @@ fn spawn_reader<R: Read + Send + 'static>(mut reader: R) -> ReaderPipe {
             }
         }
     });
-    ReaderPipe { rx, buf }
+    ReaderPipe {
+        rx,
+        buf,
+        stop_append,
+    }
 }
 
 fn wait_for_status(
@@ -209,20 +231,35 @@ fn wait_for_status(
     }
 }
 
-fn drain_pipe(pipe: &ReaderPipe, timeout: Duration) -> Result<(), std::io::Error> {
+enum DrainOutcome {
+    Completed(Result<(), std::io::Error>),
+    GraceTimedOut,
+}
+
+fn drain_pipe(pipe: &ReaderPipe, timeout: Duration) -> DrainOutcome {
     match pipe.rx.recv_timeout(timeout) {
-        Ok(result) => result,
-        Err(RecvTimeoutError::Timeout) => Ok(()),
-        Err(RecvTimeoutError::Disconnected) => Err(std::io::Error::other(
+        Ok(result) => DrainOutcome::Completed(result),
+        Err(RecvTimeoutError::Timeout) => DrainOutcome::GraceTimedOut,
+        Err(RecvTimeoutError::Disconnected) => DrainOutcome::Completed(Err(std::io::Error::other(
             "pipe reader thread terminated without completing (panic)",
-        )),
+        ))),
     }
 }
 
+/// Move out the buffer only when the reader thread has finished (`Completed`).
 fn take_reader_buf(pipe: &ReaderPipe) -> Vec<u8> {
     pipe.buf
         .lock()
         .map(|mut guard| std::mem::take(&mut *guard))
+        .unwrap_or_default()
+}
+
+/// Copy (never move out) a buffer whose reader thread may still be running, with stop flag set.
+fn detach_reader_buf(pipe: &ReaderPipe) -> Vec<u8> {
+    pipe.stop_append.store(true, Ordering::Relaxed);
+    pipe.buf
+        .lock()
+        .map(|guard| guard.clone())
         .unwrap_or_default()
 }
 
@@ -232,15 +269,16 @@ fn collect_one_reader(
     label: &str,
     suppress_errors: bool,
 ) -> Result<Vec<u8>, MetricError> {
-    let remaining = deadline.map_or(Duration::ZERO, |end| {
+    let remaining = deadline.map_or(READER_DRAIN_GRACE, |end| {
         end.saturating_duration_since(Instant::now())
     });
     match drain_pipe(pipe, remaining) {
-        Ok(()) => Ok(take_reader_buf(pipe)),
+        DrainOutcome::Completed(Ok(())) => Ok(take_reader_buf(pipe)),
         // Grace window elapsed with a surviving pipe holder (e.g. setsid grandchild):
-        // return bytes captured so far and detach the reader thread (never block on join).
-        Err(_) if suppress_errors => Ok(take_reader_buf(pipe)),
-        Err(source) => Err(MetricError::CommandFailed {
+        // return bytes captured so far and detach the reader (it discards further reads).
+        DrainOutcome::GraceTimedOut => Ok(detach_reader_buf(pipe)),
+        DrainOutcome::Completed(Err(_)) if suppress_errors => Ok(detach_reader_buf(pipe)),
+        DrainOutcome::Completed(Err(source)) => Err(MetricError::CommandFailed {
             command: label.to_string(),
             source,
         }),
@@ -555,6 +593,63 @@ mod tests {
             .and_then(|s| s.trim().parse().ok());
         assert!(guard.pid.is_some(), "grandchild PID was recorded");
         guard.kill_now();
+    }
+
+    #[test]
+    fn detached_reader_stops_appending_after_grace_timeout() {
+        use std::sync::atomic::AtomicUsize;
+        struct EndlessReader {
+            reads: Arc<AtomicUsize>,
+            done: Arc<AtomicBool>,
+        }
+        impl Read for EndlessReader {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                if self.done.load(Ordering::Relaxed) {
+                    return Ok(0);
+                }
+                std::thread::sleep(Duration::from_millis(1));
+                let n = buf.len().min(4096);
+                buf[..n].fill(b'x');
+                self.reads.fetch_add(1, Ordering::Relaxed);
+                Ok(n)
+            }
+        }
+
+        let reads = Arc::new(AtomicUsize::new(0));
+        let done = Arc::new(AtomicBool::new(false));
+        let pipe = spawn_reader(EndlessReader {
+            reads: Arc::clone(&reads),
+            done: Arc::clone(&done),
+        });
+        let deadline = Instant::now().checked_add(Duration::from_millis(80));
+        let returned = collect_one_reader(&pipe, deadline, "test", true)
+            .expect("grace timeout must return buffered bytes, not error");
+        assert!(pipe.stop_append.load(Ordering::Relaxed));
+        let len_at_return = pipe.buf.lock().unwrap().len();
+        assert!(!returned.is_empty());
+        assert_eq!(len_at_return, returned.len());
+        std::thread::sleep(Duration::from_millis(300));
+        let len_after_sleep = pipe.buf.lock().unwrap().len();
+        assert_eq!(
+            len_after_sleep, len_at_return,
+            "detached reader buffer grew after return: {len_at_return} -> {len_after_sleep}"
+        );
+        assert!(len_after_sleep <= MAX_BUFFERED_BYTES);
+        assert!(reads.load(Ordering::Relaxed) > 0);
+        done.store(true, Ordering::Relaxed);
+        let _ = pipe.rx.recv_timeout(Duration::from_secs(2));
+
+        // Normal EOF completion still moves the buffer out via Completed.
+        let eof_pipe = spawn_reader(std::io::Cursor::new(b"complete-output".to_vec()));
+        let got = collect_one_reader(
+            &eof_pipe,
+            Instant::now().checked_add(Duration::from_secs(2)),
+            "test",
+            false,
+        )
+        .unwrap();
+        assert_eq!(got, b"complete-output");
+        assert!(eof_pipe.buf.lock().unwrap().is_empty());
     }
 
     #[cfg(unix)]

@@ -19,6 +19,7 @@ pub struct UnusedDepsProvider {
     timeout_secs: u64,
     cargo: CargoOptions,
     path_env: Option<OsString>,
+    quiet: bool,
 }
 
 impl UnusedDepsProvider {
@@ -30,6 +31,7 @@ impl UnusedDepsProvider {
             timeout_secs: DEFAULT_TIMEOUT_SECS,
             cargo: CargoOptions::default(),
             path_env: None,
+            quiet: false,
         }
     }
 
@@ -50,6 +52,11 @@ impl UnusedDepsProvider {
 
     pub fn with_cargo_options(mut self, cargo: CargoOptions) -> Self {
         self.cargo = cargo;
+        self
+    }
+
+    pub fn with_quiet(mut self, quiet: bool) -> Self {
+        self.quiet = quiet;
         self
     }
 
@@ -102,16 +109,20 @@ impl UnusedDepsProvider {
         let output = run_command_with_timeout(cmd, label, "unused_deps", self.timeout_secs)?;
         let stdout = String::from_utf8_lossy(&output.stdout);
         // cargo-machete exits with 1 when unused deps are found and prints pure JSON on stdout.
-        if let Ok(items) = self.parse_json(&stdout) {
-            eprintln!("unused_deps: found {} unused dependency(ies)", items.len());
-            return Ok(ProviderOutput::UnusedDeps(items));
+        match self.parse_json(&stdout) {
+            Ok(items) => {
+                if !self.quiet {
+                    eprintln!("unused_deps: found {} unused dependency(ies)", items.len());
+                }
+                Ok(ProviderOutput::UnusedDeps(items))
+            }
+            Err(parse_err) if output.status.success() => Err(parse_err),
+            Err(_) => Err(MetricError::CommandExit {
+                command: label.to_string(),
+                status: output.status.code().unwrap_or(-1),
+                stderr: String::from_utf8_lossy(&output.stderr).to_string(),
+            }),
         }
-
-        Err(MetricError::CommandExit {
-            command: label.to_string(),
-            status: output.status.code().unwrap_or(-1),
-            stderr: String::from_utf8_lossy(&output.stderr).to_string(),
-        })
     }
 
     fn collect_with_fallback(&self, crate_root: &Path) -> Result<ProviderOutput, MetricError> {

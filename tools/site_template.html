@@ -102,6 +102,7 @@
       <a href="#quickstart">Install</a>
       <a href="#report">Self-report</a>
       <a href="#cli">CLI builder</a>
+      <a href="#rules">Rules</a>
       <a href="#ci">CI &amp; Action</a>
       <a href="#compare">Compare</a>
       <a href="#limits">Limits</a>
@@ -230,7 +231,7 @@ tar -xzf rustmetrics-__VERSION__-x86_64-unknown-linux-musl.tar.gz</code></pre></
 
   <section id="cli">
     <h2>Interactive CLI builder</h2>
-    <p class="muted">Build a command and copy it into your terminal or CI script. Formats <code>markdown</code>/<code>md</code>, <code>html</code>, and <code>sarif</code> are supported alongside <code>human</code> and <code>json</code>. Unknown formats exit with an error instead of silently falling back.</p>
+    <p class="muted">Build a command and copy it into your terminal or CI script. Formats <code>markdown</code>/<code>md</code>, <code>html</code>, <code>sarif</code>, <code>junit</code>, and token-budgeted <code>agent</code> (alias <code>llm</code>) are supported alongside <code>human</code> and <code>json</code>. Unknown formats exit with an error instead of silently falling back. Without <code>-o</code>, stdout carries only the report payload (progress and errors go to stderr); with <code>-o FILE</code>, stdout is completely empty.</p>
     <div class="card">
       <div class="form-grid">
         <label>Crate path<br><input type="text" id="c-root" value="."></label>
@@ -242,6 +243,9 @@ tar -xzf rustmetrics-__VERSION__-x86_64-unknown-linux-musl.tar.gz</code></pre></
             <option value="md">md</option>
             <option value="html">html</option>
             <option value="sarif">sarif</option>
+            <option value="junit">junit</option>
+            <option value="agent">agent</option>
+            <option value="llm">llm</option>
           </select>
         </label>
         <label>--config (optional)<br><input type="text" id="c-config" placeholder="rustmetrics.toml"></label>
@@ -263,10 +267,12 @@ tar -xzf rustmetrics-__VERSION__-x86_64-unknown-linux-musl.tar.gz</code></pre></
         <thead><tr><th>Flag</th><th>Best used for</th><th>Notes</th></tr></thead>
         <tbody>
           <tr><td><code>--format human</code></td><td>Local terminal runs (default)</td><td>Plain text summary; prints to stdout or <code>--output</code>.</td></tr>
-          <tr><td><code>--format json</code></td><td>Tooling, dashboards, custom gates</td><td>Full report object: coverage, dead_code, function_sizes, threshold_violations.</td></tr>
+          <tr><td><code>--format json</code></td><td>Tooling, dashboards, custom gates</td><td>Versioned report object (<code>schema_version: 1</code>, <code>crate_root: "."</code>, relative POSIX file paths, coverage, dead_code, function_sizes, threshold_violations, and optional <code>meta</code> with <code>--meta</code>/<code>--timings</code>). Pretty by default; <code>--compact-json</code> minifies to one line.</td></tr>
           <tr><td><code>--format markdown</code> / <code>md</code></td><td>GitHub Job Summaries, PR comments</td><td>GFM tables, status badge line, top 25 largest functions.</td></tr>
           <tr><td><code>--format html</code></td><td>Hosted report pages, artifacts</td><td>Single self-contained HTML file, inline CSS + filter boxes, HTML-escaped strings.</td></tr>
-          <tr><td><code>--format sarif</code></td><td>GitHub Code Scanning</td><td>SARIF 2.1.0 with rule descriptors and file/line/column locations.</td></tr>
+          <tr><td><code>--format sarif</code></td><td>GitHub Code Scanning</td><td>SARIF 2.1.0 with rich rule metadata, <code>helpUri</code> to <a href="#rules">#rules</a>, relative file/line locations, and line-independent <code>partialFingerprints</code>.</td></tr>
+          <tr><td><code>--format junit</code></td><td>GitLab CI, Jenkins, CircleCI, Azure Pipelines</td><td>JUnit 4 XML (<code>testsuites</code>/<code>testsuite</code>) with <code>failure</code> per threshold violation and <code>error</code> per provider failure; deterministic <code>time="0"</code>.</td></tr>
+          <tr><td><code>--format agent</code> / <code>llm</code></td><td>Coding LLM / AI agent fix loop</td><td>Token-budgeted remediation-first report with violations, compact uncovered line ranges, anti-gaming rules, and re-verify command. Deterministic and no source snippets by default.</td></tr>
         </tbody>
       </table>
     </div>
@@ -276,6 +282,10 @@ tar -xzf rustmetrics-__VERSION__-x86_64-unknown-linux-musl.tar.gz</code></pre></
       <li><code>--check-config [--config path]</code> validates config with zero subprocesses, prints the resolved config source path, and exits <code>0</code> (or <code>2</code> on config errors).</li>
       <li><code>--print-effective-config</code> prints the fully resolved config as canonical TOML with sorted keys and exits <code>0</code>; output round-trips through TOML parsing.</li>
       <li><code>--config-schema</code> prints the JSON Schema for <code>rustmetrics.toml</code> to stdout for editor autocomplete and inline key validation.</li>
+      <li><code>--print-schema</code> (or <code>--print-schema report</code>) prints the Draft 2020-12 JSON Schema for <code>--format json</code> (<code>schema_version: 1</code>) to stdout; <code>--print-schema config</code> is equivalent to <code>--config-schema</code>. All variants exit <code>0</code> before config load or any subprocess (<code>cargo</code>/<code>git</code>) spawn.</li>
+      <li><code>--compact-json</code> emits minified single-line JSON for <code>--format json</code> (stdout or <code>-o</code>); <code>--strip-root</code> makes crate-relative paths explicit (already the JSON default).</li>
+      <li><code>--meta</code> adds deterministic <code>meta</code> (<code>rustmetrics_version</code>, compile-time <code>git_commit</code> when set at build, <code>truncated</code>); <code>--timings</code> adds informational-only <code>timings_ms</code> (never used in gates).</li>
+      <li><code>-q</code> / <code>--quiet</code> silences informational stderr progress and non-fatal warnings while keeping real <code>error:</code>/<code>remediation:</code> messages; <code>--max-rows N</code> caps repeated sections in <code>human</code>, <code>markdown</code>, and <code>html</code> with an explicit <code>showing X of Y</code> notice (never caps JSON/SARIF/JUnit).</li>
       <li><code>--strict-config</code> is on by default: unknown keys fail with closest-key suggestions, and top-level keys such as <code>diff_base</code> nested inside a table fail with a hint to move them above the table. <code>strict_config = false</code> (or <code>--strict-config=false</code>) temporarily opts out with a stderr deprecation warning.</li>
     </ul>
   </section>
@@ -328,6 +338,30 @@ min_diff_coverage = 0.80
 max_unused_deps = 0</code></pre></div>
   </section>
 
+  </section>
+
+  <section id="rules">
+    <h2>Rule reference — SARIF rule IDs, config keys and severity</h2>
+    <p class="muted">Every SARIF 2.1.0 result references a rule declared in <code>tool.driver.rules</code> with <code>helpUri: https://kevincouton.github.io/rustmetrics/#rules</code> pointing here, <code>fullDescription</code>, <code>defaultConfiguration.level</code>, and <code>properties.tags</code>. Severity mapping is explicit: threshold violations and <code>provider_error</code> results use <code>level: "error"</code>; informational per-item <code>dead_code</code> and <code>unused_deps</code> findings use <code>level: "warning"</code>.</p>
+    <p class="muted">Each result carries <code>partialFingerprints["rustmetrics/v1"]</code>, a deterministic 16-hex-character FNV-1a 64-bit hash of rule ID, normalized relative POSIX path, and symbol or error identity — <strong>source line numbers are deliberately excluded</strong> so shifting a function by 60 lines does not open a duplicate GitHub Code Scanning alert. Locations use relative forward-slash <code>artifactLocation.uri</code> paths (project-wide violations and provider errors anchor at <code>Cargo.toml</code> line 1 so GitHub never drops the alert).</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>Rule ID</th><th>What it checks</th><th>Config key</th><th>Default value</th><th>SARIF level</th></tr></thead>
+        <tbody>
+          <tr id="rule-min_line_coverage"><td><code>min_line_coverage</code></td><td>Line coverage rate must be at least the configured minimum fraction.</td><td><code>[thresholds] min_line_coverage</code></td><td><code>0.80</code></td><td>error</td></tr>
+          <tr id="rule-max_function_lines"><td><code>max_function_lines</code></td><td>Each function's line count must not exceed this limit; violation includes relative file and start line.</td><td><code>[thresholds] max_function_lines</code></td><td><code>100</code></td><td>error</td></tr>
+          <tr id="rule-max_dead_code_items"><td><code>max_dead_code_items</code></td><td>Total dead-code items from rustc must not exceed this cap (unevaluated, never 0-pass, if provider fails in partial mode).</td><td><code>[thresholds] max_dead_code_items</code></td><td><code>0</code></td><td>error</td></tr>
+          <tr id="rule-min_branch_coverage"><td><code>min_branch_coverage</code></td><td>Branch coverage rate minimum; requires branch=true and fails closed when branch rate is unmeasured on a succeeded run.</td><td><code>[thresholds] min_branch_coverage</code></td><td>unset (off)</td><td>error</td></tr>
+          <tr id="rule-min_function_coverage"><td><code>min_function_coverage</code></td><td>Function coverage rate minimum; fails closed when function rate is unmeasured on a succeeded run.</td><td><code>[thresholds] min_function_coverage</code></td><td>unset (off)</td><td>error</td></tr>
+          <tr id="rule-min_diff_coverage"><td><code>min_diff_coverage</code></td><td>Changed-line (diff) coverage against <code>diff_base</code> minimum; enables diff coverage collection.</td><td><code>[thresholds] min_diff_coverage</code> + <code>diff_base</code></td><td>unset (off)</td><td>error</td></tr>
+          <tr id="rule-max_function_statements"><td><code>max_function_statements</code></td><td>Tree-sitter statement count per function must not exceed this limit.</td><td><code>[thresholds] max_function_statements</code></td><td>unset (off)</td><td>error</td></tr>
+          <tr id="rule-max_unused_deps"><td><code>max_unused_deps</code></td><td>Unused Cargo dependency count from cargo-machete must not exceed this cap.</td><td><code>[thresholds] max_unused_deps</code></td><td>unset (provider off by default)</td><td>error</td></tr>
+          <tr id="rule-dead_code"><td><code>dead_code</code></td><td>Individual unused private item reported by rustc's <code>dead_code</code> lint (informational per-item rule).</td><td><code>[providers.dead_code] enabled</code> (gate: <code>max_dead_code_items</code>)</td><td>enabled</td><td>warning</td></tr>
+          <tr id="rule-unused_deps"><td><code>unused_deps</code></td><td>Individual unused Cargo dependency reported by <code>cargo-machete</code> (informational per-item rule).</td><td><code>[providers.unused_deps] enabled</code> (gate: <code>max_unused_deps</code>)</td><td>disabled</td><td>warning</td></tr>
+          <tr id="rule-provider_error"><td><code>provider_error</code></td><td>Provider or diff-coverage tool failure recorded in <code>errors[]</code> during a partial run (<code>--partial-on-error</code>); affected gates are listed as unevaluated and remediation is in the message.</td><td><code>[runner] partial_on_error</code></td><td>provider failure exits 3</td><td>error</td></tr>
+        </tbody>
+      </table>
+    </div>
   </section>
 
   <section id="compare">
