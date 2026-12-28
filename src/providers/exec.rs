@@ -68,6 +68,40 @@ impl CargoOptions {
     }
 }
 
+/// Returns true when `args` contains an explicit cargo jobs flag (`-j`, `-jN`,
+/// `-j=N`, `--jobs`, or `--jobs=N`). Used so `--jobs` from rustmetrics never
+/// overrides an explicit user `-j`/`--jobs` in `command_argv` or `extra_args`.
+pub fn has_explicit_jobs(args: &[String]) -> bool {
+    args.iter().any(|arg| {
+        arg == "-j"
+            || arg == "--jobs"
+            || arg.starts_with("--jobs=")
+            || (arg.starts_with("-j") && arg.len() > 2)
+    })
+}
+
+/// Set `CARGO_BUILD_JOBS` on `cmd` from `jobs` unless `jobs` is `None`, an explicit
+/// `-j`/`--jobs` flag is already in the command argv, or the command builder already
+/// set `CARGO_BUILD_JOBS` explicitly. Never mutates ambient process environment.
+pub fn apply_jobs_env(cmd: &mut Command, jobs: Option<usize>) {
+    let Some(jobs) = jobs else {
+        return;
+    };
+    let args: Vec<String> = cmd
+        .get_args()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    if has_explicit_jobs(&args) {
+        return;
+    }
+    let already_set = cmd
+        .get_envs()
+        .any(|(key, value)| key == "CARGO_BUILD_JOBS" && value.is_some());
+    if !already_set {
+        cmd.env("CARGO_BUILD_JOBS", jobs.to_string());
+    }
+}
+
 /// Insert a flag before any positional `--` separator, unless already present before it.
 pub fn push_unique_flag(args: &mut Vec<String>, flag: &str) {
     if !has_flag_before_separator(args, flag) {
