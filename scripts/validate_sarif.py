@@ -57,7 +57,10 @@ def structural_check(doc: object, label: str) -> list[str]:
         if not isinstance(run, dict):
             errs.append(f"{label}: run {r_idx} must be an object")
             continue
-        driver = (run.get("tool") or {}).get("driver") or {}
+        tool = run.get("tool")
+        driver = tool.get("driver") if isinstance(tool, dict) else None
+        if not isinstance(driver, dict):
+            driver = {}
         rules = driver.get("rules")
         if not isinstance(driver.get("name"), str) or not isinstance(rules, list):
             errs.append(f"{label}: run {r_idx} missing tool.driver name/rules")
@@ -98,8 +101,9 @@ def structural_check(doc: object, label: str) -> list[str]:
                 errs.append(f"{label}: locations must be an array")
                 continue
             for loc in locs:
-                phys = (loc or {}).get("physicalLocation", {}) if isinstance(loc, dict) else {}
-                uri = phys.get("artifactLocation", {}).get("uri", "") if isinstance(phys, dict) else ""
+                phys = loc.get("physicalLocation") if isinstance(loc, dict) else None
+                al = phys.get("artifactLocation") if isinstance(phys, dict) else None
+                uri = al.get("uri", "") if isinstance(al, dict) else ""
                 if (
                     not isinstance(uri, str)
                     or not uri
