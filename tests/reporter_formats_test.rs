@@ -32,6 +32,8 @@ fn sample_report() -> Report {
         actual: 126.0,
         limit: 100.0,
         detail: "huge_fn has 126 lines".to_string(),
+        file: None,
+        line: None,
     });
     report
 }

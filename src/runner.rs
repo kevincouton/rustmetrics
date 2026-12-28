@@ -158,6 +158,8 @@ fn push_violation(
         actual,
         limit,
         detail,
+        file: None,
+        line: None,
     });
 }
 
