@@ -45,11 +45,14 @@ impl MetricError {
     pub fn tool_label(&self) -> String {
         match self {
             Self::ToolNotFound { tool } => tool.clone(),
-            Self::CommandExit { command, .. }
-            | Self::CommandFailed { command, .. }
-            | Self::ParseError {
-                provider: command, ..
-            } => command.clone(),
+            Self::CommandExit { command, .. } | Self::CommandFailed { command, .. } => {
+                command.clone()
+            }
+            Self::ParseError { provider, .. } => match provider.as_str() {
+                "coverage" => "cargo-llvm-cov".to_string(),
+                "unused_deps" => "cargo-machete".to_string(),
+                other => other.to_string(),
+            },
         }
     }
 
@@ -320,6 +323,26 @@ mod tests {
         assert_eq!(missing.kind(), "tool_not_found");
         assert_eq!(exit.kind(), "execution_failed");
         assert_eq!(parse.kind(), "parse_failed");
+    }
+
+    #[test]
+    fn parse_error_tool_label_prefers_tool_command_name() {
+        let cov_parse = MetricError::ParseError {
+            provider: "coverage".into(),
+            source: anyhow::anyhow!("bad json"),
+        };
+        assert_eq!(cov_parse.tool_label(), "cargo-llvm-cov");
+        let deps_parse = MetricError::ParseError {
+            provider: "unused_deps".into(),
+            source: anyhow::anyhow!("bad json"),
+        };
+        assert_eq!(deps_parse.tool_label(), "cargo-machete");
+        let dead_missing = MetricError::ToolNotFound {
+            tool: "cargo".into(),
+        };
+        assert!(dead_missing
+            .remediation("dead_code")
+            .contains("--no-dead-code"));
     }
 
     #[test]

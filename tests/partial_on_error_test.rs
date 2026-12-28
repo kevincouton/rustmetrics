@@ -298,7 +298,7 @@ fn partial_missing_binary_records_tool_not_found_kind() {
 
 #[cfg(unix)]
 #[test]
-fn config_runner_enables_partial_and_cli_false_disables_it() {
+fn config_runner_enables_partial_and_cli_flag_overrides_config_false() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_cfg(
         dir.path(),
@@ -512,6 +512,7 @@ fn partial_all_reporters_surface_errors_and_output_file_keeps_stdout_empty() {
         ("markdown", "### Errors — partial results"),
         ("html", "Errors — partial results"),
         ("sarif", "provider_error"),
+        ("junit", "provider_error"),
     ] {
         let assert = bin_in(dir.path())
             .args([
@@ -631,4 +632,171 @@ fn partial_bad_diff_ref_records_unevaluated_diff_gate_and_exits_3_not_1() {
         report.errors[0].affected_thresholds,
         vec!["min_diff_coverage"]
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn partial_dead_code_failure_leaves_max_dead_code_gate_unevaluated_exit_3() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin_dir = dir.path().join("stub-bin");
+    std::fs::create_dir_all(&bin_dir).unwrap();
+    write_script(
+        &bin_dir,
+        "cargo",
+        "#!/bin/sh\necho 'stub cargo check exploded' >&2\nexit 101\n",
+    );
+    let cfg = write_cfg(
+        dir.path(),
+        "[providers.dead_code]\nenabled = true\n\n[thresholds]\nmax_dead_code_items = 0\n",
+    );
+    let orig_path = std::env::var("PATH").unwrap_or_default();
+    let assert = bin_in(dir.path())
+        .env("PATH", format!("{}:{}", bin_dir.display(), orig_path))
+        .args([
+            "--config",
+            cfg.to_str().unwrap(),
+            "--no-coverage",
+            "--no-function-size",
+            "--no-unused-deps",
+            "--format",
+            "json",
+            "--partial-on-error",
+        ])
+        .arg(fixture_crate())
+        .assert()
+        .code(3);
+    let report: Report = serde_json::from_slice(&assert.get_output().stdout).unwrap();
+    assert_eq!(report.errors.len(), 1);
+    assert_eq!(report.errors[0].provider, "dead_code");
+    assert_eq!(report.errors[0].kind, "execution_failed");
+    assert_eq!(
+        report.errors[0].affected_thresholds,
+        vec!["max_dead_code_items"]
+    );
+    assert!(
+        report.threshold_violations.is_empty(),
+        "failed dead_code must not produce a fake max_dead_code_items pass/violation from empty vec"
+    );
+    assert!(report.dead_code.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn partial_non_json_exit_zero_outputs_record_parse_failed_kind() {
+    let dir = tempfile::tempdir().unwrap();
+    let cov = write_script(
+        dir.path(),
+        "bad-json-cov.sh",
+        "#!/bin/sh\nprintf 'this is not coverage json\\n'\nexit 0\n",
+    );
+    let machete = write_script(
+        dir.path(),
+        "bad-json-machete.sh",
+        "#!/bin/sh\nprintf 'not machete json either\\n'\nexit 0\n",
+    );
+    let cfg = write_cfg(
+        dir.path(),
+        &format!(
+            "[providers.coverage]\nenabled = true\ncommand = '{}'\n\n[providers.unused_deps]\nenabled = true\ncommand = '{}'\n\n[thresholds]\nmin_line_coverage = 0.8\nmax_unused_deps = 0\n",
+            cov.display(),
+            machete.display()
+        ),
+    );
+    let assert = bin_in(dir.path())
+        .args([
+            "--config",
+            cfg.to_str().unwrap(),
+            "--no-dead-code",
+            "--no-function-size",
+            "--partial-on-error",
+            "--format",
+            "json",
+        ])
+        .arg(fixture_crate())
+        .assert()
+        .code(3);
+    let report: Report = serde_json::from_slice(&assert.get_output().stdout).unwrap();
+    assert_eq!(report.errors.len(), 2);
+    for e in &report.errors {
+        assert_eq!(e.kind, "parse_failed", "expected parse_failed: {e:?}");
+    }
+    let cov_err = report
+        .errors
+        .iter()
+        .find(|e| e.provider == "coverage")
+        .unwrap();
+    assert_eq!(cov_err.tool, "cargo-llvm-cov");
+    assert_eq!(cov_err.affected_thresholds, vec!["min_line_coverage"]);
+    assert!(report.threshold_violations.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn partial_legacy_exit_code_mode_via_cli_and_toml_exit_codes_and_fail_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let make_cfg = |exit_mode: &str, fail_open: bool| {
+        write_cfg(
+            dir.path(),
+            &format!(
+                "[providers.unused_deps]\nenabled = true\ncommand = '/nonexistent/machete-legacy-b2a'\n\n[runner]\npartial_on_error = true\npartial_on_error_fail_open = {fail_open}\n\n[thresholds]\nmax_unused_deps = 0\n\n[exit_codes]\nmode = '{exit_mode}'\n"
+            ),
+        )
+    };
+    let common_args = |cfg: &Path| {
+        vec![
+            "--config",
+            cfg.to_str().unwrap(),
+            "--no-coverage",
+            "--no-dead-code",
+            "--no-function-size",
+            "--format",
+            "json",
+        ]
+        .into_iter()
+        .map(str::to_string)
+        .collect::<Vec<String>>()
+    };
+
+    // 1. [exit_codes] mode = "legacy" in TOML maps provider exit 3 -> 1.
+    let cfg_legacy = make_cfg("legacy", false);
+    let a1 = bin_in(dir.path())
+        .args(common_args(&cfg_legacy))
+        .arg(fixture_crate())
+        .assert()
+        .code(1);
+    let r1: Report = serde_json::from_slice(&a1.get_output().stdout).unwrap();
+    assert_eq!(r1.errors.len(), 1);
+    let stderr1 = String::from_utf8_lossy(&a1.get_output().stderr);
+    assert!(
+        stderr1.contains("provider error (unused_deps)"),
+        "{stderr1}"
+    );
+    assert!(
+        stderr1.contains("error: partial run incomplete"),
+        "{stderr1}"
+    );
+
+    // 2. CLI --exit-code-mode legacy overrides TOML mode = "standard".
+    let cfg_std = make_cfg("standard", false);
+    let mut args2 = common_args(&cfg_std);
+    args2.push("--exit-code-mode".to_string());
+    args2.push("legacy".to_string());
+    let a2 = bin_in(dir.path())
+        .args(args2)
+        .arg(fixture_crate())
+        .assert()
+        .code(1);
+    assert!(serde_json::from_slice::<Report>(&a2.get_output().stdout).is_ok());
+
+    // 3. Legacy mode never alters fail-open exit 0, which keeps its loud warning.
+    let cfg_fo = make_cfg("legacy", true);
+    let a3 = bin_in(dir.path())
+        .args(common_args(&cfg_fo))
+        .arg(fixture_crate())
+        .assert()
+        .code(0);
+    let stderr3 = String::from_utf8_lossy(&a3.get_output().stderr);
+    assert!(stderr3.contains("WARNING"), "{stderr3}");
+    assert!(stderr3.contains("UNEVALUATED"), "{stderr3}");
+    assert!(serde_json::from_slice::<Report>(&a3.get_output().stdout).is_ok());
 }

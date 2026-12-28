@@ -63,7 +63,7 @@ Common flags:
 | Flag | Description |
 | --- | --- |
 | `CRATE_ROOT` | Path to analyze (default: `.`). |
-| `-f, --format <FORMAT>` | `human` (default), `json`, `markdown` (`md`), `html`, or `sarif`. Unknown values fail with an error. |
+| `-f, --format <FORMAT>` | `human` (default), `json`, `junit`, `markdown` (`md`), `html`, or `sarif`. Unknown values fail with an error. |
 | `-o, --output <FILE>` | Write report to a file instead of stdout. |
 | `-c, --config <FILE>` | Explicit TOML config path. |
 | `--diff-base <REF>` | Also compute line coverage on changed executable lines vs `<REF>` (see below). |
@@ -74,6 +74,8 @@ Common flags:
 | `--no-function-size` | Skip the function-size provider. |
 | `--strict-config[=<BOOL>]` | Reject unknown TOML keys (default: `true`; `--strict-config=false` temporarily ignores them with a deprecation warning). |
 | `--partial-on-error` | Keep running other providers when one fails and emit partial results plus `errors[]` (default: off / fail-fast exit `3`). Enables `[runner].partial_on_error` (CLI flag wins over `partial_on_error = false` in file). |
+| `--annotate` | Also emit GitHub Actions workflow commands (`::error`, `::warning`, `::notice`) to **stderr only** after the report is written (stdout and `-o FILE` stay pure). Off by default. |
+| `--color <WHEN>` | Colorize `human` output: `auto` (default: TTY stdout and `NO_COLOR` unset or empty), `always`, or `never`. Machine formats (`json`, `sarif`, `junit`, `markdown`, `html`) and `-o FILE` never receive ANSI codes. |
 | `--check-config` | Load and validate config only (zero subprocesses), print the resolved source path, and exit. |
 | `--print-effective-config` | Print the fully resolved `Config` as canonical TOML (sorted keys) to stdout and exit. |
 | `--config-schema` | Print the JSON Schema for `rustmetrics.toml` to stdout and exit (for editor autocomplete). |
@@ -268,6 +270,45 @@ steps:
 ```
 
 With a `rustmetrics.toml` that sets `min_diff_coverage = 0.80` and `max_unused_deps = 0` (and `[providers.unused_deps] enabled = true`), this gate runs automatically on every PR.
+
+### JUnit XML (`--format junit`) and inline annotations (`--annotate`)
+
+`--format junit` emits deterministic JUnit XML (`<testsuites name="rustmetrics">` wrapping a single `<testsuite name="rustmetrics">`, `time="0"`, no timestamps) compatible with GitLab CI `artifacts:reports:junit` and other JUnit readers:
+
+- `<failure message="..." type="...">` for each measured threshold violation (`failures` equals the number of `threshold_violations`), and `<error message="..." type="...">` for each provider error in `errors[]` (`errors` equals `errors.len()`);
+- passing `<testcase>` pseudo-cases (`coverage_gate`, `function_size_gate`, `dead_code_gate`, `unused_deps_gate`, `diff_coverage_gate`) for gate groups that neither failed nor were left unevaluated — a clean run reports `tests="5" failures="0" errors="0"`;
+- `<skipped/>` for gate groups left unevaluated by a failed provider (`--partial-on-error`), so unevaluated gates are never reported as passing; `skipped` is counted accurately;
+- all five XML entities are escaped, XML-1.0-invalid characters (including ANSI `ESC`) are replaced with a space, and line breaks in attributes use character references.
+
+GitLab CI example (use `when: always` so partial/failing reports still upload):
+
+```yaml
+rustmetrics:
+  stage: test
+  script:
+    - rustmetrics . --format junit --output rustmetrics-junit.xml
+  artifacts:
+    when: always
+    reports:
+      junit: rustmetrics-junit.xml
+```
+
+On **free-plan private repositories without GitHub Advanced Security / Code Scanning**, SARIF upload is unavailable, so pass `--annotate` to surface findings as inline workflow commands in the job log and on the PR diff:
+
+```bash
+rustmetrics . --format markdown --annotate --output summary.md >> "$GITHUB_STEP_SUMMARY"
+```
+
+- Annotations are written to **stderr only** after the report payload is written, so `--output` files, `$GITHUB_STEP_SUMMARY` appends, and stdout JSON/SARIF/JUnit stay byte-for-byte pure. Exit codes are unchanged (including exit `3` on partial runs with `--partial-on-error`, which still annotates provider errors).
+- Escaping follows GitHub workflow-command rules: in message data `%` → `%25`, `\r` → `%0D`, `\n` → `%0A`; in property values (`file=`, `title=`) additionally `,` → `%2C` and `:` → `%3A`.
+- Levels: `::error` for threshold violations and provider errors, `::warning` for informational `dead_code` / `unused_deps` items, and `file=...,line=...` properties when the finding has a source location (violations without a file use `title=rustmetrics::<threshold>`).
+- Output is capped at **10 annotations**; when more findings exist, one trailing `::notice::…and N more findings; see Job Summary / report.html` line reports how many were omitted.
+
+> Composite `action.yml` wiring: an `annotate` input on the composite action is intentionally deferred to **#51 / B2b-2** and is **not** wired on this branch. B2b-2 should pass `--annotate` in the `run-metrics` `ARGS` array (recommended default `"true"`) — because annotations go to stderr, the Markdown `$GITHUB_STEP_SUMMARY` written via `--format markdown --output` is unaffected.
+
+### SARIF for GitHub Code Scanning (`--format sarif`)
+
+SARIF 2.1.0 output includes stable `partialFingerprints["rustmetrics/v1"]` (16-hex FNV-1a 64-bit) so GitHub Code Scanning deduplicates alerts across line shifts: code findings hash `ruleId` + relative POSIX `artifactLocation.uri` + function name (excluding line numbers), while `provider_error` results hash `provider_error` + provider + kind + tool + message. Every result carries a `locations` region (`startLine >= 1`, `startColumn >= 1`), falling back to `Cargo.toml` line 1 for project-wide violations and provider errors. Threshold/informational severities are `error` for threshold violations and `provider_error`, and `warning` for informational `dead_code` / `unused_deps`. Every rule in `tool.driver.rules` (including dynamically inserted unknown rules such as `gate_loosened`) has a `helpUri` of `https://kevincouton.github.io/rustmetrics/#rules` (the Rules reference table on GitHub Pages has matching `#rule-<id>` anchors). In JSON output, function-size `threshold_violations` now also carry `file` and `line`.
 
 ### CI on `kevincouton/rustmetrics` itself
 

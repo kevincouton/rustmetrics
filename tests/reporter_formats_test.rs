@@ -42,7 +42,7 @@ use std::path::PathBuf;
 
 #[test]
 fn supported_formats_are_recognized() {
-    for f in ["human", "json", "markdown", "md", "html", "sarif"] {
+    for f in ["human", "json", "junit", "markdown", "md", "html", "sarif"] {
         assert!(is_supported_format(f), "{f} should be supported");
     }
     assert!(!is_supported_format("xml"));
@@ -164,6 +164,58 @@ fn reporters_render_partial_errors_and_escape_html_and_pipes() {
     assert_eq!(results.len(), 1);
     assert_eq!(results[0]["ruleId"], "provider_error");
     assert_eq!(results[0]["level"], "error");
+}
+
+#[test]
+fn failed_providers_render_explicit_unevaluated_labels_not_zero() {
+    let mut report = Report::new(PathBuf::from("/tmp/failed-labels"));
+    for (provider, kind, tool, affected) in [
+        (
+            "dead_code",
+            "tool_not_found",
+            "cargo",
+            vec!["max_dead_code_items"],
+        ),
+        (
+            "function_size",
+            "parse_failed",
+            "tree-sitter",
+            vec!["max_function_lines"],
+        ),
+        (
+            "unused_deps",
+            "tool_not_found",
+            "cargo-machete",
+            vec!["max_unused_deps"],
+        ),
+    ] {
+        report.errors.push(ProviderErrorInfo {
+            provider: provider.into(),
+            kind: kind.into(),
+            tool: tool.into(),
+            message: "provider failed".into(),
+            remediation: "check tool".into(),
+            affected_thresholds: affected.into_iter().map(str::to_string).collect(),
+        });
+    }
+
+    let human = reporter_for("human").render(&report);
+    assert!(
+        human.contains("(unevaluated — dead_code provider failed)"),
+        "{human}"
+    );
+    assert!(
+        human.contains("(unevaluated — function_size provider failed)"),
+        "{human}"
+    );
+    assert!(
+        human.contains("(unevaluated — unused_deps provider failed)"),
+        "{human}"
+    );
+
+    let html = reporter_for("html").render(&report);
+    assert!(html.contains("n/a (provider failed)"), "{html}");
+    assert!(html.contains("provider failed — unevaluated"), "{html}");
 }
 
 #[test]

@@ -67,7 +67,12 @@ fn coverage_cards(report: &Report) -> String {
         report.unused_deps.len().to_string()
     };
     cards.push(card("Unused dependencies", &deps_val));
-    cards.push(card("Functions", &report.function_sizes.len().to_string()));
+    let fn_val = if crate::partial::provider_failed(report, "function_size") {
+        "n/a (provider failed)".to_string()
+    } else {
+        report.function_sizes.len().to_string()
+    };
+    cards.push(card("Functions", &fn_val));
     cards.join("")
 }
 
@@ -100,6 +105,9 @@ fn violations_block(report: &Report) -> String {
 
 fn dead_rows(report: &Report) -> String {
     if report.dead_code.is_empty() {
+        if crate::partial::provider_failed(report, "dead_code") {
+            return "<tr><td colspan=\"3\">provider failed — unevaluated</td></tr>".to_string();
+        }
         return "<tr><td colspan=\"3\">None</td></tr>".to_string();
     }
     report
@@ -142,6 +150,9 @@ fn unused_deps_section(report: &Report) -> String {
 
 fn function_rows(report: &Report) -> String {
     if report.function_sizes.is_empty() {
+        if crate::partial::provider_failed(report, "function_size") {
+            return "<tr><td colspan=\"4\">provider failed — unevaluated</td></tr>".to_string();
+        }
         return "<tr><td colspan=\"4\">No functions measured</td></tr>".to_string();
     }
     let mut funcs: Vec<_> = report.function_sizes.iter().collect();
@@ -236,9 +247,23 @@ impl Reporter for HtmlReporter {
             .replace("__COVERAGE_CARDS__", &coverage_cards(report))
             .replace("__ERRORS_SECTION__", &errors_section(report))
             .replace("__VIOLATIONS_BLOCK__", &violations_block(report))
-            .replace("__DEAD_COUNT__", &report.dead_code.len().to_string())
+            .replace(
+                "__DEAD_COUNT__",
+                &if crate::partial::provider_failed(report, "dead_code") {
+                    "n/a".to_string()
+                } else {
+                    report.dead_code.len().to_string()
+                },
+            )
             .replace("__DEAD_ROWS__", &dead_rows(report))
-            .replace("__FUNC_COUNT__", &report.function_sizes.len().to_string())
+            .replace(
+                "__FUNC_COUNT__",
+                &if crate::partial::provider_failed(report, "function_size") {
+                    "n/a".to_string()
+                } else {
+                    report.function_sizes.len().to_string()
+                },
+            )
             .replace("__FUNC_ROWS__", &function_rows(report))
             .replace("__UNUSED_DEPS_SECTION__", &unused_deps_section(report))
     }

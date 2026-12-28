@@ -1,10 +1,12 @@
 pub mod html;
 pub mod human;
 pub mod json;
+pub mod junit;
 pub mod markdown;
 pub mod sarif;
 
 use crate::model::Report;
+use std::path::Path;
 
 pub trait Reporter {
     fn render(&self, report: &Report) -> String;
@@ -13,16 +15,106 @@ pub trait Reporter {
 pub fn is_supported_format(format: &str) -> bool {
     matches!(
         format,
-        "human" | "json" | "markdown" | "md" | "html" | "sarif"
+        "human" | "json" | "junit" | "markdown" | "md" | "html" | "sarif"
     )
 }
 
 pub fn reporter_for(format: &str) -> Box<dyn Reporter> {
     match format {
         "json" => Box::new(json::JsonReporter),
+        "junit" => Box::new(junit::JUnitReporter),
         "markdown" | "md" => Box::new(markdown::MarkdownReporter),
         "html" => Box::new(html::HtmlReporter),
         "sarif" => Box::new(sarif::SarifReporter),
         _ => Box::new(human::HumanReporter),
+    }
+}
+
+fn strip_root_str(p: &str, root: &str) -> Option<String> {
+    let root_trim = root.trim_end_matches('/');
+    if root_trim.is_empty() || root_trim == "." {
+        return None;
+    }
+    p.strip_prefix(root_trim).and_then(|rest| {
+        if rest.is_empty() {
+            Some(String::new())
+        } else {
+            rest.strip_prefix('/').map(str::to_string)
+        }
+    })
+}
+
+/// Convert a path to a repo-relative POSIX path with `/` separators, stripped of
+/// `crate_root` (and leading `./` or any residual leading `/`) so reports never leak
+/// absolute build paths like `/var/tmp/...` or `/Users/...`.
+pub fn relative_posix_path(path: &Path, crate_root: &Path) -> String {
+    let mut candidate: Option<String> = None;
+    if path.is_absolute() {
+        if let (Ok(canon_p), Ok(canon_root)) = (path.canonicalize(), crate_root.canonicalize()) {
+            if let Ok(rel) = canon_p.strip_prefix(&canon_root) {
+                let s = rel.to_string_lossy().replace('\\', "/");
+                if !s.is_empty() {
+                    candidate = Some(s);
+                }
+            }
+        }
+    }
+    let raw = path.to_string_lossy().replace('\\', "/");
+    if candidate.is_none() {
+        let root_str = crate_root.to_string_lossy().replace('\\', "/");
+        candidate = strip_root_str(&raw, &root_str);
+    }
+    let mut s = candidate.unwrap_or(raw);
+    while let Some(rest) = s.strip_prefix("./") {
+        s = rest.to_string();
+    }
+    s = s.trim_start_matches('/').to_string();
+    if s.is_empty() {
+        "Cargo.toml".to_string()
+    } else {
+        s
+    }
+}
+
+/// Percent-encode a relative POSIX path as a strict RFC 3986 relative URI reference
+/// suitable for SARIF `artifactLocation.uri` (no spaces, `<`, `>`, `#`, or leading `/`).
+pub fn relative_posix_uri(path: &Path, crate_root: &Path) -> String {
+    let rel = relative_posix_path(path, crate_root);
+    let mut out = String::with_capacity(rel.len());
+    for byte in rel.as_bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
+                out.push(char::from(*byte));
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn relative_posix_path_strips_root_and_backslashes() {
+        let root = PathBuf::from("/tmp/crate-root");
+        assert_eq!(
+            relative_posix_path(Path::new("/tmp/crate-root/src/lib.rs"), &root),
+            "src/lib.rs"
+        );
+        assert_eq!(
+            relative_posix_path(Path::new("./src\\mod.rs"), &root),
+            "src/mod.rs"
+        );
+        assert_eq!(
+            relative_posix_path(Path::new("src/a.rs"), Path::new(".")),
+            "src/a.rs"
+        );
+        assert_eq!(
+            relative_posix_uri(Path::new("src/<bad> name.rs"), &root),
+            "src/%3Cbad%3E%20name.rs"
+        );
     }
 }

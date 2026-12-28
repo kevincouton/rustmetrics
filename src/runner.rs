@@ -179,14 +179,19 @@ fn push_violation(
     actual: f64,
     limit: f64,
     detail: String,
+    loc: Option<(std::path::PathBuf, usize)>,
 ) {
+    let (file, line) = match loc {
+        Some((f, l)) => (Some(f), Some(l)),
+        None => (None, None),
+    };
     out.push(ThresholdViolation {
         threshold: threshold.to_string(),
         actual,
         limit,
         detail,
-        file: None,
-        line: None,
+        file,
+        line,
     });
 }
 
@@ -208,6 +213,7 @@ fn collect_min_rate(
                 rate,
                 min,
                 format!("{label} {}% is below {}%", rate * 100.0, min * 100.0),
+                None,
             );
         }
         Some(_) => {}
@@ -221,6 +227,7 @@ fn collect_min_rate(
                     "{label} metric is unavailable in the coverage report (gate requires >= {}%); failing closed instead of passing an unmeasured gate (unset {key} in rustmetrics.toml to opt out)",
                     min * 100.0
                 ),
+                None,
             );
         }
     }
@@ -263,6 +270,7 @@ fn collect_function_violations(
     out: &mut Vec<ThresholdViolation>,
 ) {
     for func in functions {
+        let loc = || Some((func.file.clone(), func.line_start));
         if let Some(max) = t.max_function_lines {
             if func.line_count > max {
                 let detail = format!("{} has {} lines", func.name, func.line_count);
@@ -272,6 +280,7 @@ fn collect_function_violations(
                     func.line_count as f64,
                     max as f64,
                     detail,
+                    loc(),
                 );
             }
         }
@@ -284,6 +293,7 @@ fn collect_function_violations(
                     func.statement_count as f64,
                     max as f64,
                     detail,
+                    loc(),
                 );
             }
         }
@@ -303,6 +313,7 @@ fn collect_dead_code_violation(
                 count as f64,
                 max as f64,
                 format!("{count} dead-code items found"),
+                None,
             );
         }
     }
@@ -330,6 +341,7 @@ fn collect_diff_violation(
                     dc.lines_changed,
                     min * 100.0
                 ),
+                None,
             );
         }
         Some(_) => {}
@@ -343,6 +355,7 @@ fn collect_diff_violation(
                     "diff coverage metric is unavailable (gate requires >= {}%); failing closed instead of passing an unmeasured gate (unset min_diff_coverage in rustmetrics.toml to opt out)",
                     min * 100.0
                 ),
+                None,
             );
         }
     }
@@ -361,6 +374,7 @@ fn collect_unused_deps_violation(
                 count as f64,
                 max as f64,
                 format!("{count} unused dependencies found"),
+                None,
             );
         }
     }
@@ -431,6 +445,35 @@ mod threshold_tests {
         assert!(out[0].detail.contains("unavailable"));
         collect_diff_violation(None, None, &mut out);
         assert_eq!(out.len(), 1);
+    }
+
+    #[test]
+    fn function_violations_carry_structured_file_and_line() {
+        use crate::model::FunctionMetric;
+        use std::path::PathBuf;
+        let mut out = Vec::new();
+        let funcs = vec![FunctionMetric {
+            file: PathBuf::from("src/service.rs"),
+            name: "process_refund".into(),
+            line_start: 42,
+            line_end: 184,
+            line_count: 143,
+            statement_count: 90,
+        }];
+        let t = crate::config::Thresholds {
+            max_function_lines: Some(100),
+            max_function_statements: Some(50),
+            ..Default::default()
+        };
+        collect_function_violations(&funcs, &t, &mut out);
+        assert_eq!(out.len(), 2);
+        for v in &out {
+            assert_eq!(
+                v.file.as_deref(),
+                Some(std::path::Path::new("src/service.rs"))
+            );
+            assert_eq!(v.line, Some(42));
+        }
     }
 
     #[test]

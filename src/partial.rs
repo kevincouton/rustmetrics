@@ -166,11 +166,14 @@ pub fn resolve_partial_exit_code(
 /// `resolve_partial_exit_code` for non-violation cases in both standard/legacy.
 pub fn partial_exit_error(errors: &[ProviderErrorInfo], mode: ExitCodeMode) -> ExitError {
     let providers: Vec<&str> = errors.iter().map(|e| e.provider.as_str()).collect();
-    let first = &errors[0];
     let message = format!(
         "partial run incomplete: {} provider error(s) ({}) left gates unevaluated",
         errors.len(),
-        providers.join(", ")
+        if providers.is_empty() {
+            "unknown provider".to_string()
+        } else {
+            providers.join(", ")
+        }
     );
     if has_timeout(errors) {
         ExitError::timeout(
@@ -179,7 +182,14 @@ pub fn partial_exit_error(errors: &[ProviderErrorInfo], mode: ExitCodeMode) -> E
         )
         .with_mode(mode)
     } else {
-        ExitError::tool(message, &first.remediation).with_mode(mode)
+        let remediation = errors.first().map_or_else(
+            || {
+                "inspect provider configuration and tool installation, or re-run without --partial-on-error to fail fast"
+                    .to_string()
+            },
+            |first| first.remediation.clone(),
+        );
+        ExitError::tool(message, &remediation).with_mode(mode)
     }
 }
 
@@ -285,12 +295,33 @@ mod tests {
         assert_eq!(filtered.max_dead_code_items, Some(0));
         assert!(has_timeout(&[sample_error(KIND_TIMEOUT)]));
         assert!(!has_timeout(&errors));
-        let kinds = [
-            KIND_TOOL_NOT_FOUND,
-            KIND_EXECUTION_FAILED,
-            KIND_PARSE_FAILED,
-            KIND_TIMEOUT,
-        ];
-        assert_eq!(kinds.len(), 4);
+        assert_ne!(KIND_TIMEOUT, KIND_EXECUTION_FAILED);
+        assert_ne!(KIND_PARSE_FAILED, KIND_TOOL_NOT_FOUND);
+
+        let missing = MetricError::ToolNotFound {
+            tool: "cargo".into(),
+        };
+        let crashed = MetricError::CommandExit {
+            command: "cargo".into(),
+            status: 101,
+            stderr: "boom".into(),
+        };
+        let unparsed = MetricError::ParseError {
+            provider: "coverage".into(),
+            source: anyhow::anyhow!("not json"),
+        };
+        assert_eq!(missing.kind(), KIND_TOOL_NOT_FOUND);
+        assert_eq!(crashed.kind(), KIND_EXECUTION_FAILED);
+        assert_eq!(unparsed.kind(), KIND_PARSE_FAILED);
+        assert_eq!(unparsed.tool_label(), "cargo-llvm-cov");
+    }
+
+    #[test]
+    fn partial_exit_error_on_empty_slice_does_not_panic() {
+        let standard = partial_exit_error(&[], ExitCodeMode::Standard);
+        assert_eq!(standard.exit_code(), 3);
+        assert!(standard.remediation.is_some());
+        let legacy = partial_exit_error(&[], ExitCodeMode::Legacy);
+        assert_eq!(legacy.exit_code(), 1);
     }
 }
