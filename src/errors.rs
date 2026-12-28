@@ -95,7 +95,8 @@ pub fn exit_code_of_error(err: &anyhow::Error) -> i32 {
     }
 }
 
-/// Pure exit-code decision shared with future `--partial-on-error` (Wave B #42).
+/// Pure exit-code decision shared with `--partial-on-error` (implemented in #42 via
+/// `partial::resolve_partial_exit_code`, which adds fail-open and timeout-4 priority).
 ///
 /// Precedence rule (issue #37): if any configured threshold failed -> `1` first;
 /// otherwise if a provider/tool/timeout failure left a gate unevaluated -> that

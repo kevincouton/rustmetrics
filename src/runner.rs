@@ -1,12 +1,14 @@
 use crate::cli::Args;
 use crate::config::{Config, ExitCodeMode};
-use crate::errors::{remediation_for_provider, ExitError, DIFF_REMEDIATION};
+use crate::errors::{ExitError, DIFF_REMEDIATION};
 use crate::model::{Report, ThresholdViolation};
+use crate::partial;
 use crate::providers::{
     coverage::CoverageProvider, dead_code::DeadCodeProvider, function_size::FunctionSizeProvider,
-    unused_deps::UnusedDepsProvider, MetricProvider, ProviderOutput,
+    unused_deps::UnusedDepsProvider, MetricError, MetricProvider, ProviderOutput,
 };
 use anyhow::Result;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 pub struct Runner {
@@ -21,6 +23,10 @@ pub struct Runner {
 impl Runner {
     pub fn new(config: Config, args: Args) -> Self {
         let exit_mode = args.exit_code_mode.unwrap_or(config.exit_codes.mode);
+        let mut config = config;
+        if args.partial_on_error {
+            config.runner.partial_on_error = true;
+        }
         let mut providers: Vec<Arc<dyn MetricProvider>> = Vec::new();
 
         if config.providers.coverage.enabled && !args.no_coverage {
@@ -62,21 +68,18 @@ impl Runner {
 
     pub fn run(&self) -> Result<Report> {
         let mut report = Report::new(self.crate_root.clone());
+        let mut unevaluated = BTreeSet::new();
 
         for provider in &self.providers {
             match provider.collect(&self.crate_root) {
-                Ok(ProviderOutput::Coverage(summary)) => report.coverage = Some(summary),
-                Ok(ProviderOutput::DeadCode(items)) => report.dead_code.extend(items),
-                Ok(ProviderOutput::FunctionSizes(metrics)) => report.function_sizes.extend(metrics),
-                Ok(ProviderOutput::UnusedDeps(items)) => report.unused_deps.extend(items),
+                Ok(output) => absorb_output(&mut report, output),
+                Err(e) if !self.config.runner.partial_on_error => {
+                    return Err(self.fail_fast_error(provider.name(), &e).into());
+                }
                 Err(e) => {
-                    let hint = remediation_for_provider(provider.name());
-                    return Err(ExitError::tool(
-                        format!("provider {} failed: {e}", provider.name()),
-                        hint,
-                    )
-                    .with_mode(self.exit_mode)
-                    .into());
+                    let info = partial::from_metric_error(provider.name(), &e, &self.config);
+                    unevaluated.extend(info.affected_thresholds.iter().cloned());
+                    report.errors.push(info);
                 }
             }
         }
@@ -93,13 +96,26 @@ impl Runner {
                 .cmp(&b.manifest_path)
                 .then(a.name.cmp(&b.name))
         });
-        self.attach_diff_coverage(&mut report)?;
-        apply_thresholds(&mut report, &self.config);
+        self.attach_diff_coverage(&mut report, &mut unevaluated)?;
+        apply_thresholds(&mut report, &self.config, &unevaluated);
 
         Ok(report)
     }
 
-    fn attach_diff_coverage(&self, report: &mut Report) -> anyhow::Result<()> {
+    fn fail_fast_error(&self, provider_name: &str, e: &MetricError) -> ExitError {
+        let key = partial::canonical_provider_name(provider_name);
+        ExitError::tool(
+            format!("provider {provider_name} failed: {}", e.summary()),
+            &e.remediation(key),
+        )
+        .with_mode(self.exit_mode)
+    }
+
+    fn attach_diff_coverage(
+        &self,
+        report: &mut Report,
+        unevaluated: &mut BTreeSet<String>,
+    ) -> Result<()> {
         let want_diff = self.diff_base_override.is_some()
             || self.config.diff_base.is_some()
             || self.config.thresholds.min_diff_coverage.is_some();
@@ -110,39 +126,50 @@ impl Runner {
                 .or(self.config.diff_base.as_deref());
             let base = crate::diff::resolve_base_ref(&self.crate_root, configured);
             let cov_cmd = &self.config.providers.coverage.command;
-            report.diff_coverage = Some(
-                crate::diff::collect(&self.crate_root, &base, cov_cmd).map_err(|e| {
-                    ExitError::tool(format!("{e:#}"), DIFF_REMEDIATION).with_mode(self.exit_mode)
-                })?,
-            );
+            match crate::diff::collect(&self.crate_root, &base, cov_cmd) {
+                Ok(dc) => report.diff_coverage = Some(dc),
+                Err(e) if !self.config.runner.partial_on_error => {
+                    return Err(ExitError::tool(format!("{e:#}"), DIFF_REMEDIATION)
+                        .with_mode(self.exit_mode)
+                        .into());
+                }
+                Err(e) => {
+                    let info = partial::from_diff_error(&format!("{e:#}"), &self.config);
+                    unevaluated.extend(info.affected_thresholds.iter().cloned());
+                    report.errors.push(info);
+                }
+            }
         }
         Ok(())
     }
 }
 
-fn apply_thresholds(report: &mut Report, config: &Config) {
+fn absorb_output(report: &mut Report, output: ProviderOutput) {
+    match output {
+        ProviderOutput::Coverage(summary) => report.coverage = Some(summary),
+        ProviderOutput::DeadCode(items) => report.dead_code.extend(items),
+        ProviderOutput::FunctionSizes(metrics) => report.function_sizes.extend(metrics),
+        ProviderOutput::UnusedDeps(items) => report.unused_deps.extend(items),
+    }
+}
+
+fn apply_thresholds(report: &mut Report, config: &Config, unevaluated: &BTreeSet<String>) {
+    let thresholds = partial::thresholds_excluding(config, unevaluated);
+    let t = &thresholds;
     let mut violations = Vec::new();
-    collect_coverage_violations(
-        report.coverage.as_ref(),
-        &config.thresholds,
-        &mut violations,
-    );
-    collect_function_violations(&report.function_sizes, &config.thresholds, &mut violations);
+    collect_coverage_violations(report.coverage.as_ref(), t, &mut violations);
+    collect_function_violations(&report.function_sizes, t, &mut violations);
     collect_dead_code_violation(
         report.dead_code.len(),
-        config.thresholds.max_dead_code_items,
+        t.max_dead_code_items,
         &mut violations,
     );
     collect_diff_violation(
         report.diff_coverage.as_ref(),
-        config.thresholds.min_diff_coverage,
+        t.min_diff_coverage,
         &mut violations,
     );
-    collect_unused_deps_violation(
-        report.unused_deps.len(),
-        config.thresholds.max_unused_deps,
-        &mut violations,
-    );
+    collect_unused_deps_violation(report.unused_deps.len(), t.max_unused_deps, &mut violations);
     report.threshold_violations.extend(violations);
 }
 
@@ -152,14 +179,19 @@ fn push_violation(
     actual: f64,
     limit: f64,
     detail: String,
+    loc: Option<(std::path::PathBuf, usize)>,
 ) {
+    let (file, line) = match loc {
+        Some((f, l)) => (Some(f), Some(l)),
+        None => (None, None),
+    };
     out.push(ThresholdViolation {
         threshold: threshold.to_string(),
         actual,
         limit,
         detail,
-        file: None,
-        line: None,
+        file,
+        line,
     });
 }
 
@@ -181,6 +213,7 @@ fn collect_min_rate(
                 rate,
                 min,
                 format!("{label} {}% is below {}%", rate * 100.0, min * 100.0),
+                None,
             );
         }
         Some(_) => {}
@@ -194,6 +227,7 @@ fn collect_min_rate(
                     "{label} metric is unavailable in the coverage report (gate requires >= {}%); failing closed instead of passing an unmeasured gate (unset {key} in rustmetrics.toml to opt out)",
                     min * 100.0
                 ),
+                None,
             );
         }
     }
@@ -236,6 +270,7 @@ fn collect_function_violations(
     out: &mut Vec<ThresholdViolation>,
 ) {
     for func in functions {
+        let loc = || Some((func.file.clone(), func.line_start));
         if let Some(max) = t.max_function_lines {
             if func.line_count > max {
                 let detail = format!("{} has {} lines", func.name, func.line_count);
@@ -245,6 +280,7 @@ fn collect_function_violations(
                     func.line_count as f64,
                     max as f64,
                     detail,
+                    loc(),
                 );
             }
         }
@@ -257,6 +293,7 @@ fn collect_function_violations(
                     func.statement_count as f64,
                     max as f64,
                     detail,
+                    loc(),
                 );
             }
         }
@@ -276,6 +313,7 @@ fn collect_dead_code_violation(
                 count as f64,
                 max as f64,
                 format!("{count} dead-code items found"),
+                None,
             );
         }
     }
@@ -303,6 +341,7 @@ fn collect_diff_violation(
                     dc.lines_changed,
                     min * 100.0
                 ),
+                None,
             );
         }
         Some(_) => {}
@@ -316,6 +355,7 @@ fn collect_diff_violation(
                     "diff coverage metric is unavailable (gate requires >= {}%); failing closed instead of passing an unmeasured gate (unset min_diff_coverage in rustmetrics.toml to opt out)",
                     min * 100.0
                 ),
+                None,
             );
         }
     }
@@ -334,6 +374,7 @@ fn collect_unused_deps_violation(
                 count as f64,
                 max as f64,
                 format!("{count} unused dependencies found"),
+                None,
             );
         }
     }
@@ -404,6 +445,35 @@ mod threshold_tests {
         assert!(out[0].detail.contains("unavailable"));
         collect_diff_violation(None, None, &mut out);
         assert_eq!(out.len(), 1);
+    }
+
+    #[test]
+    fn function_violations_carry_structured_file_and_line() {
+        use crate::model::FunctionMetric;
+        use std::path::PathBuf;
+        let mut out = Vec::new();
+        let funcs = vec![FunctionMetric {
+            file: PathBuf::from("src/service.rs"),
+            name: "process_refund".into(),
+            line_start: 42,
+            line_end: 184,
+            line_count: 143,
+            statement_count: 90,
+        }];
+        let t = crate::config::Thresholds {
+            max_function_lines: Some(100),
+            max_function_statements: Some(50),
+            ..Default::default()
+        };
+        collect_function_violations(&funcs, &t, &mut out);
+        assert_eq!(out.len(), 2);
+        for v in &out {
+            assert_eq!(
+                v.file.as_deref(),
+                Some(std::path::Path::new("src/service.rs"))
+            );
+            assert_eq!(v.line, Some(42));
+        }
     }
 
     #[test]
