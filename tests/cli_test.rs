@@ -115,8 +115,7 @@ fn test_agent_and_per_file_flags_defaults_and_overrides() {
         "3",
         "--include-nonviolating",
         "--no-remediation",
-        "--rerun-command",
-        "cargo test",
+        "--rerun-command=cargo test",
         "--include-snippets",
     ]);
     assert_eq!(parsed.format, "agent");

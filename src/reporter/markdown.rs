@@ -44,7 +44,11 @@ fn lowest_files_section(report: &Report, min_lines: usize) -> Vec<String> {
     ]);
     for fc in lowest {
         let ranges = if fc.uncovered_lines.is_empty() {
-            "—".to_string()
+            if fc.lines_covered < fc.lines_total {
+                "ranges unavailable".to_string()
+            } else {
+                "—".to_string()
+            }
         } else {
             format_line_ranges(&fc.uncovered_lines)
         };

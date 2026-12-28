@@ -90,7 +90,7 @@ pub fn run(args: Args) -> Result<RunStatus> {
     let config = loaded.config;
     let output_path = args.output.clone();
     let min_lines_for_lowest = config.providers.coverage.min_lines_for_lowest;
-    let agent_options = build_agent_options(&args, &config, config.diff_base.as_deref());
+    let agent_options = build_agent_options(&args, &config);
     let runner = Runner::new(config, args);
     let report = runner.run()?;
 
@@ -122,14 +122,32 @@ pub fn run(args: Args) -> Result<RunStatus> {
     }
 }
 
-fn build_agent_options(args: &Args, config: &Config, diff_base: Option<&str>) -> AgentOptions {
-    let mut auto = "rustmetrics . --format agent".to_string();
+/// POSIX single-quote escaping for values embedded in the printed re-run command.
+pub(crate) fn shell_quote(value: &str) -> String {
+    if !value.is_empty()
+        && value.chars().all(|c| {
+            c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '/' | ':' | '=' | '+' | '-')
+        })
+    {
+        return value.to_string();
+    }
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+fn build_agent_options(args: &Args, config: &Config) -> AgentOptions {
+    let root = if args.crate_root == std::path::Path::new(".") {
+        ".".to_string()
+    } else {
+        args.crate_root.to_string_lossy().replace('\\', "/")
+    };
+    let mut auto = format!("rustmetrics {} --format agent", shell_quote(&root));
     if let Some(cfg_path) = &args.config {
         let p = cfg_path.to_string_lossy().replace('\\', "/");
-        auto.push_str(&format!(" --config {p}"));
+        auto.push_str(&format!(" --config {}", shell_quote(&p)));
     }
-    if let Some(base) = diff_base.or(args.diff_base.as_deref()) {
-        auto.push_str(&format!(" --diff-base {base}"));
+    // Match Runner precedence: CLI --diff-base wins over TOML diff_base.
+    if let Some(base) = args.diff_base.as_deref().or(config.diff_base.as_deref()) {
+        auto.push_str(&format!(" --diff-base {}", shell_quote(base)));
     }
     if args.unused_deps {
         auto.push_str(" --unused-deps");
@@ -145,6 +163,7 @@ fn build_agent_options(args: &Args, config: &Config, diff_base: Option<&str>) ->
         max_findings: args
             .max_findings
             .unwrap_or(crate::reporter::agent::DEFAULT_AGENT_MAX_FINDINGS),
+        max_findings_explicit: args.max_findings.is_some(),
         top_functions: args.top_functions,
         remediation: !args.no_remediation || args.with_remediation,
         rerun_command: args.rerun_command.clone().filter(|s| !s.is_empty()),
@@ -172,6 +191,46 @@ fn render_report(
         "agent" | "llm" => AgentReporter::new(agent_opts.clone()).render(report),
         "markdown" | "md" => MarkdownReporter.render_with_min_lines(report, min_lines_for_lowest),
         "html" => HtmlReporter.render_with_min_lines(report, min_lines_for_lowest),
+        "human" => crate::reporter::human::HumanReporter
+            .render_with_min_lines(report, min_lines_for_lowest),
         _ => reporter_for(format).render(report),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::Parser;
+
+    #[test]
+    fn auto_rerun_command_uses_crate_root_and_cli_diff_base_precedence() {
+        let args = Args::try_parse_from([
+            "rustmetrics",
+            "my crate",
+            "--diff-base",
+            "origin/cli-branch",
+        ])
+        .unwrap();
+        let config = Config {
+            diff_base: Some("origin/toml-branch".to_string()),
+            ..Default::default()
+        };
+        let opts = build_agent_options(&args, &config);
+        assert_eq!(
+            opts.auto_rerun_command,
+            "rustmetrics 'my crate' --format agent --diff-base origin/cli-branch"
+        );
+        assert_eq!(opts.auto_rerun_command.matches("--diff-base").count(), 1);
+        assert!(!opts.max_findings_explicit);
+    }
+
+    #[test]
+    fn auto_rerun_command_default_root_and_explicit_max_findings() {
+        let args = Args::try_parse_from(["rustmetrics", "--max-findings", "5"]).unwrap();
+        let config = Config::default();
+        let opts = build_agent_options(&args, &config);
+        assert_eq!(opts.auto_rerun_command, "rustmetrics . --format agent");
+        assert!(opts.max_findings_explicit);
+        assert_eq!(opts.max_findings, 5);
     }
 }

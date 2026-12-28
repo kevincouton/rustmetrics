@@ -48,8 +48,8 @@ pub struct Args {
     #[arg(long)]
     pub no_remediation: bool,
 
-    /// Verification command printed in agent report; omit value to auto-derive from invocation.
-    #[arg(long, value_name = "CMD", num_args = 0..=1, default_missing_value = "")]
+    /// Verification command printed in agent report; pass --rerun-command="<cmd>" for a custom command or bare --rerun-command to auto-derive.
+    #[arg(long, value_name = "CMD", num_args = 0..=1, default_missing_value = "", require_equals = true)]
     pub rerun_command: Option<String>,
 
     /// Opt in to bounded source snippets (±3 lines, inside crate root only). OFF by default.
@@ -120,5 +120,37 @@ impl Args {
     /// Returns the crate root as a `PathBuf`.
     pub fn crate_root(&self) -> PathBuf {
         self.crate_root.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn bare_rerun_command_does_not_swallow_positional_crate_root() {
+        let args = Args::try_parse_from([
+            "rustmetrics",
+            "--rerun-command",
+            "crates/mycrate",
+            "--format",
+            "agent",
+        ])
+        .unwrap();
+        assert_eq!(args.crate_root, PathBuf::from("crates/mycrate"));
+        assert_eq!(args.rerun_command.as_deref(), Some(""));
+
+        let custom = Args::try_parse_from([
+            "rustmetrics",
+            "--rerun-command=cargo test && rustmetrics .",
+            "subcrate",
+        ])
+        .unwrap();
+        assert_eq!(
+            custom.rerun_command.as_deref(),
+            Some("cargo test && rustmetrics .")
+        );
+        assert_eq!(custom.crate_root, Path::new("subcrate"));
     }
 }

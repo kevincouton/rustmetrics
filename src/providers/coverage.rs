@@ -161,30 +161,90 @@ fn file_coverage_from_json(raw: &LlvmCovFile, crate_root: &Path) -> Option<FileC
     })
 }
 
-/// Derive per-line max hit count and uncovered executable lines from llvm-cov segments.
-/// Segment tuple layout (verified against llvm-cov 0.9.4 + LCOV DA output):
-/// `[line, column, execution_count, has_count, is_region_entry, is_gap_region]`.
+#[derive(Debug, Clone, Copy)]
+struct Segment {
+    line: u64,
+    col: u64,
+    count: u64,
+    has_count: bool,
+    is_region_entry: bool,
+    is_gap: bool,
+}
+
+impl Segment {
+    fn from_value(values: &[serde_json::Value]) -> Option<Self> {
+        Some(Self {
+            line: values.first()?.as_u64()?,
+            col: values
+                .get(1)
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0),
+            count: values.get(2)?.as_u64()?,
+            has_count: values
+                .get(3)
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false),
+            is_region_entry: values
+                .get(4)
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false),
+            is_gap: values
+                .get(5)
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false),
+        })
+    }
+
+    fn is_start_of_region(&self) -> bool {
+        !self.is_gap && self.has_count && self.is_region_entry
+    }
+}
+
+/// Compute LLVM's exact per-line coverage table from llvm-cov `segments` and return
+/// `line -> execution_count` for `isMapped()` lines plus uncovered (`count == 0`) lines.
+///
+/// Segment tuple layout: `[line, col, count, has_count, is_region_entry, is_gap_region]`.
+/// This is a faithful port of LLVM's `LineCoverageIterator` + `LineCoverageStats`
+/// (`llvm/lib/ProfileData/Coverage/CoverageMapping.cpp`) — the exact same algorithm
+/// `llvm-cov export -format=lcov` uses to emit `DA:` records — run purely in-process
+/// on the single `cargo llvm-cov --json` pass (no second test execution).
+///
+/// Note on `summary.lines`: llvm-cov's JSON `summary.lines.count`/`covered` sums
+/// `LineCoverage` per function record (`FileCoverageSummary::addFunction`), so lines
+/// shared by multiple function records or carrying a zero-count *sub-expression*
+/// (e.g. an uncalled closure in `unwrap_or_else` on an otherwise executed line) can
+/// make `summary.lines.count - summary.lines.covered` exceed the number of whole-file
+/// 0-count mapped lines. We report LLVM's file-level line table (identical to LCOV
+/// `DA==0`); when a file has `lines_covered < lines_total` and no whole-line ranges,
+/// reporters explicitly label it `ranges unavailable`.
 fn line_counts_from_segments(
     segments: &[Vec<serde_json::Value>],
 ) -> (BTreeMap<u64, u64>, Vec<u64>) {
+    let mut segs: Vec<Segment> = segments
+        .iter()
+        .filter_map(|s| Segment::from_value(s))
+        .collect();
+    segs.sort_by_key(|s| (s.line, s.col));
     let mut line_counts: BTreeMap<u64, u64> = BTreeMap::new();
-    for seg in segments {
-        let line = seg.first().and_then(serde_json::Value::as_u64);
-        let count = seg.get(2).and_then(serde_json::Value::as_u64);
-        let has_count = seg
-            .get(3)
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false);
-        let is_gap = seg
-            .get(5)
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false);
-        if let (Some(line), Some(count)) = (line, count) {
-            if has_count && !is_gap {
-                let entry = line_counts.entry(line).or_insert(0);
-                *entry = (*entry).max(count);
-            }
+    if segs.is_empty() {
+        return (line_counts, Vec::new());
+    }
+    let mut idx = 0;
+    let mut line = segs[0].line;
+    let mut wrapped: Option<Segment> = None;
+    while idx < segs.len() {
+        let start = idx;
+        while idx < segs.len() && segs[idx].line == line {
+            idx += 1;
         }
+        let line_segs = &segs[start..idx];
+        if let Some(count) = line_execution_count(line_segs, wrapped.as_ref()) {
+            line_counts.insert(line, count);
+        }
+        if let Some(last) = line_segs.last() {
+            wrapped = Some(*last);
+        }
+        line += 1;
     }
     let uncovered: BTreeSet<u64> = line_counts
         .iter()
@@ -192,6 +252,31 @@ fn line_counts_from_segments(
         .map(|(line, _)| *line)
         .collect();
     (line_counts, uncovered.into_iter().collect())
+}
+
+/// Returns `None` for unmapped lines, `Some(count)` for LLVM `isMapped()` lines.
+fn line_execution_count(line_segs: &[Segment], wrapped: Option<&Segment>) -> Option<u64> {
+    let min_region_count = line_segs
+        .iter()
+        .filter(|s| s.is_start_of_region())
+        .take(2)
+        .count();
+    let start_of_skipped = line_segs
+        .first()
+        .is_some_and(|s| !s.has_count && s.is_region_entry);
+    let mut mapped =
+        !start_of_skipped && (wrapped.is_some_and(|w| w.has_count) || min_region_count > 0);
+    mapped |= line_segs.iter().any(|s| s.is_region_entry && s.has_count);
+    if !mapped {
+        return None;
+    }
+    let mut exec_count = wrapped.map_or(0, |w| w.count);
+    if min_region_count > 0 {
+        for s in line_segs.iter().filter(|s| s.is_start_of_region()) {
+            exec_count = exec_count.max(s.count);
+        }
+    }
+    Some(exec_count)
 }
 
 fn first_data(text: &str) -> Result<LlvmCovData, MetricError> {
@@ -362,12 +447,12 @@ mod tests {
               {
                 "filename": "/work/crate/src/b.rs",
                 "summary": { "lines": { "count": 4, "covered": 3, "percent": 75.0 } },
-                "segments": [[1, 1, 1, true, true, false], [2, 1, 0, true, true, false], [2, 9, 0, false, false, false]]
+                "segments": [[1, 1, 1, true, true, false], [1, 20, 0, true, false, false], [2, 1, 0, true, true, false], [2, 9, 0, false, false, false]]
               },
               {
                 "filename": "/work/crate/src/a.rs",
                 "summary": { "lines": { "count": 8, "covered": 7, "percent": 87.5 } },
-                "segments": [[5, 1, 0, true, true, false], [4, 1, 1, true, true, false], [4, 5, 1, false, false, false]]
+                "segments": [[5, 1, 0, true, true, false], [4, 1, 1, true, true, false], [4, 5, 0, false, false, false]]
               },
               {
                 "filename": "/outside/other.rs",
@@ -386,5 +471,109 @@ mod tests {
         assert_eq!(files[0].uncovered_lines, vec![5]);
         assert_eq!(files[1].file, PathBuf::from("src/b.rs"));
         assert_eq!(files[1].uncovered_lines, vec![2]);
+    }
+
+    #[test]
+    fn parse_full_json_malformed_inputs_return_err_without_panic() {
+        let provider = CoverageProvider::new("cargo-llvm-cov".to_string());
+        let root = Path::new("/work/crate");
+        assert!(provider.parse_full_json("{not json", root).is_err());
+        assert!(provider.parse_full_json("{\"data\":[]}", root).is_err());
+        assert!(provider.parse_full_json("{\"data\":[{}]}", root).is_err());
+    }
+
+    #[test]
+    fn segment_line_table_expands_multiline_regions_and_wraps_counts() {
+        let provider = CoverageProvider::new("cargo-llvm-cov".to_string());
+        // Multi-line region starting at line 10 with count 0, no interior segments
+        // until line 14 (covered), plus a closure-like line 20 with both a 9-count
+        // region entry and a 0-count sub-region on the same line.
+        let json = r#"{
+          "data": [{
+            "totals": { "lines": { "count": 7, "covered": 3, "percent": 42.857 } },
+            "files": [{
+              "filename": "/work/crate/src/multi.rs",
+              "summary": { "lines": { "count": 7, "covered": 3, "percent": 42.857 } },
+              "segments": [
+                [10, 1, 0, true, true, false],
+                [10, 40, 0, true, false, false],
+                [14, 1, 3, true, true, false],
+                [16, 1, 0, false, true, false],
+                [17, 1, 0, false, false, true],
+                [20, 5, 9, true, true, false],
+                [20, 65, 0, true, true, false]
+              ]
+            }]
+          }]
+        }"#;
+        let (_, files) = provider
+            .parse_full_json(json, Path::new("/work/crate"))
+            .unwrap();
+        // 10..=13 inherit wrapped count 0 (has_count=true); 14 and 15 count 3;
+        // 16 starts a skipped region (unmapped); 17 gap-only with non-count wrapped (unmapped);
+        // 20 has max(9, 0) = 9 so it is covered despite the 0-count sub-expression.
+        assert_eq!(files[0].uncovered_lines, vec![10, 11, 12, 13]);
+        assert_eq!(files[0].lines_total, 7);
+        assert_eq!(files[0].lines_covered, 3);
+    }
+
+    #[test]
+    fn segment_line_table_skipped_and_non_count_segments_not_falsely_uncovered() {
+        // json.rs-style closure fallback: line 8 has region entry count 9 and
+        // zero-count region entry count 0; line 8 must NOT be listed uncovered.
+        let (counts, unc) = line_counts_from_segments(&[
+            vec![
+                serde_json::json!(7),
+                serde_json::json!(5),
+                serde_json::json!(9),
+                serde_json::json!(true),
+                serde_json::json!(true),
+                serde_json::json!(false),
+            ],
+            vec![
+                serde_json::json!(8),
+                serde_json::json!(9),
+                serde_json::json!(9),
+                serde_json::json!(true),
+                serde_json::json!(true),
+                serde_json::json!(false),
+            ],
+            vec![
+                serde_json::json!(8),
+                serde_json::json!(65),
+                serde_json::json!(0),
+                serde_json::json!(true),
+                serde_json::json!(true),
+                serde_json::json!(false),
+            ],
+        ]);
+        assert_eq!(counts.get(&8), Some(&9));
+        assert!(unc.is_empty());
+    }
+
+    #[test]
+    fn segment_line_table_llvm_max_of_wrapped_and_region_entry_counts() {
+        // LLVM LineCoverageStats takes max(wrapped count, region-entry counts):
+        // a 0-count region entry on line 2 with wrapped count 1 from line 1 yields
+        // line count 1 (covered), matching llvm-cov's line table.
+        let (_, unc) = line_counts_from_segments(&[
+            vec![
+                serde_json::json!(1),
+                serde_json::json!(1),
+                serde_json::json!(1),
+                serde_json::json!(true),
+                serde_json::json!(true),
+                serde_json::json!(false),
+            ],
+            vec![
+                serde_json::json!(2),
+                serde_json::json!(1),
+                serde_json::json!(0),
+                serde_json::json!(true),
+                serde_json::json!(true),
+                serde_json::json!(false),
+            ],
+        ]);
+        assert!(unc.is_empty(), "LLVM max(1, 0) = 1 on line 2, got {unc:?}");
     }
 }

@@ -36,7 +36,11 @@ fn lowest_files_html(report: &Report, min_lines: usize) -> String {
             let file = esc(&fc.file.display().to_string());
             let rate = format!("{:.1}%", fc.line_rate * 100.0);
             let ranges = if fc.uncovered_lines.is_empty() {
-                "—".to_string()
+                if fc.lines_covered < fc.lines_total {
+                    "ranges unavailable".to_string()
+                } else {
+                    "—".to_string()
+                }
             } else {
                 esc(&format_line_ranges(&fc.uncovered_lines))
             };

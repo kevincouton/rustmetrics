@@ -212,7 +212,7 @@ fn generic_threshold_rendering_uses_threshold_detail_and_file_line() {
     assert!(out.contains("policy threshold was loosened"));
     assert!(out.contains("(actual=1, limit=0)"));
     assert!(out.contains("[rustmetrics.toml:9]"));
-    assert!(out.contains("[src/api/pay.rs:88]"));
+    assert!(out.contains("src/api/pay.rs:88 process_refund"));
 }
 
 #[test]
@@ -302,8 +302,9 @@ fn max_findings_and_top_functions_cap_with_explicit_omitted_counts() {
     assert!(
         default_out.contains("... and 5 more dead-code items omitted (increase --max-findings)")
     );
-    assert!(default_out
-        .contains("... and 5 more functions omitted (increase --max-findings or --top-functions)"));
+    assert!(default_out.contains(
+        "... and 5 more functions omitted (increase --max-findings or set --top-functions)"
+    ));
     let dead_bullets = default_out
         .lines()
         .filter(|l| l.starts_with("   - src/f") && l.contains("(fn)"))
@@ -317,9 +318,7 @@ fn max_findings_and_top_functions_cap_with_explicit_omitted_counts() {
     };
     let capped = AgentReporter::new(opts).render(&report);
     assert!(capped.contains("... and 20 more dead-code items omitted (increase --max-findings)"));
-    assert!(capped.contains(
-        "... and 28 more functions omitted (increase --max-findings or --top-functions)"
-    ));
+    assert!(capped.contains("... and 28 more functions omitted (increase --top-functions)"));
     assert!(capped.contains("big_00"));
     assert!(capped.contains("big_01"));
     assert!(!capped.contains("big_02"));
@@ -508,7 +507,7 @@ fn golden_snapshot_fixed_fixture_exact_bytes() {
         "Dead code: 0 items (threshold max 0 -> PASS)",
         "Unused Cargo deps: 0 (no threshold)",
         "",
-        "## Violations to fix (1 groups; fix code/tests, NEVER edit rustmetrics.toml thresholds)",
+        "## Violations to fix (1 group; fix code/tests, NEVER edit rustmetrics.toml thresholds)",
         "",
         "1. [coverage] min_line_coverage: line coverage 50% is below 80% (actual=0.5, limit=0.8)",
         "   Fix: add or extend tests for uncovered lines; NEVER lower min_line_coverage.",

@@ -88,3 +88,123 @@ fn human_and_default_trait_render_ranges_for_file_coverage() {
     let md_default = reporter_for("markdown").render(&report);
     assert!(md_default.contains("min 10 executable lines"));
 }
+
+#[test]
+fn min_lines_ten_boundary_excludes_nine_includes_ten_everywhere() {
+    use rustmetrics::model::lowest_coverage_files;
+    use rustmetrics::reporter::human::HumanReporter;
+    use rustmetrics::reporter::Reporter;
+
+    let mut report = Report::new(PathBuf::from("."));
+    report.file_coverage = vec![
+        FileCoverage {
+            file: PathBuf::from("src/nine.rs"),
+            lines_covered: 0,
+            lines_total: 9,
+            line_rate: 0.0,
+            uncovered_lines: vec![1],
+        },
+        FileCoverage {
+            file: PathBuf::from("src/ten.rs"),
+            lines_covered: 0,
+            lines_total: 10,
+            line_rate: 0.0,
+            uncovered_lines: vec![1],
+        },
+    ];
+
+    let lowest = lowest_coverage_files(&report.file_coverage, 10, 10);
+    assert_eq!(lowest.len(), 1);
+    assert_eq!(lowest[0].file, PathBuf::from("src/ten.rs"));
+
+    let md = MarkdownReporter.render_with_min_lines(&report, 10);
+    assert!(md.contains("src/ten.rs"), "{md}");
+    assert!(!md.contains("src/nine.rs"), "{md}");
+
+    let html = HtmlReporter.render_with_min_lines(&report, 10);
+    assert!(html.contains("src/ten.rs"), "{html}");
+    assert!(!html.contains("src/nine.rs"), "{html}");
+
+    let human_ten = HumanReporter.render_with_min_lines(&report, 10);
+    assert!(human_ten.contains("src/ten.rs"), "{human_ten}");
+    assert!(!human_ten.contains("src/nine.rs"), "{human_ten}");
+
+    // Default trait render uses DEFAULT_MIN_LINES_FOR_LOWEST (10), not 1.
+    let human_default = HumanReporter.render(&report);
+    assert!(human_default.contains("src/ten.rs"), "{human_default}");
+    assert!(!human_default.contains("src/nine.rs"), "{human_default}");
+    assert!(reporter_for("human").render(&report).contains("src/ten.rs"));
+
+    let human_one = HumanReporter.render_with_min_lines(&report, 1);
+    assert!(human_one.contains("src/nine.rs"), "{human_one}");
+}
+
+#[test]
+fn empty_ranges_with_uncovered_summary_lines_show_ranges_unavailable_label() {
+    use rustmetrics::reporter::agent::{AgentOptions, AgentReporter};
+    use rustmetrics::reporter::human::HumanReporter;
+    use rustmetrics::reporter::Reporter;
+
+    let mut report = Report::new(PathBuf::from("."));
+    report.file_coverage = vec![
+        FileCoverage {
+            file: PathBuf::from("src/partial.rs"),
+            lines_covered: 3,
+            lines_total: 4,
+            line_rate: 0.75,
+            uncovered_lines: vec![],
+        },
+        FileCoverage {
+            file: PathBuf::from("src/full.rs"),
+            lines_covered: 4,
+            lines_total: 4,
+            line_rate: 1.0,
+            uncovered_lines: vec![],
+        },
+    ];
+    report
+        .threshold_violations
+        .push(rustmetrics::model::ThresholdViolation {
+            threshold: "min_line_coverage".to_string(),
+            actual: 0.8,
+            limit: 0.9,
+            detail: "line coverage below threshold".to_string(),
+            file: None,
+            line: None,
+        });
+
+    let md = MarkdownReporter.render_with_min_lines(&report, 1);
+    let md_partial = md.lines().find(|l| l.contains("src/partial.rs")).unwrap();
+    let md_full = md.lines().find(|l| l.contains("src/full.rs")).unwrap();
+    assert!(md_partial.contains("ranges unavailable"), "{md_partial}");
+    assert!(!md_partial.contains('—'), "{md_partial}");
+    assert!(md_full.contains('—'), "{md_full}");
+
+    let html = HtmlReporter.render_with_min_lines(&report, 1);
+    let html_partial = html
+        .split("<tr>")
+        .find(|r| r.contains("src/partial.rs"))
+        .unwrap();
+    assert!(
+        html_partial.contains("ranges unavailable"),
+        "{html_partial}"
+    );
+    assert!(!html_partial.contains('—'), "{html_partial}");
+
+    let human = HumanReporter.render_with_min_lines(&report, 1);
+    let human_partial = human
+        .lines()
+        .find(|l| l.contains("src/partial.rs"))
+        .unwrap();
+    assert!(
+        human_partial.contains("ranges unavailable"),
+        "{human_partial}"
+    );
+
+    let agent = AgentReporter::new(AgentOptions::default()).render(&report);
+    assert!(
+        agent.contains("src/partial.rs: ranges unavailable"),
+        "{agent}"
+    );
+    assert!(!agent.contains("src/full.rs: "), "{agent}");
+}

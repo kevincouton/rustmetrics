@@ -1,5 +1,6 @@
 use crate::model::{display_path, format_line_ranges, FunctionMetric, Report, ThresholdViolation};
 use crate::reporter::Reporter;
+use std::collections::BTreeSet;
 use std::path::{Component, Path};
 
 pub const DEFAULT_AGENT_MAX_FINDINGS: usize = 25;
@@ -9,9 +10,12 @@ pub const DEFAULT_TOP_OFFENDING_FILES: usize = 15;
 #[derive(Debug, Clone, PartialEq)]
 pub struct AgentOptions {
     pub max_findings: usize,
+    /// Whether `max_findings` came from an explicit CLI `--max-findings` flag.
+    /// When false, `top_offending_files` (default 15) caps the file list instead.
+    pub max_findings_explicit: bool,
     pub top_functions: Option<usize>,
     pub remediation: bool,
-    /// Explicit `--rerun-command "<cmd>"` override (used when non-empty).
+    /// Explicit `--rerun-command="<cmd>"` override (used when non-empty).
     pub rerun_command: Option<String>,
     /// Auto-derived verification command when `rerun_command` is absent/empty.
     pub auto_rerun_command: String,
@@ -31,6 +35,7 @@ impl Default for AgentOptions {
     fn default() -> Self {
         Self {
             max_findings: DEFAULT_AGENT_MAX_FINDINGS,
+            max_findings_explicit: false,
             top_functions: None,
             remediation: true,
             rerun_command: None,
@@ -100,21 +105,30 @@ impl AgentReporter {
             sort_functions_by_size(&mut passing);
             ordered.extend(passing);
         }
-        let max_items = self.options.max_findings;
+        // Explicit --top-functions governs on its own; otherwise --max-findings applies.
         let func_cap = self
             .options
             .top_functions
-            .unwrap_or(max_items)
-            .min(max_items);
+            .unwrap_or(self.options.max_findings);
         let total = ordered.len();
         ordered.truncate(func_cap);
         (ordered, total)
     }
 
+    fn offending_files_cap(&self) -> usize {
+        if self.options.max_findings_explicit {
+            self.options.max_findings
+        } else {
+            self.options
+                .top_offending_files
+                .min(self.options.max_findings)
+        }
+    }
+
     fn render_report(&self, report: &Report) -> String {
         let failed = !report.threshold_violations.is_empty();
         let mut lines = Vec::new();
-        lines.push(result_title(failed, report.errors.is_empty()));
+        lines.push(result_title(failed, !report.errors.is_empty()));
         lines.push(String::new());
         lines.extend(error_section(report));
         lines.extend(summary_section(self, report));
@@ -124,17 +138,17 @@ impl AgentReporter {
         if groups.is_empty() {
             lines.push("All configured thresholds passed.".to_string());
         } else {
+            let noun = if groups.len() == 1 { "group" } else { "groups" };
             lines.push(format!(
-                "## Violations to fix ({} groups; fix code/tests, NEVER edit rustmetrics.toml thresholds)",
+                "## Violations to fix ({} {noun}; fix code/tests, NEVER edit rustmetrics.toml thresholds)",
                 groups.len()
             ));
             lines.push(String::new());
-            let mut item_no = 1;
-            for (tag, violations) in &groups {
+            for (idx, (tag, violations)) in groups.iter().enumerate() {
                 render_group(
                     self,
                     report,
-                    &mut item_no,
+                    idx + 1,
                     tag,
                     violations,
                     &mut files_rendered,
@@ -150,6 +164,9 @@ impl AgentReporter {
                 lines.push("## Top uncovered files (compact line ranges)".to_string());
                 lines.push(String::new());
                 lines.extend(uncovered_block);
+                if self.options.remediation {
+                    lines.push("   Fix: cover the uncovered lines above with tests; NEVER lower coverage thresholds.".to_string());
+                }
             }
         }
 
@@ -242,13 +259,20 @@ fn pct(rate: f64) -> String {
     format!("{:.1}%", rate * 100.0)
 }
 
-fn result_title(has_violations: bool, no_errors: bool) -> String {
-    if has_violations {
-        "# RUSTMETRICS RESULT: FAIL (exit 1 = threshold violations only)".to_string()
-    } else if !no_errors {
-        "# RUSTMETRICS RESULT: FAIL (tool/provider errors — fix environment first)".to_string()
-    } else {
-        "# RUSTMETRICS RESULT: PASS (exit 0 = all gates passed)".to_string()
+fn result_title(has_violations: bool, has_errors: bool) -> String {
+    match (has_violations, has_errors) {
+        (false, false) => "# RUSTMETRICS RESULT: PASS (exit 0 = all gates passed)".to_string(),
+        (true, false) => {
+            "# RUSTMETRICS RESULT: FAIL (exit 1 = threshold violations only)".to_string()
+        }
+        (false, true) => "# RUSTMETRICS RESULT: FAIL (tool/provider errors — fix environment first; tool errors exit 3 and timeouts exit 4, not exit 1 violations-only)".to_string(),
+        (true, true) => {
+            // Forward-compat for #42 (--partial-on-error): exit precedence is owned by
+            // errors.rs::resolve_run_exit_code (today violations 1 win over failure 3/4
+            // when both are present; #42 may adjust that policy). Never claim
+            // `exit 1 = threshold violations only` when report.errors is non-empty.
+            "# RUSTMETRICS RESULT: FAIL (tool/provider errors AND threshold violations — fix environment first; resolve_run_exit_code currently exits 1 for violations even when errors coexist, whereas tool errors alone exit 3/4)".to_string()
+        }
     }
 }
 
@@ -454,53 +478,132 @@ fn push_blank(lines: &mut Vec<String>) {
 fn render_group(
     reporter: &AgentReporter,
     report: &Report,
-    item_no: &mut usize,
+    item_no: usize,
     tag: &str,
     violations: &[&ThresholdViolation],
     files_rendered: &mut bool,
     out: &mut Vec<String>,
 ) {
-    if violations.is_empty() {
-        let summary = match tag {
-            "function_size" => {
-                let k = report
-                    .function_sizes
-                    .iter()
-                    .filter(|f| reporter.function_violates(report, f))
-                    .count();
-                format!("{k} functions exceed configured size limits")
-            }
-            _ => format!("{tag} gate failed"),
-        };
-        out.push(format!("{item_no}. [{tag}] {summary}"));
-        *item_no += 1;
-    } else {
-        for v in violations {
-            out.push(format!(
-                "{}. [{tag}] {}{}",
-                *item_no,
-                format_violation_line(v, tag),
-                location_suffix(v, report)
-            ));
-            *item_no += 1;
-        }
-    }
+    out.push(format!(
+        "{item_no}. [{tag}] {}",
+        group_summary(reporter, report, tag, violations)
+    ));
     match tag {
-        "coverage" | "diff_coverage" if !*files_rendered => {
+        "coverage" => {
             let rendered = offending_files_block(reporter, report);
             if !rendered.is_empty() {
-                *files_rendered = true;
                 out.extend(rendered);
-            } else if tag == "coverage" && reporter.options.remediation {
-                out.push("   Fix: add or extend tests for uncovered lines; NEVER lower min_line_coverage.".to_string());
+                *files_rendered = true;
             }
         }
+        // DiffCoverage has aggregate line counts only: never show whole-crate ranges as diff lines.
+        "diff_coverage" => {}
         "dead_code" => out.extend(dead_code_block(reporter, report)),
         "function_size" => out.extend(function_size_block(reporter, report)),
         "unused_deps" => out.extend(unused_deps_block(reporter, report)),
-        _ => {}
+        _ => out.extend(generic_group_bullets(reporter, report, violations)),
+    }
+    if reporter.options.remediation {
+        out.push(group_fix_line(tag).to_string());
     }
     out.push(String::new());
+}
+
+fn group_summary(
+    reporter: &AgentReporter,
+    report: &Report,
+    tag: &str,
+    violations: &[&ThresholdViolation],
+) -> String {
+    if tag == "function_size" {
+        let k = report
+            .function_sizes
+            .iter()
+            .filter(|f| reporter.function_violates(report, f))
+            .count()
+            .max(violations.len());
+        let noun = if k == 1 {
+            "function exceeds"
+        } else {
+            "functions exceed"
+        };
+        let limits = match (
+            reporter.line_limit(report),
+            reporter.statement_limit(report),
+        ) {
+            (Some(ml), Some(ms)) => format!(" (max_lines={ml}, max_statements={ms})"),
+            (Some(ml), None) => format!(" (max_lines={ml})"),
+            (None, Some(ms)) => format!(" (max_statements={ms})"),
+            (None, None) => String::new(),
+        };
+        return format!("{k} {noun} configured size limits{limits}");
+    }
+    match violations {
+        [single] => format!(
+            "{}{}",
+            format_violation_line(single, tag),
+            location_suffix(single, report)
+        ),
+        [] => format!("{tag} gate failed"),
+        many if group_rank(tag) != 5 => many
+            .iter()
+            .map(|v| format_violation_line(v, tag))
+            .collect::<Vec<_>>()
+            .join("; "),
+        many => format!("{} policy violations (details below)", many.len()),
+    }
+}
+
+fn generic_group_bullets(
+    reporter: &AgentReporter,
+    report: &Report,
+    violations: &[&ThresholdViolation],
+) -> Vec<String> {
+    if violations.len() <= 1 {
+        return Vec::new();
+    }
+    let limit = reporter.options.max_findings;
+    let mut out: Vec<String> = violations
+        .iter()
+        .take(limit)
+        .map(|v| {
+            format!(
+                "   - {}{}",
+                format_violation_line(v, tag_name(v)),
+                location_suffix(v, report)
+            )
+        })
+        .collect();
+    if violations.len() > limit {
+        out.push(format!(
+            "   ... and {} more violations omitted (increase --max-findings)",
+            violations.len() - limit
+        ));
+    }
+    out
+}
+
+fn tag_name(v: &ThresholdViolation) -> &str {
+    group_tag(&v.threshold)
+}
+
+fn group_fix_line(tag: &str) -> &'static str {
+    match tag {
+        "coverage" => "   Fix: add or extend tests for uncovered lines; NEVER lower min_line_coverage.",
+        "diff_coverage" => {
+            "   Fix: cover the uncovered changed lines in the diff with tests; NEVER lower min_diff_coverage."
+        }
+        "dead_code" => {
+            "   Fix: delete if truly unused, or wire into tested callers. Never add #[allow(dead_code)] to hide dead code."
+        }
+        "function_size" => {
+            "   Fix: extract 2-3 cohesive helpers (validation, ledger write, receipt) without changing behavior; run tests after."
+        }
+        "unused_deps" => {
+            "   Fix: run `cargo remove <dep>` for each listed dep (or remove from Cargo.toml [dependencies]) and confirm nothing references it via cfg features."
+        }
+        _ => "   Fix: resolve the failing checks in this group; NEVER edit rustmetrics.toml thresholds.",
+    }
 }
 
 fn format_violation_line(v: &ThresholdViolation, tag: &str) -> String {
@@ -527,7 +630,7 @@ fn location_suffix(v: &ThresholdViolation, report: &Report) -> String {
     }
 }
 
-fn offending_files_block(reporter: &AgentReporter, report: &Report) -> Vec<String> {
+fn sorted_offending_files(report: &Report) -> Vec<&crate::model::FileCoverage> {
     let mut candidates: Vec<_> = report
         .file_coverage
         .iter()
@@ -545,24 +648,35 @@ fn offending_files_block(reporter: &AgentReporter, report: &Report) -> Vec<Strin
             )
             .then_with(|| a.file.cmp(&b.file))
     });
+    candidates
+}
+
+fn offending_files_block(reporter: &AgentReporter, report: &Report) -> Vec<String> {
+    let candidates = sorted_offending_files(report);
     if candidates.is_empty() {
         return Vec::new();
     }
     let total = candidates.len();
-    let limit = reporter
-        .options
-        .top_offending_files
-        .min(reporter.options.max_findings);
+    let limit = reporter.offending_files_cap();
     let mut out = Vec::new();
     for fc in candidates.iter().take(limit) {
         if fc.uncovered_lines.is_empty() {
-            out.push(format!(
-                "   - {}: {} covered ({}/{} lines)",
-                display_path(&fc.file, &report.crate_root),
-                pct(fc.line_rate),
-                fc.lines_covered,
-                fc.lines_total
-            ));
+            let rel = display_path(&fc.file, &report.crate_root);
+            if fc.lines_covered < fc.lines_total {
+                out.push(format!(
+                    "   - {rel}: ranges unavailable ({} covered, {} of {} lines)",
+                    pct(fc.line_rate),
+                    fc.lines_covered,
+                    fc.lines_total
+                ));
+            } else {
+                out.push(format!(
+                    "   - {rel}: {} covered ({} / {} lines)",
+                    pct(fc.line_rate),
+                    fc.lines_covered,
+                    fc.lines_total
+                ));
+            }
         } else {
             out.push(format!(
                 "   - {}: {}",
@@ -572,16 +686,17 @@ fn offending_files_block(reporter: &AgentReporter, report: &Report) -> Vec<Strin
         }
     }
     if total > limit {
-        out.push(format!(
-            "   ... and {} more files omitted (increase --max-findings)",
-            total - limit
-        ));
-    }
-    if reporter.options.remediation {
-        out.push(
-            "   Fix: cover the uncovered lines above with tests; NEVER lower coverage thresholds."
-                .to_string(),
-        );
+        if reporter.options.max_findings_explicit {
+            out.push(format!(
+                "   ... and {} more files omitted (increase --max-findings)",
+                total - limit
+            ));
+        } else {
+            out.push(format!(
+                "   ... and {} more files omitted (capped at {limit} files; pass --max-findings N to show more)",
+                total - limit
+            ));
+        }
     }
     out
 }
@@ -609,9 +724,6 @@ fn dead_code_block(reporter: &AgentReporter, report: &Report) -> Vec<String> {
             "   ... and {} more dead-code items omitted (increase --max-findings)",
             total - limit
         ));
-    }
-    if reporter.options.remediation {
-        out.push("   Fix: delete if truly unused, or wire into tested callers. Never add #[allow(dead_code)] to hide dead code.".to_string());
     }
     out
 }
@@ -643,13 +755,17 @@ fn function_size_block(reporter: &AgentReporter, report: &Report) -> Vec<String>
         ));
     }
     if total_selected > selected.len() {
-        out.push(format!(
-            "   ... and {} more functions omitted (increase --max-findings or --top-functions)",
-            total_selected - selected.len()
-        ));
-    }
-    if !selected.is_empty() && reporter.options.remediation {
-        out.push("   Fix: extract 2-3 cohesive helpers (validation, ledger write, receipt) without changing behavior; run tests after.".to_string());
+        if reporter.options.top_functions.is_some() {
+            out.push(format!(
+                "   ... and {} more functions omitted (increase --top-functions)",
+                total_selected - selected.len()
+            ));
+        } else {
+            out.push(format!(
+                "   ... and {} more functions omitted (increase --max-findings or set --top-functions)",
+                total_selected - selected.len()
+            ));
+        }
     }
     out
 }
@@ -677,10 +793,19 @@ fn unused_deps_block(reporter: &AgentReporter, report: &Report) -> Vec<String> {
             total - limit
         ));
     }
-    if reporter.options.remediation {
-        out.push("   Fix: run `cargo remove <dep>` for each listed dep (or remove from Cargo.toml [dependencies]) and confirm nothing references it via cfg features.".to_string());
-    }
     out
+}
+
+/// Raw crate-relative path for snippet lookup (never `display_path`, which maps
+/// outside-crate absolute paths into crate-local-looking paths). Absolute paths
+/// outside `crate_root` stay absolute so `safe_snippet_lines` rejects them.
+fn snippet_rel_path(file: &Path, crate_root: &Path) -> String {
+    if file.is_absolute() {
+        if let Ok(stripped) = file.strip_prefix(crate_root) {
+            return stripped.to_string_lossy().replace('\\', "/");
+        }
+    }
+    file.to_string_lossy().replace('\\', "/")
 }
 
 fn snippets_section(reporter: &AgentReporter, report: &Report) -> Vec<String> {
@@ -688,21 +813,32 @@ fn snippets_section(reporter: &AgentReporter, report: &Report) -> Vec<String> {
         return Vec::new();
     }
     let mut locations: Vec<(String, usize)> = Vec::new();
+    // Seed from top uncovered files first so pure coverage failures get snippets.
+    for fc in sorted_offending_files(report).into_iter().take(5) {
+        let raw_rel = snippet_rel_path(&fc.file, &report.crate_root);
+        for line in fc.uncovered_lines.iter().take(2) {
+            locations.push((raw_rel.clone(), *line as usize));
+        }
+    }
     for item in &report.dead_code {
-        locations.push((display_path(&item.file, &report.crate_root), item.line));
+        locations.push((snippet_rel_path(&item.file, &report.crate_root), item.line));
     }
     for f in reporter.selected_functions(report).0 {
-        locations.push((display_path(&f.file, &report.crate_root), f.line_start));
+        locations.push((snippet_rel_path(&f.file, &report.crate_root), f.line_start));
     }
     for v in &report.threshold_violations {
         if let (Some(file), Some(line)) = (&v.file, v.line) {
-            locations.push((display_path(file, &report.crate_root), line));
+            locations.push((snippet_rel_path(file, &report.crate_root), line));
         }
     }
-    locations.sort();
-    locations.dedup();
+    let mut seen = BTreeSet::new();
+    locations.retain(|loc| seen.insert(loc.clone()));
     let mut out = Vec::new();
-    for (rel, center) in locations.into_iter().take(5) {
+    let mut emitted = 0;
+    for (rel, center) in locations {
+        if emitted >= 5 {
+            break;
+        }
         if let Some(body) = safe_snippet_lines(&report.crate_root, &rel, center) {
             if out.is_empty() {
                 out.extend([
@@ -713,6 +849,7 @@ fn snippets_section(reporter: &AgentReporter, report: &Report) -> Vec<String> {
             out.push(format!("### {rel}:{center}"));
             out.extend(body);
             out.push(String::new());
+            emitted += 1;
         }
     }
     out
@@ -772,7 +909,10 @@ fn reverify_section(options: &AgentOptions, report: &Report) -> Vec<String> {
             let base_auto = &options.auto_rerun_command;
             match &report.diff_coverage {
                 Some(dc) if !base_auto.contains("--diff-base") => {
-                    format!("{base_auto} --diff-base {}", dc.base_ref)
+                    format!(
+                        "{base_auto} --diff-base {}",
+                        crate::shell_quote(&dc.base_ref)
+                    )
                 }
                 _ => base_auto.clone(),
             }

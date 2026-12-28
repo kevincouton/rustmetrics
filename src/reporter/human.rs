@@ -1,14 +1,23 @@
-use crate::model::{format_line_ranges, lowest_coverage_files, Report};
+use crate::model::{
+    format_line_ranges, lowest_coverage_files, Report, DEFAULT_MIN_LINES_FOR_LOWEST,
+};
 use crate::reporter::Reporter;
 
-fn file_coverage_lines(report: &Report) -> Vec<String> {
+fn file_coverage_lines(report: &Report, min_lines: usize) -> Vec<String> {
     if report.file_coverage.is_empty() {
         return Vec::new();
     }
-    let mut out = vec![String::new(), "File coverage (lowest 25)".to_string()];
-    for fc in lowest_coverage_files(&report.file_coverage, 1, 25) {
+    let mut out = vec![
+        String::new(),
+        format!("File coverage (lowest 25, min {min_lines} executable lines)"),
+    ];
+    for fc in lowest_coverage_files(&report.file_coverage, min_lines as u64, 25) {
         let ranges = if fc.uncovered_lines.is_empty() {
-            "none reported".to_string()
+            if fc.lines_covered < fc.lines_total {
+                "ranges unavailable".to_string()
+            } else {
+                "none reported".to_string()
+            }
         } else {
             format_line_ranges(&fc.uncovered_lines)
         };
@@ -26,8 +35,12 @@ fn file_coverage_lines(report: &Report) -> Vec<String> {
 
 pub struct HumanReporter;
 
-impl Reporter for HumanReporter {
-    fn render(&self, report: &Report) -> String {
+impl HumanReporter {
+    pub fn render_with_min_lines(&self, report: &Report, min_lines: usize) -> String {
+        self.render_inner(report, min_lines)
+    }
+
+    fn render_inner(&self, report: &Report, min_lines: usize) -> String {
         let mut lines = Vec::new();
         lines.push(format!("Crate: {}", report.crate_root.display()));
         lines.push(String::new());
@@ -115,7 +128,13 @@ impl Reporter for HumanReporter {
             }
         }
 
-        lines.extend(file_coverage_lines(report));
+        lines.extend(file_coverage_lines(report, min_lines));
         lines.join("\n")
+    }
+}
+
+impl Reporter for HumanReporter {
+    fn render(&self, report: &Report) -> String {
+        self.render_with_min_lines(report, DEFAULT_MIN_LINES_FOR_LOWEST)
     }
 }

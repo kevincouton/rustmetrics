@@ -138,18 +138,18 @@ fn agent_flags_defaults_overrides_output_file_and_invalid_values() {
         "--format",
         "agent",
         "--no-remediation",
-        "--rerun-command",
-        "cargo nextest run && rustmetrics .",
+        "--rerun-command=cargo nextest run && rustmetrics .",
     ]);
     assert_eq!(o.status.code(), Some(1));
     let text = String::from_utf8(o.stdout.clone()).unwrap();
     assert!(text.contains("2. Run: cargo nextest run && rustmetrics ."));
     assert!(!text.contains("   Fix:"));
 
-    // --rerun-command without value auto-derives deterministic command.
+    // --rerun-command without value auto-derives deterministic command using actual crate root.
     let o_auto = run_custom(&["--format", "agent", "--rerun-command"]);
     let auto_text = String::from_utf8(o_auto.stdout).unwrap();
-    assert!(auto_text.contains("2. Run: rustmetrics . --format agent"));
+    let expected_auto = format!("2. Run: rustmetrics {} --format agent", crate_dir.display());
+    assert!(auto_text.contains(&expected_auto), "{auto_text}");
 
     // -o writes file and leaves stdout clean/empty.
     let out_file = dir.path().join("agent-out.md");

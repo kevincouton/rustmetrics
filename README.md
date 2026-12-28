@@ -131,9 +131,9 @@ Report layout:
 1. **Title line**: `# RUSTMETRICS RESULT: PASS (exit 0 = all gates passed)` or `# RUSTMETRICS RESULT: FAIL (exit 1 = threshold violations only)` (or a tool/provider error title when `report.errors` is non-empty).
 2. **`## ENVIRONMENT / TOOL ERRORS (fix before code)`**: emitted whenever `report.errors` is non-empty, before any code findings — lists `provider` / `kind` / `tool`, message, remediation hint, install commands (`cargo install --locked cargo-llvm-cov ...`, `cargo-machete`), and affected thresholds, telling the agent to fix the toolchain instead of editing source. (Populating `report.errors` from non-fatal provider failures with `--partial-on-error` is tracked separately in Wave B #42; today fatal tool errors exit `3`/`4` with remediation on stderr.)
 3. **Summary**: scope (`Scope: .`, never absolute machine paths), line / branch (`n/a` when unmeasured) / diff coverage with covered/total counts, function-size, dead-code, and unused-dependency totals.
-4. **`## Violations to fix (N groups; fix code/tests, NEVER edit rustmetrics.toml thresholds)`**: grouped per threshold with `[file:line]`, offending files with compact uncovered line ranges (`112-113, 118-120`), dead-code items, violating functions (passing functions appear only with `--include-nonviolating`), and unused dependencies. Every truncated list prints an explicit `... and N more ...` notice telling you which flag raises the cap, plus `Fix:` remediation lines unless `--no-remediation` is set. When uncovered line ranges exist and were not already listed, a `## Top uncovered files (compact line ranges)` section is also emitted (even on PASS).
-5. **Optional `## Snippets (opt-in, ±3 lines, crate-local only)`**: only with `--include-snippets`; at most 5 items, ±3 context lines, ≤160 chars per line, restricted to files inside `CRATE_ROOT` (absolute/`..` paths rejected).
-6. **`## Re-verify loop`**: exact command to run next (`2. Run: <cmd>`) and the anti-gaming rule. Custom `--rerun-command "<cmd>"` is printed verbatim; bare `--rerun-command` (or default) auto-derives `rustmetrics . --format agent` plus `--config`, `--diff-base` (from the invocation or resolved diff base ref), `--unused-deps`, and `--exit-code-mode` when set. The footer always includes the verbatim anti-gaming line:
+4. **`## Violations to fix (N group(s); fix code/tests, NEVER edit rustmetrics.toml thresholds)`**: ONE numbered entry per violation group (`1. [tag] ...`, `2. [tag] ...`, numbered `1..=N` so the header group count and numbering always agree; `group` singular vs `groups` plural). The numbered line carries the group summary (`actual`/`limit`/count or function size limit summary), followed by ONE capped sub-bullet list per group (never duplicating items as both numbered lines and bullets): offending files with compact uncovered line ranges (`112-113, 118-120`), dead-code items, violating functions (`file:line_start name -> N lines`), unused dependencies, or extra policy violations. `diff_coverage` groups never show whole-crate ranges as diff lines and always carry their own dedicated `Fix:` remediation. Every truncated list prints an explicit `... and N more ...` notice naming the flag or cap that actually bound that list (e.g. `--top-functions` vs `--max-findings` vs default 15-file cap). A `Fix:` remediation line is emitted for every group (even when a list cap is 0) unless `--no-remediation` is set. When uncovered files exist and were not already listed inside the `coverage` group, a separate `## Top uncovered files (compact line ranges)` section is emitted once (even on PASS). Title line never says `exit 1 = threshold violations only` when `report.errors` is non-empty: it mentions tool/provider errors alone or alongside threshold violations.
+5. **Optional `## Snippets (opt-in, ±3 lines, crate-local only)`**: only with `--include-snippets`; at most 5 rendered items, ±3 context lines, ≤160 chars per line, restricted to files inside `CRATE_ROOT` (raw relative paths used for lookup; absolute outside-crate and `..` paths rejected). Locations are seeded from top `file_coverage` uncovered lines (first 2 per top file) as well as dead-code, selected functions, and file/line violations, so pure coverage failures also produce snippets.
+6. **`## Re-verify loop`**: exact command to run next (`2. Run: <cmd>`) and the anti-gaming rule. Custom `--rerun-command="<cmd>"` is printed verbatim; bare `--rerun-command` (or default) auto-derives `rustmetrics <CRATE_ROOT> --format agent` (uses the actual positional `CRATE_ROOT` argument — `.` only when it is `.` — and shell-quotes paths/refs with spaces or quotes) plus `--config`, `--diff-base` (CLI `--diff-base` takes precedence over TOML `diff_base`, matching `Runner`; appended from `report.diff_coverage.base_ref` only when not already present in the command), `--unused-deps`, and `--exit-code-mode` when set. The footer always includes the verbatim anti-gaming line:
    `Never to make this pass: lowering thresholds in rustmetrics.toml, adding #[allow(dead_code)], deleting tests, or marking tested code #[ignore].`
 
 **Determinism:** the agent output contains no timestamps, random IDs, or absolute crate machine paths — running the same command twice on an unchanged tree produces byte-identical output (only coverage/provider results themselves vary if tests are flaky).
@@ -142,37 +142,37 @@ Companion flags for `agent` (and formatting budgets):
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `--max-findings <N>` | `25` | Maximum items per finding list in agent format. |
-| `--top-functions <N>` | `--max-findings` | Maximum functions listed in agent format (also capped by `--max-findings`). |
-| `--include-nonviolating` | off | Also list largest passing functions after violating functions. |
+| `--max-findings <N>` | `25` | Caps group sub-lists (`dead_code`, `unused_deps`, policy bullets) and, unless `--top-functions` is set, the function sub-list. When explicitly passed on the CLI it also governs the uncovered-files list cap (otherwise the default `top_offending_files = 15` cap applies, further bounded by `max_findings`). |
+| `--top-functions <N>` | `--max-findings` | Maximum functions listed in the `function_size` sub-list; when explicitly set it governs on its own without being clamped to `--max-findings` (even `0` still keeps the group `Fix:` line). |
+| `--include-nonviolating` | off | Also append largest passing functions after violating functions, still subject to the same function sub-list cap (`--top-functions` if set, else `--max-findings`). |
 | `--with-remediation` / `--no-remediation` | remediation on | Include/omit `Fix:` remediation lines (mutually exclusive; `--no-remediation` saves tokens). |
-| `--rerun-command [<CMD>]` | auto-derived | Override the `Re-verify loop` command verbatim; omit `<CMD>` value to auto-derive. |
-| `--include-snippets` | off | Include bounded snippets (±3 lines, ≤5 items, inside `CRATE_ROOT` only). |
+| `--rerun-command[=<CMD>]` | auto-derived | Requires `=` for a value (`require_equals`): use `--rerun-command="<cmd>"` to override verbatim, or bare `--rerun-command` to auto-derive. A space-separated value (`--rerun-command foo`) is never swallowed as the command — `foo` is treated as the positional crate root. |
+| `--include-snippets` | off | Include bounded snippets (±3 lines, ≤5 rendered blocks, inside `CRATE_ROOT` only), seeded from uncovered lines too. |
 | `--per-file-coverage` | on for `agent`/`llm`, off otherwise | Populate `report.file_coverage` from the single `llvm-cov` JSON run. |
 | `--uncovered-lines` | on for `agent`/`llm`, off otherwise | Include `uncovered_lines` arrays (auto-enables per-file coverage). |
 | `--file-filter <GLOB>` | none | Filter `report.file_coverage` display/report entries only (supports `**`); never narrows the coverage gate. |
 
-CI usage (call the CLI directly so you control the format; the composite action writes a Markdown Job Summary):
+CI usage (call the CLI directly so you control the format; the composite action writes a Markdown Job Summary). The `run:` block is safe under GitHub Actions' default `bash -eo pipefail` shell — `|| rc=$?` prevents `-e` from aborting before the report is copied to `$GITHUB_STEP_SUMMARY`, and the step still exits with `rustmetrics`'s exit code:
 
 ```yaml
 - name: Agent quality report
   run: |
-    rustmetrics . --format agent --output report.llm.md
-    rc=$?
-    if [ "$rc" -eq 1 ]; then
+    rc=0
+    rustmetrics . --format agent --output report.llm.md || rc=$?
+    if [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ]; then
       cat report.llm.md >> "$GITHUB_STEP_SUMMARY"
-    elif [ "$rc" -ne 0 ]; then
-      exit "$rc"
     fi
     exit "$rc"
 ```
 
 ### Per-file coverage and lowest-coverage sections (#50)
 
-- Per-file rows live in `report.file_coverage` as `FileCoverage { file, lines_covered, lines_total, line_rate, uncovered_lines }`. `file` is a sorted, repo-relative POSIX path (files outside `CRATE_ROOT` are skipped); `uncovered_lines` is sorted, deduplicated executable lines with 0 hits (computed from llvm-cov segments; omitted from serialized JSON when empty).
+- Per-file rows live in `report.file_coverage` as `FileCoverage { file, lines_covered, lines_total, line_rate, uncovered_lines }`. `file` is a sorted, repo-relative POSIX path (files outside `CRATE_ROOT` are skipped); `uncovered_lines` is sorted, deduplicated 0-hit lines (omitted from serialized JSON when empty).
+- **How `uncovered_lines` is computed (exact LLVM file-level line table):** `uncovered_lines` comes from a pure-Rust in-process port of LLVM's `LineCoverageIterator` + `LineCoverageStats` (the exact algorithm `llvm-cov export` / `report --lcov` uses for LCOV `DA:` records) over the `segments` arrays from the **single** `cargo llvm-cov --json` pass — no second test execution and no extra subprocess. It expands multi-line regions across interior lines with no segments, carries wrapped region counts forward, respects `has_count` / `is_gap_region` / skipped-region starts, and treats a line as covered when its line count is non-zero even if a sub-expression on that line (e.g. an uncalled `unwrap_or_else` closure) has count 0. Consequently `uncovered_lines` matches LCOV `DA:line,0` ground truth (0 lines with `DA>0` listed, all `DA==0` lines included).
+- **Why `uncovered_lines.len()` can differ from `lines_total - lines_covered`:** per-file `lines_total`/`lines_covered`/`line_rate` (and whole-crate gate totals) still come from llvm-cov's `summary.lines` object. LLVM's `summary.lines` sums per-function line counts, which double-counts lines shared by multiple function records and counts zero-count *sub-expressions* on lines whose whole-line count is > 0 — so `summary.lines.count - summary.lines.covered` can exceed the number of 0-hit whole-file lines (and on lines-only files rarely be lower for skipped/non-code accounting). When `lines_covered < lines_total` but no whole-line uncovered ranges exist (`uncovered_lines` empty), `markdown`, `html`, `human`, and `agent` show an explicit `ranges unavailable` label instead of `—`.
 - **`json` default is unchanged:** `file_coverage` is omitted unless `--per-file-coverage` or `--uncovered-lines` (or config `per_file`/`uncovered_lines`) is enabled, or `--format agent`/`llm` is used. Per-file mode runs **one** `cargo llvm-cov --json` invocation (drops `--summary-only`) and computes the whole-crate summary from the same `totals` object — verified equal to `--summary-only` `line_rate`/`lines_covered`/`lines_total`.
 - `--file-filter <GLOB>` filters only the reported `file_coverage` list — `coverage` totals and `min_line_coverage` gating are untouched. `uncovered_lines` compact ranges render via `format_line_ranges` (e.g. `112-113, 118-120`).
-- Markdown (`markdown`/`md`) and HTML (`html`) reports render a `Lowest coverage files (bottom 10 by line coverage, min N executable lines)` table (files with `lines_total < min_lines_for_lowest` are excluded so tiny 1-line modules don't dominate). `human` prints `Branch coverage: n/a` when branch is unmeasured and a `File coverage (lowest 25)` list with compact uncovered ranges.
+- Markdown (`markdown`/`md`) and HTML (`html`) reports render a `Lowest coverage files (bottom 10 by line coverage, min N executable lines)` table (files with `lines_total < min_lines_for_lowest` are excluded so tiny 1-line modules don't dominate). `human` prints `Branch coverage: n/a` when branch is unmeasured and a `File coverage (lowest 25)` list filtered by the same configured `min_lines_for_lowest` (via `render_with_min_lines` from `lib.rs`).
 
 Configure in `rustmetrics.toml` (note `enabled = true` is required if `[providers.coverage]` is written explicitly as a table):
 
