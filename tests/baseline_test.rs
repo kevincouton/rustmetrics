@@ -855,4 +855,68 @@ mod unix_tests {
         assert!(after.contains("[extra_unknown]\nx = 1"), "{after}");
         assert_no_tmp_leftovers(dir.path());
     }
+
+    #[test]
+    fn update_baseline_skips_toml_diff_base_and_diff_gate_unless_pinning_diff() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, marker) = fake_llvm_cov(dir.path(), "nodiff", "93.52", "80.0");
+        let raw = format!(
+            "diff_base = \"nonexistent-ref-in-non-git-dir\"\n{}min_diff_coverage = 0.80\n",
+            cfg_with(&script, "0.80")
+        );
+        let cfg = dir.path().join("rustmetrics.toml");
+        std::fs::write(&cfg, &raw).unwrap();
+
+        // Default baseline update pins only min_line_coverage: must not run diff preflight
+        // or diff coverage even in a non-git directory with diff_base + min_diff_coverage set.
+        let out = run_bin(
+            dir.path(),
+            &[
+                "--update-baseline",
+                "--config",
+                cfg.to_str().unwrap(),
+                "--no-dead-code",
+                "--no-function-size",
+                "--no-unused-deps",
+                dir.path().to_str().unwrap(),
+            ],
+        );
+        assert!(
+            out.status.success(),
+            "stdout={} stderr={}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let after = std::fs::read_to_string(&cfg).unwrap();
+        assert!(after.contains("min_line_coverage = 0.93"), "{after}");
+        assert!(
+            after.contains("diff_base = \"nonexistent-ref-in-non-git-dir\""),
+            "{after}"
+        );
+        assert!(after.contains("min_diff_coverage = 0.80"), "{after}");
+
+        // Explicitly pinning min_diff_coverage still requires a working diff measurement.
+        let out_diff = run_bin(
+            dir.path(),
+            &[
+                "--update-baseline",
+                "--baseline-keys",
+                "min_diff_coverage",
+                "--config",
+                cfg.to_str().unwrap(),
+                "--no-dead-code",
+                "--no-function-size",
+                "--no-unused-deps",
+                dir.path().to_str().unwrap(),
+            ],
+        );
+        assert_eq!(out_diff.status.code(), Some(3));
+        assert!(
+            String::from_utf8_lossy(&out_diff.stderr).contains("nonexistent-ref-in-non-git-dir"),
+            "stderr={}",
+            String::from_utf8_lossy(&out_diff.stderr)
+        );
+        let _ = std::fs::remove_file(&marker);
+        assert_no_tmp_leftovers(dir.path());
+    }
 }

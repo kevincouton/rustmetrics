@@ -202,8 +202,9 @@ impl Runner {
 
     /// Validate diff base ref (and merge-base with `HEAD` in merge-base mode) BEFORE
     /// running providers or spawning live coverage. Placed inside `Runner::run` so
-    /// early-exit and `--update-baseline` paths in `lib.rs` never trigger git. Never
-    /// routed through partial-on-error so bad refs are never swallowed by fail-open.
+    /// early-exit paths in `lib.rs` never trigger git (`--update-baseline` clears diff
+    /// config before `Runner::new` unless pinning `min_diff_coverage`). Never routed
+    /// through partial-on-error so bad refs are never swallowed by fail-open.
     fn preflight_diff_base(&self) -> Result<()> {
         if !self.want_diff() {
             return Ok(());
