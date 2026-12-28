@@ -132,10 +132,16 @@ fn composite_run_metrics_and_enforce_behave_under_errexit() {
                     "summary must be written on rc={rc}: {summary:?}"
                 );
 
+                let parsed_rc = gh_out
+                    .lines()
+                    .find_map(|l| l.strip_prefix("exit-code="))
+                    .expect("exit-code line in GITHUB_OUTPUT")
+                    .to_string();
+                assert_eq!(parsed_rc, rc.to_string());
                 let enforce_out = env.run_bash_step(
                     &enforce,
                     &[
-                        ("RM_RC", &rc.to_string()),
+                        ("RM_RC", &parsed_rc),
                         ("FAIL_ON_VIOLATION", fov),
                         ("CONTINUE_ON_TOOL_ERROR", cote),
                     ],
@@ -151,6 +157,16 @@ fn composite_run_metrics_and_enforce_behave_under_errexit() {
             }
         }
     }
+
+    // Enforce thresholds must run via `always()` even if a prior step failed or was skipped.
+    let action_text = include_str!("../action.yml");
+    let enforce_idx = action_text
+        .find("    - name: Enforce thresholds")
+        .expect("Enforce thresholds step present");
+    assert!(
+        action_text[enforce_idx..].contains("      if: ${{ always() }}"),
+        "Enforce thresholds must have `if: ${{ always() }}` so it runs even after step failure"
+    );
 }
 
 #[test]
@@ -171,18 +187,76 @@ fn run_metrics_without_summary_file_still_writes_exit_code_and_exits_zero() {
 }
 
 #[test]
-fn enforce_rejects_non_numeric_exit_code_even_under_errexit() {
+fn enforce_rejects_invalid_or_missing_exit_code_even_under_errexit() {
     let enforce = step_script("Enforce thresholds");
-    let env = ActionEnv::new();
-    for bad in ["abc", "1;exit 0"] {
-        let out = env.run_bash_step(
-            &enforce,
-            &[
-                ("RM_RC", bad),
-                ("FAIL_ON_VIOLATION", "false"),
-                ("CONTINUE_ON_TOOL_ERROR", "true"),
-            ],
-        );
-        assert_eq!(out.status.code(), Some(1), "non-numeric {bad:?} must fail");
+    let bad_values = [
+        "",
+        "abc",
+        "1;exit 0",
+        "00",
+        "-1",
+        "256",
+        "99999999999999999999",
+    ];
+    for bad in bad_values {
+        for fov in ["true", "false"] {
+            for cote in ["true", "false"] {
+                let env = ActionEnv::new();
+                let out = env.run_bash_step(
+                    &enforce,
+                    &[
+                        ("RM_RC", bad),
+                        ("FAIL_ON_VIOLATION", fov),
+                        ("CONTINUE_ON_TOOL_ERROR", cote),
+                    ],
+                );
+                assert_eq!(
+                    out.status.code(),
+                    Some(1),
+                    "invalid RM_RC={bad:?} (fov={fov} cote={cote}) must fail closed: stderr={} stdout={}",
+                    String::from_utf8_lossy(&out.stderr),
+                    String::from_utf8_lossy(&out.stdout)
+                );
+                assert!(
+                    String::from_utf8_lossy(&out.stderr).contains("::error::"),
+                    "::error:: diagnostic expected on stderr for RM_RC={bad:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn enforce_fails_closed_when_rm_rc_unset_as_if_step_skipped() {
+    let enforce = step_script("Enforce thresholds");
+    for fov in ["true", "false"] {
+        for cote in ["true", "false"] {
+            let env = ActionEnv::new();
+            // Simulate skipped/failed `run-metrics`: Enforce runs (`always()`) but RM_RC is absent.
+            let out = env.run_bash_step(
+                &enforce,
+                &[
+                    ("FAIL_ON_VIOLATION", fov),
+                    ("CONTINUE_ON_TOOL_ERROR", cote),
+                    ("RM_RC", ""),
+                ],
+            );
+            assert_ne!(out.status.code(), Some(0), "empty RM_RC must never exit 0");
+
+            // Unset RM_RC entirely inside the shell before running the real script.
+            let out_unset = env.run_bash_step(
+                &format!("unset RM_RC\n{enforce}"),
+                &[
+                    ("RM_RC", "placeholder"),
+                    ("FAIL_ON_VIOLATION", fov),
+                    ("CONTINUE_ON_TOOL_ERROR", cote),
+                ],
+            );
+            assert_eq!(
+                out_unset.status.code(),
+                Some(1),
+                "unset RM_RC must fail closed (fov={fov} cote={cote})"
+            );
+        }
     }
 }

@@ -237,13 +237,22 @@ runs:
         CONTINUE_ON_TOOL_ERROR: ${{ inputs.continue-on-tool-error }}
         RM_RC: ${{ steps.run-metrics.outputs.exit-code }}
       run: |
-        RC="${RM_RC:-1}"
+        set -uo pipefail
+        if [ -z "${RM_RC:-}" ]; then
+          echo "::error::run-metrics produced no exit code (step failed or skipped); failing closed." >&2
+          exit 1
+        fi
+        RC="$RM_RC"
         case "$RC" in
-          *[!0-9]*)
-            echo "::error::rustmetrics returned non-numeric exit code '$RC'."
+          *[!0-9]*|0[0-9]*)
+            echo "::error::invalid rustmetrics exit code '$RC' (expected integer 0..255)." >&2
             exit 1
             ;;
         esac
+        if [ "${#RC}" -gt 3 ] || [ "$RC" -gt 255 ]; then
+          echo "::error::rustmetrics exit code '$RC' out of range (expected integer 0..255)." >&2
+          exit 1
+        fi
         if [ "$RC" = "0" ]; then
           exit 0
         fi
