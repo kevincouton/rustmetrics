@@ -806,4 +806,53 @@ mod unix_tests {
             .contains("min_line_coverage = 0.93"));
         assert_eq!(std::fs::read(&crate_cfg).unwrap(), plain_before);
     }
+
+    #[test]
+    fn n2_update_baseline_honors_strict_config_false_for_unknown_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, marker) = fake_llvm_cov(dir.path(), "n2", "93.52", "80.0");
+        let raw = format!("{}\n[extra_unknown]\nx = 1\n", cfg_with(&script, "0.80"));
+        let cfg = dir.path().join("rustmetrics.toml");
+        std::fs::write(&cfg, &raw).unwrap();
+
+        // Default strict mode still refuses unknown keys (exit 2, bytes untouched).
+        let strict_out = run_bin(
+            dir.path(),
+            &[
+                "--update-baseline",
+                "--config",
+                cfg.to_str().unwrap(),
+                "--no-dead-code",
+                "--no-function-size",
+                dir.path().to_str().unwrap(),
+            ],
+        );
+        assert_eq!(strict_out.status.code(), Some(2));
+        assert_eq!(std::fs::read(&cfg).unwrap(), raw.as_bytes());
+        let _ = std::fs::remove_file(&marker);
+
+        // Explicit --strict-config=false allows unknown keys and must reach + pass post-write check.
+        let relaxed_out = run_bin(
+            dir.path(),
+            &[
+                "--update-baseline",
+                "--strict-config=false",
+                "--config",
+                cfg.to_str().unwrap(),
+                "--no-dead-code",
+                "--no-function-size",
+                dir.path().to_str().unwrap(),
+            ],
+        );
+        assert!(
+            relaxed_out.status.success(),
+            "stdout={} stderr={}",
+            String::from_utf8_lossy(&relaxed_out.stdout),
+            String::from_utf8_lossy(&relaxed_out.stderr)
+        );
+        let after = std::fs::read_to_string(&cfg).unwrap();
+        assert!(after.contains("min_line_coverage = 0.93"), "{after}");
+        assert!(after.contains("[extra_unknown]\nx = 1"), "{after}");
+        assert_no_tmp_leftovers(dir.path());
+    }
 }

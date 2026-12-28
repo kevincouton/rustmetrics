@@ -177,41 +177,120 @@ fn looks_like_rustmetrics_config(text: &str) -> Option<Config> {
     Config::from_toml_str(text).ok()
 }
 
-/// Fallback for a config deleted or moved from a non-default path: search tracked
-/// `*.toml` files at `<base_ref>` that parse as a valid rustmetrics `Config` with
-/// policy tables. Ordered deterministically (shallowest path first, then lexical).
+/// Parses `git diff --name-status -M -z` output into `(status, old_path, new_path)`
+/// tuples. With `-z` each record is `STATUS\0path\0` (or `R<score>\0old\0new\0` for
+/// renames/copies) with NO quoting/escaping of spaces or non-ASCII bytes. Token
+/// alignment is always advanced by record shape, never broken by non-UTF8 paths.
+fn parse_name_status_z(raw: &[u8]) -> Vec<(String, String, Option<String>)> {
+    let tokens: Vec<&[u8]> = raw.split(|&b| b == 0).filter(|t| !t.is_empty()).collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < tokens.len() {
+        let status = String::from_utf8_lossy(tokens[i]).into_owned();
+        if status.starts_with('R') || status.starts_with('C') {
+            let (Some(old_b), Some(new_b)) = (tokens.get(i + 1), tokens.get(i + 2)) else {
+                break;
+            };
+            out.push((
+                status,
+                String::from_utf8_lossy(old_b).into_owned(),
+                Some(String::from_utf8_lossy(new_b).into_owned()),
+            ));
+            i += 3;
+        } else {
+            let Some(path_b) = tokens.get(i + 1) else {
+                break;
+            };
+            out.push((status, String::from_utf8_lossy(path_b).into_owned(), None));
+            i += 2;
+        }
+    }
+    out
+}
+
+fn read_policy_config_at(
+    crate_root: &Path,
+    base_ref: &str,
+    rel: &str,
+    mode: ExitCodeMode,
+) -> Result<Option<(Config, String, String)>> {
+    if let Some(text) = git_show_text(crate_root, base_ref, rel, mode)? {
+        if let Some(cfg) = looks_like_rustmetrics_config(&text) {
+            return Ok(Some((cfg, rel.to_string(), text)));
+        }
+    }
+    Ok(None)
+}
+
+/// Fallback for a custom-path base config that was **deleted or renamed away**:
+/// considers ONLY old paths with status `D` or rename source `R*` in
+/// `git diff --name-status -M -z <base_ref> --` (working tree vs base). Pure
+/// additions (`A`) and unrelated tracked `*.toml` never trigger the fallback.
+///
+/// Deterministic selection:
+/// 1. A rename whose destination matches one of `rel_paths` wins directly.
+/// 2. Otherwise all `D` / `R*` candidate paths (sorted lexically) that parse at
+///    base as a policy `Config` must agree on the exact TOML text; a single unique
+///    config is used.
+/// 3. Multiple distinct policy configs are ambiguous — never pick one silently;
+///    note it on stderr and return `None` so caller uses `Config::default()`.
 fn find_tracked_base_config(
     crate_root: &Path,
     base_ref: &str,
+    rel_paths: &[String],
     mode: ExitCodeMode,
 ) -> Result<Option<(Config, String, String)>> {
     let out = run_git(
         crate_root,
-        &["ls-tree", "-r", "--name-only", "-z", base_ref, "--"],
+        &["diff", "--name-status", "-M", "-z", base_ref, "--"],
     )
-    .map_err(|e| tool_exit(format!("governance: failed to run git ls-tree: {e}"), mode))?;
+    .map_err(|e| tool_exit(format!("governance: failed to run git diff: {e}"), mode))?;
     if !out.status.success() {
         return Ok(None);
     }
-    let mut candidates: Vec<String> = out
-        .stdout
-        .split(|&b| b == 0)
-        .filter_map(|raw| std::str::from_utf8(raw).ok())
-        .filter(|p| is_candidate_toml_path(p))
-        .map(str::to_string)
-        .collect();
-    candidates.sort_by(|a, b| {
-        (a.matches('/').count(), a.as_str()).cmp(&(b.matches('/').count(), b.as_str()))
-    });
-    for rel in candidates {
-        if let Some(text) = git_show_text(crate_root, base_ref, &rel, mode)? {
-            if let Some(cfg) = looks_like_rustmetrics_config(&text) {
+    let mut candidate_old_paths: Vec<String> = Vec::new();
+    for (status, old_path, new_path) in parse_name_status_z(&out.stdout) {
+        let is_delete = status == "D";
+        let is_rename_source = status.starts_with('R');
+        if !(is_delete || is_rename_source) || !is_candidate_toml_path(&old_path) {
+            continue;
+        }
+        if is_rename_source
+            && new_path
+                .as_deref()
+                .is_some_and(|new_rel| rel_paths.iter().any(|r| r == new_rel))
+        {
+            if let Some(found) = read_policy_config_at(crate_root, base_ref, &old_path, mode)? {
                 eprintln!(
-                    "governance: found base config at non-default path `{rel}` at base `{base_ref}` (candidate paths absent at base); comparing against it"
+                    "governance: matched renamed base config `{old_path}` -> current path at base `{base_ref}`; comparing against it"
                 );
-                return Ok(Some((cfg, rel, text)));
+                return Ok(Some(found));
             }
         }
+        if !candidate_old_paths.contains(&old_path) {
+            candidate_old_paths.push(old_path);
+        }
+    }
+    candidate_old_paths.sort();
+    let mut found: Vec<(Config, String, String)> = Vec::new();
+    for rel in candidate_old_paths {
+        if let Some(item) = read_policy_config_at(crate_root, base_ref, &rel, mode)? {
+            if !found.iter().any(|(_, _, text)| text == &item.2) {
+                found.push(item);
+            }
+        }
+    }
+    if found.len() == 1 {
+        let (cfg, rel, text) = found.into_iter().next().unwrap();
+        eprintln!(
+            "governance: found deleted/renamed-away base config `{rel}` at base `{base_ref}` (candidate paths absent at base); comparing against it"
+        );
+        return Ok(Some((cfg, rel, text)));
+    }
+    if found.len() > 1 {
+        eprintln!(
+            "note: governance: multiple distinct deleted/renamed-away policy configs at base `{base_ref}` (ambiguous: refusing to pick one); using built-in Config::default()"
+        );
     }
     Ok(None)
 }
@@ -241,7 +320,8 @@ fn read_base_config(
             return Ok((cfg, Some(rel.clone()), Some(text)));
         }
     }
-    if let Some((cfg, rel, text)) = find_tracked_base_config(crate_root, ref_name, mode)? {
+    if let Some((cfg, rel, text)) = find_tracked_base_config(crate_root, ref_name, rel_paths, mode)?
+    {
         return Ok((cfg, Some(rel), Some(text)));
     }
     eprintln!(
@@ -571,7 +651,8 @@ pub fn apply_gate_governance(
     config: &Config,
     config_source: Option<&Path>,
 ) -> Result<()> {
-    preflight_gate_governance(args, config)?;
+    // Ref preflight already ran in `lib.rs::run` before `Runner::run()` (M-4);
+    // do not re-run `preflight_gate_governance` here and spawn duplicate git calls.
     let Some(base_ref) = effective_base_ref(args, config) else {
         return Ok(());
     };
@@ -658,6 +739,25 @@ fn push_loosening_violations(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn name_status_z_parser_handles_renames_spaces_and_non_utf8_alignment() {
+        let mut raw: Vec<u8> = b"A\0added.toml\0R060\0old dir/\xffbad.toml\0new dir/good name.toml\0D\0del path/\xc3\xa9.toml\0M\tweird\0mod.toml\0"
+            .to_vec();
+        let parsed = parse_name_status_z(&raw);
+        assert_eq!(parsed.len(), 4, "{parsed:?}");
+        assert_eq!(parsed[0], ("A".to_string(), "added.toml".to_string(), None));
+        assert_eq!(parsed[1].0, "R060");
+        assert_eq!(parsed[1].2.as_deref(), Some("new dir/good name.toml"));
+        assert_eq!(
+            parsed[2],
+            ("D".to_string(), "del path/é.toml".to_string(), None)
+        );
+        assert_eq!(parsed[3].0, "M\tweird");
+        assert_eq!(parsed[3].1, "mod.toml");
+        raw.truncate(raw.len() - 1); // unterminated trailing record never panics
+        assert!(parse_name_status_z(&raw).len() <= 4);
+    }
 
     #[test]
     fn ref_validation_blocks_flag_injection_and_whitespace() {

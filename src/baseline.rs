@@ -256,7 +256,12 @@ fn atomic_write(path: &Path, content: &[u8], mode: ExitCodeMode) -> Result<()> {
 /// Defense-in-depth before any file write: the spliced text must parse cleanly as
 /// TOML AND as a valid rustmetrics `Config`, with each requested key present as a
 /// float in `thresholds` (never produce an invalid TOML file).
-fn verify_spliced_config(text: &str, keys: &[String], mode: ExitCodeMode) -> Result<()> {
+fn verify_spliced_config(
+    text: &str,
+    keys: &[String],
+    strict_config: bool,
+    mode: ExitCodeMode,
+) -> Result<()> {
     let value: toml::Value = toml::from_str(text).map_err(|e| {
         ExitError::config(
             format!("refusing --update-baseline write: resulting TOML would be invalid: {e}"),
@@ -264,7 +269,7 @@ fn verify_spliced_config(text: &str, keys: &[String], mode: ExitCodeMode) -> Res
         )
         .with_mode(mode)
     })?;
-    Config::from_toml_str(text).map_err(|e| {
+    Config::from_toml_str_with_strict(text, Some(strict_config)).map_err(|e| {
         ExitError::config(
             format!("refusing --update-baseline write: updated config would be invalid: {e:#}"),
             CONFIG_REMEDIATION,
@@ -294,7 +299,8 @@ pub fn run_from_cli(config: &Config, args: &Args, mode: ExitCodeMode) -> Result<
     let target = resolve_baseline_target(args, mode).map_err(anyhow::Error::new)?;
     let runner = crate::Runner::new(config.clone(), args.clone());
     let report = runner.run()?;
-    run_update(config, &report, mode, &target, &opts)?;
+    let strict_config = args.strict_config.unwrap_or(config.strict_config);
+    run_update(config, &report, mode, &target, &opts, strict_config)?;
     Ok(crate::RunStatus::Ok)
 }
 
@@ -312,6 +318,7 @@ pub fn run_update(
     mode: ExitCodeMode,
     target: &Path,
     opts: &BaselineOptions,
+    strict_config: bool,
 ) -> Result<()> {
     let original_bytes = std::fs::read(target).map_err(|e| {
         ExitError::tool(
@@ -361,7 +368,7 @@ pub fn run_update(
     }
 
     if work != original {
-        verify_spliced_config(&work, &opts.keys, mode)?;
+        verify_spliced_config(&work, &opts.keys, strict_config, mode)?;
         atomic_write(target, work.as_bytes(), mode)?;
     }
     println!(

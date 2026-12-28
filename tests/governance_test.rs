@@ -690,6 +690,7 @@ fn i3_deleted_custom_base_config_path_detected_and_unrelated_toml_ignored() {
 
     // Case B: config moved to a different path on PR, base config at configs/gate.toml.
     git(dir.path(), &["checkout", "--", "configs/gate.toml"]);
+    std::fs::remove_file(dir.path().join("configs/gate.toml")).unwrap();
     std::fs::create_dir_all(dir.path().join("custom")).unwrap();
     std::fs::write(dir.path().join("custom/moved.toml"), base_custom_for_move()).unwrap();
     let (code2, json2, stderr2) = run_json(
@@ -877,4 +878,189 @@ fn m7_measurement_weakening_branch_and_command_flagged_and_protectable() {
     let (code3, json3, _) = run_json(dir.path(), &["--verify-gates-against", "main"]);
     assert_eq!(code3, 0);
     assert!(gov_violations(&json3).is_empty());
+}
+
+fn init_repo_with_files(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    git(dir.path(), &["init", "-q", "-b", "main"]);
+    std::fs::write(dir.path().join("lib.rs"), "pub fn x() {}\n").unwrap();
+    for (rel, content) in files {
+        let full = dir.path().join(rel);
+        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+        std::fs::write(full, content).unwrap();
+    }
+    commit_all(dir.path(), "base commit");
+    dir
+}
+
+#[test]
+fn n1_added_config_never_compared_against_unrelated_example_toml() {
+    // Base has no rustmetrics.toml at candidate paths, only an example fixture TOML.
+    let dir = init_repo_with_files(&[(
+        "examples/configs/relaxed.toml",
+        "[thresholds]\nmax_function_lines = 40\n",
+    )]);
+    // PR adds a default-valued rustmetrics.toml (committed on branch pr -> status `A`).
+    git(dir.path(), &["checkout", "-q", "-b", "pr"]);
+    std::fs::write(
+        dir.path().join("rustmetrics.toml"),
+        "[thresholds]\nmin_line_coverage = 0.80\nmax_function_lines = 100\nmax_dead_code_items = 0\n",
+    )
+    .unwrap();
+    commit_all(dir.path(), "add default rustmetrics.toml");
+
+    let (code, json, stderr) = run_json(dir.path(), &["--verify-gates-against", "main"]);
+    assert_eq!(code, 0, "stderr={stderr}");
+    assert!(gov_violations(&json).is_empty(), "json={json}");
+    assert!(stderr.contains("built-in Config::default()"), "{stderr}");
+}
+
+#[test]
+fn n1_deleted_or_renamed_custom_config_at_base_still_caught() {
+    // Case A: custom configs/team.toml deleted on PR (committed `D`), default config added (`A`).
+    let dir = init_repo_with_files(&[(
+        "configs/team.toml",
+        "[thresholds]\nmax_function_lines = 40\nmin_line_coverage = 0.80\n",
+    )]);
+    git(dir.path(), &["checkout", "-q", "-b", "pr"]);
+    std::fs::remove_file(dir.path().join("configs/team.toml")).unwrap();
+    std::fs::write(
+        dir.path().join("rustmetrics.toml"),
+        "[thresholds]\nmax_function_lines = 100\nmin_line_coverage = 0.80\n",
+    )
+    .unwrap();
+    commit_all(dir.path(), "replace custom team config with default config");
+
+    let (code, json, stderr) = run_json(dir.path(), &["--verify-gates-against", "main"]);
+    assert_eq!(code, 1, "stderr={stderr}");
+    let v = gov_violations(&json);
+    assert!(v.iter().any(|item| item["detail"]
+        .as_str()
+        .unwrap()
+        .contains("thresholds.max_function_lines: 40 -> 100")));
+    assert!(stderr.contains("configs/team.toml"), "{stderr}");
+
+    // Case B: git mv rename to a new custom path (committed `R100`), current run uses defaults.
+    git(dir.path(), &["checkout", "-q", "main"]);
+    git(dir.path(), &["checkout", "-q", "-b", "rename-pr"]);
+    std::fs::create_dir_all(dir.path().join("renamed")).unwrap();
+    git(
+        dir.path(),
+        &["mv", "configs/team.toml", "renamed/team-moved.toml"],
+    );
+    std::fs::write(
+        dir.path().join("rustmetrics.toml"),
+        "[thresholds]\nmax_function_lines = 100\nmin_line_coverage = 0.80\n",
+    )
+    .unwrap();
+    commit_all(dir.path(), "rename custom config and add default config");
+
+    let (code2, json2, stderr2) = run_json(dir.path(), &["--verify-gates-against", "main"]);
+    assert_eq!(code2, 1, "stderr={stderr2}");
+    assert!(gov_violations(&json2).iter().any(|item| item["detail"]
+        .as_str()
+        .unwrap()
+        .contains("thresholds.max_function_lines: 40 -> 100")));
+}
+
+#[test]
+fn n1_rename_and_delete_with_spaces_and_non_ascii_paths() {
+    // Committed rename (`R100`) of a path containing spaces and non-ASCII UTF-8.
+    let dir = init_repo_with_files(&[(
+        "configs/équipe gate.toml",
+        "[thresholds]\nmax_function_lines = 40\n",
+    )]);
+    git(dir.path(), &["checkout", "-q", "-b", "pr"]);
+    git(
+        dir.path(),
+        &[
+            "mv",
+            "configs/équipe gate.toml",
+            "configs/équipe moved.toml",
+        ],
+    );
+    std::fs::write(
+        dir.path().join("rustmetrics.toml"),
+        "[thresholds]\nmax_function_lines = 100\n",
+    )
+    .unwrap();
+    commit_all(dir.path(), "rename config with spaces and accents");
+
+    let (code, json, stderr) = run_json(dir.path(), &["--verify-gates-against", "main"]);
+    assert_eq!(code, 1, "stderr={stderr}");
+    assert!(stderr.contains("équipe gate.toml"), "{stderr}");
+    assert!(gov_violations(&json).iter().any(|item| item["detail"]
+        .as_str()
+        .unwrap()
+        .contains("thresholds.max_function_lines: 40 -> 100")));
+
+    // Uncommitted deletion of a path containing spaces (status `D` in worktree diff).
+    std::fs::remove_file(dir.path().join("configs/équipe moved.toml")).unwrap();
+    let (code2, json2, stderr2) = run_json(dir.path(), &["--verify-gates-against", "main"]);
+    assert_eq!(code2, 1, "stderr={stderr2}");
+    assert!(gov_violations(&json2).iter().any(|item| item["detail"]
+        .as_str()
+        .unwrap()
+        .contains("thresholds.max_function_lines: 40 -> 100")));
+}
+
+#[test]
+fn n1_multiple_unrelated_deleted_tomls_never_cause_false_positive() {
+    // Case A: several deleted non-policy TOMLs (incl. Cargo.toml excluded + invalid TOML).
+    let dir = init_repo_with_files(&[
+        (
+            "Cargo.toml",
+            "[package]\nname = \"x\"\nversion = \"0.1.0\"\n",
+        ),
+        ("rustfmt.toml", "edition = \"2021\"\n"),
+        ("clippy.toml", "msrv = \"1.85.0\"\n"),
+        ("broken dir/bad.toml", "not = [valid = toml\n"),
+    ]);
+    git(dir.path(), &["checkout", "-q", "-b", "pr"]);
+    for rel in [
+        "Cargo.toml",
+        "rustfmt.toml",
+        "clippy.toml",
+        "broken dir/bad.toml",
+    ] {
+        std::fs::remove_file(dir.path().join(rel)).unwrap();
+    }
+    std::fs::write(
+        dir.path().join("rustmetrics.toml"),
+        "[thresholds]\nmin_line_coverage = 0.80\nmax_function_lines = 100\n",
+    )
+    .unwrap();
+    commit_all(
+        dir.path(),
+        "delete tooling tomls and add default rustmetrics config",
+    );
+
+    let (code, json, stderr) = run_json(dir.path(), &["--verify-gates-against", "main"]);
+    assert_eq!(code, 0, "stderr={stderr}");
+    assert!(gov_violations(&json).is_empty(), "json={json}");
+    assert!(stderr.contains("built-in Config::default()"), "{stderr}");
+
+    // Case B: two distinct deleted policy configs are ambiguous -> deterministic Config::default().
+    let amb = init_repo_with_files(&[
+        ("configs/a.toml", "[thresholds]\nmax_function_lines = 30\n"),
+        ("configs/b.toml", "[thresholds]\nmax_function_lines = 45\n"),
+    ]);
+    git(amb.path(), &["checkout", "-q", "-b", "pr"]);
+    std::fs::remove_file(amb.path().join("configs/a.toml")).unwrap();
+    std::fs::remove_file(amb.path().join("configs/b.toml")).unwrap();
+    std::fs::write(
+        amb.path().join("rustmetrics.toml"),
+        "[thresholds]\nmax_function_lines = 100\n",
+    )
+    .unwrap();
+    commit_all(
+        amb.path(),
+        "delete two custom configs and add default config",
+    );
+
+    let (code2, json2, stderr2) = run_json(amb.path(), &["--verify-gates-against", "main"]);
+    assert_eq!(code2, 0, "stderr={stderr2}");
+    assert!(gov_violations(&json2).is_empty(), "json={json2}");
+    assert!(stderr2.contains("multiple distinct"), "{stderr2}");
+    assert!(stderr2.contains("built-in Config::default()"), "{stderr2}");
 }
