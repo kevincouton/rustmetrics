@@ -757,6 +757,7 @@ fn report_json_roundtrip_defaults_and_docs_fixture_valid() {
         git_commit: None,
         timings_ms: None,
         truncated: true,
+        coverage_invocations: None,
     });
     let ser = serde_json::to_string(&with_meta).unwrap();
     let back: Report = serde_json::from_str(&ser).unwrap();

@@ -24,7 +24,7 @@ use crate::reporter::markdown::MarkdownReporter;
 use crate::reporter::{human, is_supported_format, junit, reporter_for, Reporter};
 use anyhow::{Context, Result};
 use cli::ColorChoice;
-use config::ExitCodeMode;
+use config::{DiffMode, ExitCodeMode};
 use std::io::IsTerminal;
 use std::path::Path;
 
@@ -101,6 +101,21 @@ fn load_config_for_run(args: &Args, cli_mode: Option<ExitCodeMode>) -> Result<Op
         .config
         .validate()
         .map_err(|e| config_failure(&anyhow::Error::new(e), cli_mode))?;
+    if let Some(path) = &args.coverage_report {
+        let cov = &loaded.config.providers.coverage;
+        if cov.command != "cargo-llvm-cov" || cov.command_argv.is_some() {
+            let mode = cli_mode.unwrap_or(loaded.config.exit_codes.mode);
+            return Err(ExitError::config(
+                format!(
+                    "--coverage-report ({}) cannot be combined with custom [providers.coverage] command/command_argv; artifact reuse requires standard llvm-cov JSON",
+                    path.display()
+                ),
+                "unset providers.coverage.command/command_argv overrides or drop --coverage-report",
+            )
+            .with_mode(mode)
+            .into());
+        }
+    }
     if args.check_config {
         match &loaded.source {
             Some(path) => println!("{}", path.display()),
@@ -111,6 +126,14 @@ fn load_config_for_run(args: &Args, cli_mode: Option<ExitCodeMode>) -> Result<Op
     let mut effective_config = loaded.config;
     if args.partial_on_error {
         effective_config.runner.partial_on_error = true;
+    }
+    if args.diff_merge_base {
+        effective_config.diff_mode = DiffMode::MergeBase;
+    } else if let Some(mode) = args.diff_mode {
+        effective_config.diff_mode = mode;
+    }
+    if args.include_untracked {
+        effective_config.include_untracked = true;
     }
     if args.print_effective_config {
         print!("{}", effective_config.to_canonical_toml()?);

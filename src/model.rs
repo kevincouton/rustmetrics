@@ -235,6 +235,9 @@ pub struct ReportMeta {
     pub git_commit: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timings_ms: Option<TimingsMs>,
+    /// Number of coverage subprocess passes spawned by rustmetrics in this run (0 for `--coverage-report`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coverage_invocations: Option<u32>,
     pub truncated: bool,
 }
 

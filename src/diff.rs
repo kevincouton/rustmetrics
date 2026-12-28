@@ -1,5 +1,6 @@
-use crate::config::DEFAULT_TIMEOUT_SECS;
+use crate::config::{DiffMode, DEFAULT_TIMEOUT_SECS};
 use crate::model::DiffCoverage;
+pub use crate::providers::coverage::LineHitMap;
 use crate::providers::exec::{
     push_extra_args, push_unique_flag, run_command_with_timeout, CargoOptions,
 };
@@ -8,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Options for diff-coverage LCOV execution (defaults preserve historical behavior).
+/// Options for diff-coverage collection (defaults preserve historical behavior).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiffOptions {
     pub coverage_command: String,
@@ -17,6 +18,8 @@ pub struct DiffOptions {
     pub timeout_secs: u64,
     pub cargo: CargoOptions,
     pub quiet: bool,
+    pub diff_mode: DiffMode,
+    pub include_untracked: bool,
 }
 
 impl Default for DiffOptions {
@@ -28,11 +31,15 @@ impl Default for DiffOptions {
             timeout_secs: DEFAULT_TIMEOUT_SECS,
             cargo: CargoOptions::default(),
             quiet: false,
+            diff_mode: DiffMode::WorkingTree,
+            include_untracked: false,
         }
     }
 }
 
 /// Parse unified=0 git diff text into added line numbers per new-file path.
+/// Handles both `+++ b/path` and git C-quoted `+++ "b/path"` headers (`\"`, `\\`,
+/// `\n`, `\t`, `\NNN` octal escapes), skips `/dev/null` deletions, and strips `b/`.
 pub fn parse_added_lines(diff: &str) -> BTreeMap<PathBuf, BTreeSet<u64>> {
     let mut result: BTreeMap<PathBuf, BTreeSet<u64>> = BTreeMap::new();
     let mut current_file: Option<PathBuf> = None;
@@ -40,13 +47,8 @@ pub fn parse_added_lines(diff: &str) -> BTreeMap<PathBuf, BTreeSet<u64>> {
     let mut in_hunk = false;
 
     for raw in diff.lines() {
-        if let Some(rest) = raw.strip_prefix("+++ b/") {
-            current_file = Some(PathBuf::from(rest));
-            in_hunk = false;
-            continue;
-        }
-        if raw.starts_with("+++ ") {
-            current_file = None;
+        if let Some(rest) = raw.strip_prefix("+++ ") {
+            current_file = diff_new_path(rest).map(PathBuf::from);
             in_hunk = false;
             continue;
         }
@@ -71,6 +73,82 @@ pub fn parse_added_lines(diff: &str) -> BTreeMap<PathBuf, BTreeSet<u64>> {
         }
     }
     result
+}
+
+fn diff_new_path(rest: &str) -> Option<String> {
+    let rest = rest.trim_end_matches('\r');
+    if rest == "/dev/null" {
+        return None;
+    }
+    let decoded = if let Some(quoted) = rest.strip_prefix('"') {
+        unquote_git_quoted_body(quoted)?
+    } else {
+        rest.to_string()
+    };
+    if decoded == "/dev/null" {
+        return None;
+    }
+    let rel = decoded.strip_prefix("b/").unwrap_or(&decoded);
+    if rel.is_empty() {
+        None
+    } else {
+        Some(rel.to_string())
+    }
+}
+
+/// Decode the inside of a git C-style double-quoted path (after the opening `"`).
+/// Decodes escape sequences to raw bytes first (so octal UTF-8 sequences like
+/// `\303\251` become `é`), then converts to a string without ever panicking on
+/// malformed UTF-8, unknown escapes, or a trailing backslash.
+fn unquote_git_quoted_body(body: &str) -> Option<String> {
+    let mut chars = body.chars().peekable();
+    let mut bytes: Vec<u8> = Vec::new();
+    let mut closed = false;
+    while let Some(c) = chars.next() {
+        if c == '"' {
+            closed = true;
+            break;
+        }
+        if c != '\\' {
+            let mut buf = [0u8; 4];
+            bytes.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+            continue;
+        }
+        match chars.next() {
+            None => break,
+            Some('a') => bytes.push(0x07),
+            Some('b') => bytes.push(0x08),
+            Some('f') => bytes.push(0x0c),
+            Some('n') => bytes.push(b'\n'),
+            Some('r') => bytes.push(b'\r'),
+            Some('t') => bytes.push(b'\t'),
+            Some('v') => bytes.push(0x0b),
+            Some('\\') => bytes.push(b'\\'),
+            Some('"') => bytes.push(b'"'),
+            Some(first @ '0'..='7') => {
+                let mut val = first.to_digit(8).unwrap_or(0);
+                for _ in 0..2 {
+                    let Some(next) = chars.peek().and_then(|ch| ch.to_digit(8)) else {
+                        break;
+                    };
+                    val = val * 8 + next;
+                    chars.next();
+                }
+                bytes.push(val as u8);
+            }
+            Some(other) => {
+                let mut buf = [0u8; 4];
+                bytes.extend_from_slice(other.encode_utf8(&mut buf).as_bytes());
+            }
+        }
+    }
+    if !closed {
+        return None;
+    }
+    match String::from_utf8(bytes) {
+        Ok(s) => Some(s),
+        Err(err) => Some(String::from_utf8_lossy(err.as_bytes()).into_owned()),
+    }
 }
 
 fn parse_hunk_new_start(header: &str) -> Option<u64> {
@@ -103,31 +181,27 @@ pub fn parse_lcov(lcov: &str) -> BTreeMap<PathBuf, BTreeMap<u64, u64>> {
     out
 }
 
-fn find_lcov_lines<'a>(
-    lcov_map: &'a BTreeMap<PathBuf, BTreeMap<u64, u64>>,
-    relative: &Path,
-) -> Option<&'a BTreeMap<u64, u64>> {
-    lcov_map.get(relative).or_else(|| {
-        lcov_map
-            .iter()
+fn find_line_hits<'a>(map: &'a LineHitMap, relative: &Path) -> Option<&'a BTreeMap<u64, u64>> {
+    map.get(relative).or_else(|| {
+        map.iter()
             .find(|(k, _)| k.ends_with(relative))
             .map(|(_, v)| v)
     })
 }
 
-/// Compute diff coverage from unified diff text and LCOV text. Pure & unit-testable.
-pub fn compute_from_texts(base_ref: &str, diff_text: &str, lcov_text: &str) -> DiffCoverage {
-    let added = parse_added_lines(diff_text);
-    let lcov_map = parse_lcov(lcov_text);
+fn compute_from_added(
+    base_ref: &str,
+    added: &BTreeMap<PathBuf, BTreeSet<u64>>,
+    line_hits: &LineHitMap,
+) -> DiffCoverage {
     let mut changed: u64 = 0;
     let mut covered: u64 = 0;
-
-    for (file, lines) in &added {
-        let Some(line_hits) = find_lcov_lines(&lcov_map, file) else {
+    for (file, lines) in added {
+        let Some(hits_for_file) = find_line_hits(line_hits, file) else {
             continue;
         };
         for ln in lines {
-            if let Some(hits) = line_hits.get(ln) {
+            if let Some(hits) = hits_for_file.get(ln) {
                 changed += 1;
                 if *hits > 0 {
                     covered += 1;
@@ -135,7 +209,6 @@ pub fn compute_from_texts(base_ref: &str, diff_text: &str, lcov_text: &str) -> D
             }
         }
     }
-
     let line_rate = if changed == 0 {
         1.0
     } else {
@@ -147,6 +220,25 @@ pub fn compute_from_texts(base_ref: &str, diff_text: &str, lcov_text: &str) -> D
         lines_covered: covered,
         line_rate,
     }
+}
+
+/// Compute diff coverage from unified diff text and LCOV text. Pure & unit-testable.
+pub fn compute_from_texts(base_ref: &str, diff_text: &str, lcov_text: &str) -> DiffCoverage {
+    compute_from_added(
+        base_ref,
+        &parse_added_lines(diff_text),
+        &parse_lcov(lcov_text),
+    )
+}
+
+/// Compute diff coverage by intersecting added/untracked line numbers with per-line
+/// hit counts (from full JSON segments or an LCOV tracefile). Pure & unit-testable.
+pub fn compute_from_line_hits(
+    base_ref: &str,
+    added: &BTreeMap<PathBuf, BTreeSet<u64>>,
+    line_hits: &LineHitMap,
+) -> DiffCoverage {
+    compute_from_added(base_ref, added, line_hits)
 }
 
 fn ref_exists(crate_root: &Path, git_ref: &str) -> bool {
@@ -180,7 +272,7 @@ pub fn resolve_base_ref(crate_root: &Path, configured: Option<&str>) -> String {
     }
 }
 
-/// Build the LCOV coverage command used by diff coverage (public for inspection/tests).
+/// Build the LCOV coverage command used for standalone diff coverage (public for inspection/tests).
 pub fn diff_coverage_command(options: &DiffOptions) -> Command {
     let (program, mut args, is_cargo) = match &options.command_argv {
         Some(argv) => {
@@ -207,6 +299,150 @@ pub fn diff_coverage_command(options: &DiffOptions) -> Command {
     cmd
 }
 
+fn git_command(crate_root: &Path, args: &[&str]) -> Command {
+    let mut cmd = Command::new("git");
+    cmd.args(args).current_dir(crate_root);
+    crate::providers::sanitize_nested_coverage_env(&mut cmd);
+    cmd
+}
+
+fn base_commit_sha(crate_root: &Path, base_ref: &str) -> Result<String> {
+    let rev_spec = format!("{base_ref}^{{commit}}");
+    let out = git_command(
+        crate_root,
+        &["rev-parse", "--verify", "--quiet", rev_spec.as_str()],
+    )
+    .output()
+    .context("failed to run git rev-parse for diff coverage")?;
+    if !out.status.success() {
+        anyhow::bail!(
+            "git diff against '{base_ref}' failed: git rev-parse --verify '{base_ref}' could not resolve commit"
+        );
+    }
+    let sha = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if sha.is_empty() {
+        anyhow::bail!(
+            "git diff against '{base_ref}' failed: git rev-parse returned empty commit sha"
+        );
+    }
+    Ok(sha)
+}
+
+fn diff_target_commit(crate_root: &Path, base_ref: &str, mode: DiffMode) -> Result<String> {
+    let base_sha = base_commit_sha(crate_root, base_ref)?;
+    if mode == DiffMode::WorkingTree {
+        return Ok(base_sha);
+    }
+    let out = git_command(crate_root, &["merge-base", base_sha.as_str(), "HEAD"])
+        .output()
+        .context("failed to run git merge-base for diff coverage")?;
+    if !out.status.success() {
+        anyhow::bail!(
+            "git diff against '{base_ref}' failed: git merge-base failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+    }
+    let sha = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if sha.is_empty() {
+        anyhow::bail!("git diff against '{base_ref}' failed: git merge-base returned empty sha");
+    }
+    Ok(sha)
+}
+
+fn untracked_added_lines(crate_root: &Path) -> Result<BTreeMap<PathBuf, BTreeSet<u64>>> {
+    let out = git_command(
+        crate_root,
+        &[
+            "ls-files",
+            "--others",
+            "--exclude-standard",
+            "-z",
+            "--",
+            "*.rs",
+        ],
+    )
+    .output()
+    .context("failed to run git ls-files for untracked diff lines")?;
+    if !out.status.success() {
+        anyhow::bail!(
+            "git ls-files for untracked files failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+    }
+    let mut out_map: BTreeMap<PathBuf, BTreeSet<u64>> = BTreeMap::new();
+    for raw_path in out.stdout.split(|b| *b == 0).filter(|s| !s.is_empty()) {
+        let rel = PathBuf::from(String::from_utf8_lossy(raw_path).into_owned());
+        let Ok(bytes) = std::fs::read(crate_root.join(&rel)) else {
+            continue;
+        };
+        let count = file_line_count(&bytes);
+        if count > 0 {
+            out_map.entry(rel).or_default().extend(1..=count);
+        }
+    }
+    Ok(out_map)
+}
+
+fn file_line_count(bytes: &[u8]) -> u64 {
+    let newlines = bytes.iter().filter(|&&b| b == b'\n').count() as u64;
+    newlines + u64::from(!bytes.is_empty() && !bytes.ends_with(b"\n"))
+}
+
+/// Collect added line numbers per `.rs` file for `diff_mode`, optionally merging untracked
+/// `.rs` files (lines `1..=N` still intersected with executable line hits by the caller).
+///
+/// Merge-base subtlety: `git diff` hunk `+start,count` numbers refer to the working tree
+/// file, and `cargo llvm-cov` measures the working tree file. Diffing `<merge_base_sha>`
+/// against the working tree (`git diff <merge_base_sha>` — NOT `<base>...HEAD`) maps every
+/// `+` line number directly to the working tree file AND includes uncommitted working-tree
+/// edits, whereas `<base>...HEAD` diffs committed `HEAD` only and can shift line numbers
+/// relative to working-tree coverage.
+pub fn collect_added_lines(
+    crate_root: &Path,
+    base_ref: &str,
+    options: &DiffOptions,
+) -> Result<BTreeMap<PathBuf, BTreeSet<u64>>> {
+    let target_commit = diff_target_commit(crate_root, base_ref, options.diff_mode)?;
+    let diff_out = git_command(
+        crate_root,
+        &[
+            "-c",
+            "core.quotePath=false",
+            "diff",
+            "--unified=0",
+            target_commit.as_str(),
+            "--",
+            "*.rs",
+        ],
+    )
+    .output()
+    .context("failed to run git diff for diff coverage")?;
+    if !diff_out.status.success() {
+        anyhow::bail!(
+            "git diff against '{base_ref}' failed: {}",
+            String::from_utf8_lossy(&diff_out.stderr).trim()
+        );
+    }
+    let mut added = parse_added_lines(&String::from_utf8_lossy(&diff_out.stdout));
+    if options.include_untracked {
+        for (file, lines) in untracked_added_lines(crate_root)? {
+            added.entry(file).or_default().extend(lines);
+        }
+    }
+    Ok(added)
+}
+
+fn emit_diff_progress(result: &DiffCoverage, quiet: bool) {
+    if !quiet {
+        eprintln!(
+            "diff_coverage: {:.1}% of {} changed executable lines covered (base {})",
+            result.line_rate * 100.0,
+            result.lines_changed,
+            result.base_ref
+        );
+    }
+}
+
 pub fn collect(crate_root: &Path, base_ref: &str, coverage_command: &str) -> Result<DiffCoverage> {
     collect_with_quiet(crate_root, base_ref, coverage_command, false)
 }
@@ -226,34 +462,29 @@ pub fn collect_with_quiet(
     collect_with_options(crate_root, base_ref, &options)
 }
 
+/// Compute diff coverage using already-collected line hit counts — runs git diff only,
+/// NEVER spawns a `cargo llvm-cov` subprocess (single-pass coverage sharing).
+pub fn collect_from_line_hits(
+    crate_root: &Path,
+    base_ref: &str,
+    line_hits: &LineHitMap,
+    options: &DiffOptions,
+) -> Result<DiffCoverage> {
+    let added = collect_added_lines(crate_root, base_ref, options)?;
+    let result = compute_from_line_hits(base_ref, &added, line_hits);
+    emit_diff_progress(&result, options.quiet);
+    Ok(result)
+}
+
+/// Standalone diff coverage with its own `cargo llvm-cov --lcov` run. Used only when
+/// whole-crate coverage is disabled (`--no-coverage`) or a custom live coverage command
+/// returns no segment data; normal coverage+diff runs share one pass via `collect_from_line_hits`.
 pub fn collect_with_options(
     crate_root: &Path,
     base_ref: &str,
     options: &DiffOptions,
 ) -> Result<DiffCoverage> {
-    let mut git_cmd = Command::new("git");
-    git_cmd
-        .args([
-            "-c",
-            "core.quotePath=false",
-            "diff",
-            "--unified=0",
-            base_ref,
-            "--",
-            "*.rs",
-        ])
-        .current_dir(crate_root);
-    crate::providers::sanitize_nested_coverage_env(&mut git_cmd);
-    let diff_out = git_cmd
-        .output()
-        .context("failed to run git diff for diff coverage")?;
-    if !diff_out.status.success() {
-        anyhow::bail!(
-            "git diff against '{base_ref}' failed: {}",
-            String::from_utf8_lossy(&diff_out.stderr).trim()
-        );
-    }
-
+    let added = collect_added_lines(crate_root, base_ref, options)?;
     let mut cov_cmd = diff_coverage_command(options);
     cov_cmd.current_dir(crate_root);
     let cov_out = run_command_with_timeout(
@@ -272,16 +503,54 @@ pub fn collect_with_options(
                 .collect::<String>()
         );
     }
+    let lcov_map = parse_lcov(&String::from_utf8_lossy(&cov_out.stdout));
+    let result = compute_from_added(base_ref, &added, &lcov_map);
+    emit_diff_progress(&result, options.quiet);
+    Ok(result)
+}
 
-    let diff_text = String::from_utf8_lossy(&diff_out.stdout);
-    let lcov_text = String::from_utf8_lossy(&cov_out.stdout);
-    let result = compute_from_texts(base_ref, &diff_text, &lcov_text);
-    if !options.quiet {
-        eprintln!(
-            "diff_coverage: {:.1}% of {} changed executable lines covered (base {base_ref})",
-            result.line_rate * 100.0,
-            result.lines_changed
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unquotes_git_c_style_paths_with_spaces_quotes_octals_and_escapes() {
+        let diff = concat!(
+            "--- /dev/null\n+++ \"b/src/my file.rs\"\n@@ -0,0 +1,2 @@\n+a\n+b\n",
+            "+++ \"b/src/a\\\"b\\\\c.rs\"\n@@ -0,0 +1,1 @@\n+x\n",
+            "+++ \"b/src/caf\\303\\251.rs\"\n@@ -0,0 +1,1 @@\n+y\n",
+            "+++ \"b/src/new\\nline\\012x\\t\\y.rs\"\n@@ -0,0 +1,1 @@\n+z\n",
+            "--- a/src/gone.rs\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\n",
+            "+++ b/src/unquoted space.rs\n@@ -0,0 +1,1 @@\n+u\n",
+            "+++ \"b/src/unclosed\\\"\n@@ -0,0 +1,1 @@\n+q\n",
+            "+++ \"b/src/trailingbackslash\\\\\" \n"
+        );
+        let added = parse_added_lines(diff);
+        assert_eq!(
+            added.get(Path::new("src/my file.rs")).map(|s| s.len()),
+            Some(2)
+        );
+        assert!(added.contains_key(Path::new("src/a\"b\\c.rs")));
+        assert!(added.contains_key(Path::new("src/café.rs")));
+        assert!(added.contains_key(Path::new("src/unquoted space.rs")));
+        assert!(!added.contains_key(Path::new("/dev/null")));
+        // Escaped newline/tab bytes and unknown escape never panic; path decoded or safely skipped.
+        assert!(added.keys().all(|p| !p.to_string_lossy().is_empty()));
+        let newline_paths: Vec<_> = added
+            .keys()
+            .filter(|p| p.to_string_lossy().contains("new\nline"))
+            .collect();
+        assert_eq!(
+            newline_paths.len(),
+            1,
+            "decoded \\n and \\012 paths: {added:?}"
         );
     }
-    Ok(result)
+
+    #[test]
+    fn unquote_never_panics_on_invalid_utf8_octal_or_trailing_backslash() {
+        let diff = "+++ \"b/src/bad\\377\\000\\777\\\"\n@@ -0,0 +1,1 @@\n+x\n+++ \"b/src/dangling\\\n@@ -0,0 +1,1 @@\n+y\n";
+        let added = parse_added_lines(diff);
+        assert!(added.len() <= 2);
+    }
 }

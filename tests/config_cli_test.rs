@@ -234,7 +234,12 @@ fn print_effective_config_round_trips_and_is_canonical() {
     let parsed: Config = toml::from_str(&text).expect("stdout must parse via toml::from_str");
     let expected = Config::load(Some(&cfg_path)).unwrap();
     assert_eq!(parsed, expected);
-    assert!(text.starts_with("strict_config = true\n"), "{text}");
+    assert!(
+        text.starts_with(
+            "diff_mode = \"working-tree\"\ninclude_untracked = false\nstrict_config = true\n"
+        ),
+        "{text}"
+    );
 
     let out2 = bin()
         .args(["--print-effective-config", "--config"])

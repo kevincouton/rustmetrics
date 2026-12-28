@@ -1,4 +1,4 @@
-use crate::config::ExitCodeMode;
+use crate::config::{DiffMode, ExitCodeMode};
 use clap::{Parser, ValueEnum};
 use std::path::PathBuf;
 
@@ -107,6 +107,26 @@ pub struct Args {
     #[arg(long, value_name = "REF")]
     pub diff_base: Option<String>,
 
+    /// Diff working tree against `git merge-base <base> HEAD` instead of two-dot `<base>` diff.
+    #[arg(long, conflicts_with = "diff_mode")]
+    pub diff_merge_base: bool,
+
+    /// Diff base semantics: working-tree (two-dot `<base>`) or merge-base (`git merge-base <base> HEAD`).
+    #[arg(long, value_enum, value_name = "MODE")]
+    pub diff_mode: Option<DiffMode>,
+
+    /// Include untracked non-ignored `.rs` files (intersected with executable line hits).
+    #[arg(long)]
+    pub include_untracked: bool,
+
+    /// Load precomputed llvm-cov full JSON instead of spawning coverage subprocess (LCOV not accepted).
+    #[arg(long, value_name = "PATH")]
+    pub coverage_report: Option<PathBuf>,
+
+    /// Save raw llvm-cov JSON from the coverage subprocess to target/rustmetrics-coverage/llvm-cov.json.
+    #[arg(long)]
+    pub keep_coverage_artifacts: bool,
+
     /// Reject unknown TOML keys (defaults to true; --strict-config=false opts out).
     #[arg(long, num_args = 0..=1, default_missing_value = "true", value_name = "BOOL")]
     pub strict_config: Option<bool>,
@@ -210,6 +230,38 @@ mod tests {
         let q = Args::try_parse_from(["rustmetrics", "-q", "--max-rows", "2"]).unwrap();
         assert!(q.quiet);
         assert_eq!(q.max_rows, Some(2));
+    }
+
+    #[test]
+    fn diff_and_coverage_report_flags_parse_and_conflict() {
+        let a = Args::try_parse_from([
+            "rustmetrics",
+            "--diff-merge-base",
+            "--include-untracked",
+            "--keep-coverage-artifacts",
+        ])
+        .unwrap();
+        assert!(a.diff_merge_base && a.include_untracked && a.keep_coverage_artifacts);
+        assert!(a.diff_mode.is_none());
+
+        let b = Args::try_parse_from([
+            "rustmetrics",
+            "--diff-mode",
+            "working-tree",
+            "--coverage-report",
+            "cov.json",
+        ])
+        .unwrap();
+        assert_eq!(b.diff_mode, Some(DiffMode::WorkingTree));
+        assert_eq!(b.coverage_report.as_deref(), Some(Path::new("cov.json")));
+
+        assert!(Args::try_parse_from([
+            "rustmetrics",
+            "--diff-merge-base",
+            "--diff-mode",
+            "merge-base",
+        ])
+        .is_err());
     }
 
     #[test]

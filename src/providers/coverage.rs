@@ -8,6 +8,11 @@ use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
+
+/// Per-file map of LLVM file-level line execution counts (`line -> hit count`).
+pub type LineHitMap = BTreeMap<PathBuf, BTreeMap<u64, u64>>;
 
 pub struct CoverageProvider {
     command: String,
@@ -19,6 +24,9 @@ pub struct CoverageProvider {
     per_file: bool,
     uncovered_lines: bool,
     quiet: bool,
+    report_path: Option<PathBuf>,
+    keep_artifacts: bool,
+    invocations: Arc<AtomicU32>,
 }
 
 impl CoverageProvider {
@@ -37,6 +45,9 @@ impl CoverageProvider {
             per_file: false,
             uncovered_lines: false,
             quiet: false,
+            report_path: None,
+            keep_artifacts: false,
+            invocations: Arc::new(AtomicU32::new(0)),
         }
     }
 
@@ -78,12 +89,25 @@ impl CoverageProvider {
         self
     }
 
-    /// Default llvm-cov arguments (`--summary-only` omitted when per-file mode is on).
-    fn summary_args(&self, branch: bool) -> Vec<&'static str> {
+    pub fn with_report_path(mut self, report_path: Option<PathBuf>) -> Self {
+        self.report_path = report_path;
+        self
+    }
+
+    pub fn with_keep_artifacts(mut self, keep: bool) -> Self {
+        self.keep_artifacts = keep;
+        self
+    }
+
+    pub fn with_invocation_counter(mut self, counter: Arc<AtomicU32>) -> Self {
+        self.invocations = counter;
+        self
+    }
+
+    /// Default llvm-cov arguments: always full `--json` (never `--summary-only`) so one
+    /// test-execution pass supplies `totals` summary, per-file rows, and segment line hits.
+    fn json_args(&self, branch: bool) -> Vec<&'static str> {
         let mut args = vec!["llvm-cov", "--json"];
-        if !self.per_file {
-            args.push("--summary-only");
-        }
         if branch {
             args.push("--branch");
         }
@@ -107,11 +131,11 @@ impl CoverageProvider {
         }
     }
 
-    /// Build the exact `Command` used for summary coverage (public for inspection/tests).
+    /// Build the exact `Command` used for full-JSON coverage (public for inspection/tests).
     pub fn command_for(&self, crate_root: &Path, branch: bool) -> Command {
         let (program, mut args) = self.program_and_prefix();
         let is_cargo = self.is_cargo_llvm_cov();
-        for flag in self.summary_args(branch).into_iter().skip(1) {
+        for flag in self.json_args(branch).into_iter().skip(1) {
             push_unique_flag(&mut args, flag);
         }
         if is_cargo {
@@ -150,22 +174,116 @@ impl CoverageProvider {
         text: &str,
         crate_root: &Path,
     ) -> Result<(CoverageSummary, Vec<FileCoverage>), MetricError> {
+        let (summary, files, _) = self.parse_full_parts(text, crate_root)?;
+        Ok((summary, files))
+    }
+
+    /// Parse `totals` summary, per-file rows, and per-line segment hit counts from one payload.
+    ///
+    /// Relationship between `summary` and `line_hits`: `summary.lines_covered`/`lines_total`
+    /// come from llvm-cov's `totals.lines` (sum of per-function `LineCoverage` records), while
+    /// `line_hits` is LLVM's whole-file line table from `segments` (identical to LCOV `DA`
+    /// records). Because per-function summary counts can double-count shared lines and count
+    /// zero-count sub-expressions on executed lines, `lines_total - lines_covered` can exceed
+    /// the number of 0-hit whole lines in `line_hits`. Diff coverage intersects added lines
+    /// with `line_hits` (so only executable lines count), matching LCOV `DA` semantics.
+    fn parse_full_parts(
+        &self,
+        text: &str,
+        crate_root: &Path,
+    ) -> Result<(CoverageSummary, Vec<FileCoverage>, Option<LineHitMap>), MetricError> {
         let data = first_data(text)?;
         let summary = Self::summary_from_totals(&data.totals);
         let mut by_file: BTreeMap<String, FileCoverage> = BTreeMap::new();
+        let mut hits: LineHitMap = BTreeMap::new();
+        let mut has_segments = false;
         for raw_file in &data.files {
-            if let Some(fc) = file_coverage_from_json(raw_file, crate_root) {
-                by_file
-                    .entry(fc.file.to_string_lossy().into_owned())
-                    .and_modify(|existing| {
-                        if fc.uncovered_lines.len() > existing.uncovered_lines.len() {
-                            existing.uncovered_lines.clone_from(&fc.uncovered_lines);
-                        }
-                    })
-                    .or_insert(fc);
+            let Some(rel) = relative_posix_path(Path::new(&raw_file.filename), crate_root) else {
+                continue;
+            };
+            if rel.is_empty() {
+                continue;
             }
+            let fc_file = PathBuf::from(&rel);
+            let (line_counts, uncovered_lines) = line_counts_from_segments(&raw_file.segments);
+            if !raw_file.segments.is_empty() {
+                has_segments = true;
+                hits.entry(fc_file.clone())
+                    .or_insert_with(|| line_counts.clone());
+            }
+            let (lines_covered, lines_total, line_rate) = match &raw_file.summary {
+                Some(s) => (
+                    s.lines.covered,
+                    s.lines.count,
+                    if s.lines.count == 0 {
+                        1.0
+                    } else {
+                        s.lines.percent / 100.0
+                    },
+                ),
+                None => {
+                    let total = line_counts.len() as u64;
+                    let covered = total.saturating_sub(uncovered_lines.len() as u64);
+                    let rate = if total == 0 {
+                        1.0
+                    } else {
+                        covered as f64 / total as f64
+                    };
+                    (covered, total, rate)
+                }
+            };
+            let fc = FileCoverage {
+                file: fc_file,
+                lines_covered,
+                lines_total,
+                line_rate,
+                uncovered_lines,
+            };
+            by_file
+                .entry(rel)
+                .and_modify(|existing| {
+                    if fc.uncovered_lines.len() > existing.uncovered_lines.len() {
+                        existing.uncovered_lines.clone_from(&fc.uncovered_lines);
+                    }
+                })
+                .or_insert(fc);
         }
-        Ok((summary, by_file.into_values().collect()))
+        let line_hits = has_segments.then_some(hits);
+        Ok((summary, by_file.into_values().collect(), line_hits))
+    }
+
+    /// Load a precomputed full llvm-cov JSON artifact (used by `--coverage-report`).
+    /// Returns `Err(MetricError)` on unreadable file or invalid/summary-less JSON; `line_hits`
+    /// is `None` when the JSON is summary-only (lacks non-empty `segments`).
+    pub fn load_report_file(
+        path: &Path,
+        crate_root: &Path,
+    ) -> Result<(CoverageSummary, Vec<FileCoverage>, Option<LineHitMap>), MetricError> {
+        let text = std::fs::read_to_string(path).map_err(|e| MetricError::CommandFailed {
+            command: path.display().to_string(),
+            source: std::io::Error::new(
+                e.kind(),
+                format!("cannot read --coverage-report {}: {e}", path.display()),
+            ),
+        })?;
+        let provider = Self::new("cargo-llvm-cov".to_string());
+        provider
+            .parse_full_parts(&text, crate_root)
+            .map_err(|e| match e {
+                MetricError::ParseError { source, .. } => MetricError::ParseError {
+                    provider: "coverage".to_string(),
+                    source: source.context(format!("in --coverage-report {}", path.display())),
+                },
+                other => other,
+            })
+    }
+
+    /// Extract per-line segment hit counts from a precomputed artifact (`None` if summary-only).
+    pub fn line_hits_from_report(
+        path: &Path,
+        crate_root: &Path,
+    ) -> Result<Option<LineHitMap>, MetricError> {
+        Ok(Self::load_report_file(path, crate_root)?.2)
     }
 
     fn summary_from_totals(totals: &LlvmCovTotals) -> CoverageSummary {
@@ -188,42 +306,6 @@ impl CoverageProvider {
             lines_total: lines.count,
         }
     }
-}
-
-fn file_coverage_from_json(raw: &LlvmCovFile, crate_root: &Path) -> Option<FileCoverage> {
-    let rel = relative_posix_path(Path::new(&raw.filename), crate_root)?;
-    if rel.is_empty() {
-        return None;
-    }
-    let (line_counts, uncovered_lines) = line_counts_from_segments(&raw.segments);
-    let (lines_covered, lines_total, line_rate) = match &raw.summary {
-        Some(s) => (
-            s.lines.covered,
-            s.lines.count,
-            if s.lines.count == 0 {
-                1.0
-            } else {
-                s.lines.percent / 100.0
-            },
-        ),
-        None => {
-            let total = line_counts.len() as u64;
-            let covered = total.saturating_sub(uncovered_lines.len() as u64);
-            let rate = if total == 0 {
-                1.0
-            } else {
-                covered as f64 / total as f64
-            };
-            (covered, total, rate)
-        }
-    };
-    Some(FileCoverage {
-        file: PathBuf::from(rel),
-        lines_covered,
-        lines_total,
-        line_rate,
-        uncovered_lines,
-    })
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -282,7 +364,7 @@ impl Segment {
 /// 0-count mapped lines. We report LLVM's file-level line table (identical to LCOV
 /// `DA==0`); when a file has `lines_covered < lines_total` and no whole-line ranges,
 /// reporters explicitly label it `ranges unavailable`.
-fn line_counts_from_segments(
+pub(crate) fn line_counts_from_segments(
     segments: &[Vec<serde_json::Value>],
 ) -> (BTreeMap<u64, u64>, Vec<u64>) {
     let mut segs: Vec<Segment> = segments
@@ -408,6 +490,37 @@ impl MetricProvider for CoverageProvider {
     }
 
     fn collect(&self, crate_root: &Path) -> Result<ProviderOutput, MetricError> {
+        if let Some(path) = &self.report_path {
+            return self.collect_from_report(path, crate_root);
+        }
+        self.collect_live(crate_root)
+    }
+}
+
+impl CoverageProvider {
+    fn collect_from_report(
+        &self,
+        path: &Path,
+        crate_root: &Path,
+    ) -> Result<ProviderOutput, MetricError> {
+        let (summary, mut files, line_hits) = Self::load_report_file(path, crate_root)?;
+        if self.per_file && !self.uncovered_lines {
+            for file in &mut files {
+                file.uncovered_lines.clear();
+            }
+        }
+        self.emit_progress(&summary, self.per_file.then_some(files.len()));
+        Ok(ProviderOutput::CoverageDetailed {
+            summary,
+            files: self.per_file.then_some(files),
+            line_hits,
+        })
+    }
+
+    fn collect_live(&self, crate_root: &Path) -> Result<ProviderOutput, MetricError> {
+        // One logical coverage pass: the branch-nightly fallback retries rustc flag
+        // validation before tests execute, so test binaries never run twice.
+        self.invocations.fetch_add(1, Ordering::Relaxed);
         let mut output = self.run_summary(crate_root, self.branch)?;
         if self.is_cargo_llvm_cov()
             && self.branch
@@ -421,7 +534,6 @@ impl MetricProvider for CoverageProvider {
             }
             output = self.run_summary(crate_root, false)?;
         }
-
         if !output.status.success() {
             return Err(MetricError::CommandExit {
                 command: self.command.clone(),
@@ -429,29 +541,37 @@ impl MetricProvider for CoverageProvider {
                 stderr: String::from_utf8_lossy(&output.stderr).to_string(),
             });
         }
-
         let stdout = String::from_utf8_lossy(&output.stdout);
-        if self.per_file {
-            let (summary, mut files) = self.parse_full_json(&stdout, crate_root)?;
-            if !self.uncovered_lines {
-                for file in &mut files {
-                    file.uncovered_lines.clear();
-                }
-            }
-            if !self.quiet {
-                eprintln!(
-                    "coverage: {:.1}% lines covered ({} / {} lines; {} files)",
-                    summary.line_rate * 100.0,
-                    summary.lines_covered,
-                    summary.lines_total,
-                    files.len()
-                );
-            }
-            return Ok(ProviderOutput::CoverageWithFiles(summary, files));
+        if self.keep_artifacts {
+            write_artifact(crate_root, output.stdout.as_slice())?;
         }
+        let (summary, mut files, line_hits) = self.parse_full_parts(&stdout, crate_root)?;
+        if self.per_file && !self.uncovered_lines {
+            for file in &mut files {
+                file.uncovered_lines.clear();
+            }
+        }
+        self.emit_progress(&summary, self.per_file.then_some(files.len()));
+        Ok(ProviderOutput::CoverageDetailed {
+            summary,
+            files: self.per_file.then_some(files),
+            line_hits,
+        })
+    }
 
-        let summary = self.parse_json(&stdout)?;
-        if !self.quiet {
+    fn emit_progress(&self, summary: &CoverageSummary, file_count: Option<usize>) {
+        if self.quiet {
+            return;
+        }
+        if let Some(count) = file_count {
+            eprintln!(
+                "coverage: {:.1}% lines covered ({} / {} lines; {} files)",
+                summary.line_rate * 100.0,
+                summary.lines_covered,
+                summary.lines_total,
+                count
+            );
+        } else {
             eprintln!(
                 "coverage: {:.1}% lines covered ({} / {})",
                 summary.line_rate * 100.0,
@@ -459,7 +579,24 @@ impl MetricProvider for CoverageProvider {
                 summary.lines_total
             );
         }
-        Ok(ProviderOutput::Coverage(summary))
+    }
+}
+
+fn write_artifact(crate_root: &Path, json: &[u8]) -> Result<PathBuf, MetricError> {
+    let dir = crate_root.join("target/rustmetrics-coverage");
+    std::fs::create_dir_all(&dir).map_err(|e| artifact_io_error(&dir, e))?;
+    let path = dir.join("llvm-cov.json");
+    std::fs::write(&path, json).map_err(|e| artifact_io_error(&path, e))?;
+    Ok(path)
+}
+
+fn artifact_io_error(path: &Path, e: std::io::Error) -> MetricError {
+    MetricError::CommandFailed {
+        command: path.display().to_string(),
+        source: std::io::Error::new(
+            e.kind(),
+            format!("cannot write coverage artifact {}: {e}", path.display()),
+        ),
     }
 }
 
@@ -477,19 +614,19 @@ mod tests {
     fn summary_args_pass_branch_once_when_enabled() {
         let enabled = CoverageProvider::with_branch("cargo-llvm-cov".to_string(), true);
         assert_eq!(
-            enabled.summary_args(enabled.branch),
-            vec!["llvm-cov", "--json", "--summary-only", "--branch"]
+            enabled.json_args(enabled.branch),
+            vec!["llvm-cov", "--json", "--branch"]
         );
         let disabled = CoverageProvider::with_branch("cargo-llvm-cov".to_string(), false);
-        assert!(!disabled.summary_args(disabled.branch).contains(&"--branch"));
+        assert!(!disabled.json_args(disabled.branch).contains(&"--branch"));
     }
 
     #[test]
-    fn per_file_drops_summary_only_and_uncovered_implies_per_file() {
+    fn default_json_never_requests_summary_only_and_uncovered_implies_per_file() {
         let provider = CoverageProvider::with_branch("cargo-llvm-cov".to_string(), true)
             .with_per_file(true, false);
         assert_eq!(
-            provider.summary_args(true),
+            provider.json_args(true),
             vec!["llvm-cov", "--json", "--branch"]
         );
         let implied = CoverageProvider::with_branch("cargo-llvm-cov".to_string(), false)

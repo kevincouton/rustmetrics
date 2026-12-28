@@ -28,6 +28,21 @@ pub enum ExitCodeMode {
     Legacy,
 }
 
+/// Base semantics for diff coverage (`git diff <base>` vs `merge-base` commit).
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema, clap::ValueEnum,
+)]
+#[serde(rename_all = "kebab-case")]
+pub enum DiffMode {
+    /// Two-dot `git diff <base>` comparing `<base>` commit to the working tree (default).
+    #[default]
+    #[value(name = "working-tree")]
+    WorkingTree,
+    /// `git diff <merge-base-sha>` where `<merge-base-sha>` is `git merge-base <base> HEAD`.
+    #[value(name = "merge-base")]
+    MergeBase,
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 #[schemars(deny_unknown_fields)]
@@ -47,7 +62,7 @@ pub struct CoverageProviderConfig {
     /// Structured argv replacing program + `cargo llvm-cov` prefix (mutually exclusive with non-default `command`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command_argv: Option<Vec<String>>,
-    /// Extra discrete argv elements appended last (never shell-split).
+    /// Extra discrete argv elements appended before `--` (never shell-split; a literal `"--"` starts verbatim test-runner args after `--`).
     #[serde(default)]
     pub extra_args: Vec<String>,
     /// Per-provider command timeout in seconds; `0` disables the timeout.
@@ -115,7 +130,8 @@ pub struct CargoConfig {
     pub offline: bool,
     /// Pass `--frozen` to `cargo llvm-cov` / `cargo check` and set `CARGO_NET_OFFLINE=true` (supersedes `offline`).
     pub frozen: bool,
-    /// Extra discrete flags passed to `cargo llvm-cov` / `cargo check` after rustmetrics flags (never after `--`).
+    /// Extra discrete flags passed to `cargo llvm-cov` / `cargo check` after rustmetrics flags
+    /// (before `--` by default; a literal `"--"` starts verbatim test-runner args after `--`).
     pub extra_args: Vec<String>,
 }
 
@@ -256,6 +272,10 @@ pub struct Config {
     #[serde(default = "default_strict_config")]
     pub strict_config: bool,
     pub diff_base: Option<String>,
+    #[serde(default)]
+    pub diff_mode: DiffMode,
+    #[serde(default)]
+    pub include_untracked: bool,
     pub providers: ProvidersConfig,
     pub thresholds: Thresholds,
     pub exit_codes: ExitCodesConfig,
@@ -268,6 +288,8 @@ impl Default for Config {
         Self {
             strict_config: true,
             diff_base: None,
+            diff_mode: DiffMode::default(),
+            include_untracked: false,
             providers: ProvidersConfig::default(),
             thresholds: Thresholds::default(),
             exit_codes: ExitCodesConfig::default(),
@@ -546,5 +568,43 @@ mod per_file_config_tests {
         assert!(config_schema_json()
             .unwrap()
             .contains("min_lines_for_lowest"));
+    }
+
+    #[test]
+    fn diff_mode_and_include_untracked_defaults_toml_schema_and_round_trip() {
+        let default = Config::from_toml_str("").unwrap();
+        assert_eq!(default.diff_mode, DiffMode::WorkingTree);
+        assert!(!default.include_untracked);
+
+        let parsed =
+            Config::from_toml_str("diff_mode = \"merge-base\"\ninclude_untracked = true\n")
+                .unwrap();
+        assert_eq!(parsed.diff_mode, DiffMode::MergeBase);
+        assert!(parsed.include_untracked);
+
+        let toml_text = parsed.to_canonical_toml().unwrap();
+        assert_eq!(Config::from_toml_str(&toml_text).unwrap(), parsed);
+
+        let schema: serde_json::Value =
+            serde_json::from_str(&config_schema_json().unwrap()).unwrap();
+        let required: Vec<&str> = schema["required"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+            .collect();
+        assert!(!required.contains(&"diff_mode"));
+        assert!(!required.contains(&"include_untracked"));
+        let values: Vec<&str> = schema["$defs"]["DiffMode"]["oneOf"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v["const"].as_str())
+            .collect();
+        assert_eq!(values, ["working-tree", "merge-base"]);
+
+        let misplaced = Config::from_toml_str("[providers]\ninclude_untracked = true\n")
+            .expect_err("top-level key under [providers] rejected");
+        assert!(format!("{misplaced:#}").contains("above"));
     }
 }

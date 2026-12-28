@@ -78,19 +78,86 @@ pub fn push_unique_flag(args: &mut Vec<String>, flag: &str) {
 /// Append discrete argv items before any positional `--` separator (never shell-split).
 /// Rustmetrics-owned singleton flags already present before `--` are skipped; value-bearing
 /// repeatable flags (`--features`, `--exclude`, etc.) are never deduplicated.
+///
+/// If `extra` contains a literal `"--"`, items before the first `"--"` follow the rule above,
+/// while ALL items after the first `"--"` are appended verbatim at the very end of `args`
+/// (no singleton dedup, no reordering). A single `--` separator is added at the boundary
+/// only if `args` does not already contain one.
 pub fn push_extra_args(args: &mut Vec<String>, extra: &[String]) {
-    for item in extra {
+    let dd_pos = extra.iter().position(|item| item == "--");
+    let pre_end = dd_pos.unwrap_or(extra.len());
+    for item in &extra[..pre_end] {
         let dup_singleton = RUSTMETRICS_SINGLETON_FLAGS.contains(&item.as_str())
             && has_flag_before_separator(args, item);
         if !dup_singleton {
             push_before_separator(args, [item.clone()]);
         }
     }
+    if let Some(pos) = dd_pos {
+        if !args.iter().any(|item| item == "--") {
+            args.push("--".to_string());
+        }
+        args.extend(extra[pos + 1..].iter().cloned());
+    }
 }
 
 fn has_flag_before_separator(args: &[String], flag: &str) -> bool {
     let end = args.iter().position(|a| a == "--").unwrap_or(args.len());
     args[..end].iter().any(|a| a == flag)
+}
+
+#[cfg(test)]
+mod extra_args_tests {
+    use super::*;
+
+    fn strings(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| (*s).to_string()).collect()
+    }
+
+    #[test]
+    fn extra_args_literal_double_dash_appends_runner_args_verbatim() {
+        let mut args = strings(&["llvm-cov", "--json"]);
+        push_extra_args(
+            &mut args,
+            &strings(&["--features", "foo", "--", "--nocapture", "--test-threads=1"]),
+        );
+        assert_eq!(
+            args,
+            strings(&[
+                "llvm-cov",
+                "--json",
+                "--features",
+                "foo",
+                "--",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+        );
+    }
+
+    #[test]
+    fn extra_args_after_double_dash_bypass_singleton_dedup_and_preserve_existing_dd() {
+        let mut args = strings(&["llvm-cov", "--json", "--", "--test-threads=2"]);
+        push_extra_args(
+            &mut args,
+            &strings(&["--json", "--", "--json", "--nocapture"]),
+        );
+        assert_eq!(
+            args,
+            strings(&[
+                "llvm-cov",
+                "--json",
+                "--",
+                "--test-threads=2",
+                "--json",
+                "--nocapture",
+            ])
+        );
+
+        let mut pre = strings(&["llvm-cov", "--json"]);
+        push_extra_args(&mut pre, &strings(&["--", "--json"]));
+        assert_eq!(pre, strings(&["llvm-cov", "--json", "--", "--json"]));
+    }
 }
 
 fn push_before_separator(args: &mut Vec<String>, items: impl IntoIterator<Item = String>) {
