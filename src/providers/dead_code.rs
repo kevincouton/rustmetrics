@@ -1,7 +1,7 @@
 use crate::config::DEFAULT_TIMEOUT_SECS;
 use crate::model::DeadCodeItem;
 use crate::providers::exec::{
-    push_extra_args, push_unique_flag, run_command_with_timeout, CargoOptions,
+    apply_jobs_env, push_extra_args, push_unique_flag, run_command_with_timeout, CargoOptions,
 };
 use crate::providers::{MetricError, MetricProvider, ProviderOutput};
 use serde::Deserialize;
@@ -16,6 +16,7 @@ pub struct DeadCodeProvider {
     timeout_secs: u64,
     cargo: CargoOptions,
     quiet: bool,
+    jobs: Option<usize>,
 }
 
 impl DeadCodeProvider {
@@ -27,6 +28,7 @@ impl DeadCodeProvider {
             timeout_secs: DEFAULT_TIMEOUT_SECS,
             cargo: CargoOptions::default(),
             quiet: false,
+            jobs: None,
         }
     }
 
@@ -55,6 +57,12 @@ impl DeadCodeProvider {
         self
     }
 
+    /// Set `--jobs` cargo parallelism budget (applied as `CARGO_BUILD_JOBS` unless explicit `-j`/`--jobs` in args).
+    pub fn with_jobs(mut self, jobs: Option<usize>) -> Self {
+        self.jobs = jobs;
+        self
+    }
+
     /// Build the exact `cargo check` `Command` (public for inspection/tests).
     pub fn command_for(&self, crate_root: &Path) -> Command {
         let (program, mut args) = match &self.command_argv {
@@ -80,6 +88,7 @@ impl DeadCodeProvider {
             .env("RUSTFLAGS", self.rustflags_env())
             .env("CARGO_TARGET_DIR", dead_code_target_dir(crate_root));
         self.cargo.apply_offline_env(&mut cmd);
+        apply_jobs_env(&mut cmd, self.jobs);
         crate::providers::sanitize_nested_coverage_env(&mut cmd);
         cmd
     }

@@ -133,6 +133,9 @@ fn load_config_for_run(
     if args.partial_on_error {
         effective_config.runner.partial_on_error = true;
     }
+    if args.parallel_providers {
+        effective_config.runner.parallel_providers = true;
+    }
     if args.diff_merge_base {
         effective_config.diff_mode = DiffMode::MergeBase;
     } else if let Some(mode) = args.diff_mode {

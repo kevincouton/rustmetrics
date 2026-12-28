@@ -29,6 +29,11 @@ libc = "0.2"
 assert_cmd = "2.0"
 predicates = "3.1"
 tempfile = "3.10"
+criterion = "0.5.1"
+
+[[bench]]
+name = "parsers"
+harness = false
 
 [lints.clippy]
 # Google Rust Style Guide aligned lints (see RUST_STYLE.md)

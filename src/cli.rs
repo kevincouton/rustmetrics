@@ -232,6 +232,14 @@ pub struct Args {
     #[arg(long, value_name = "SECONDS")]
     pub timeout: Option<u64>,
 
+    /// Parallel cargo build jobs budget for provider/diff children (sets CARGO_BUILD_JOBS; explicit -j/--jobs in provider args wins).
+    #[arg(short = 'j', long = "jobs", value_name = "N", value_parser = clap::builder::RangedI64ValueParser::<usize>::new().range(1..))]
+    pub jobs: Option<usize>,
+
+    /// Run metric providers concurrently on scoped threads (results folded deterministically in registration order).
+    #[arg(long)]
+    pub parallel_providers: bool,
+
     /// Pass --offline to cargo children and set CARGO_NET_OFFLINE=true (conflicts with --frozen).
     #[arg(long, conflicts_with = "frozen")]
     pub offline: bool,

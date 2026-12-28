@@ -275,6 +275,8 @@ pub struct RunnerConfig {
     pub partial_on_error: bool,
     /// Loud opt-in: exit 0 on non-timeout provider failure with no violations (never default).
     pub partial_on_error_fail_open: bool,
+    /// Run metric providers concurrently on scoped threads (results folded in registration order).
+    pub parallel_providers: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

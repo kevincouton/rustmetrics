@@ -1,7 +1,7 @@
 use crate::config::DEFAULT_TIMEOUT_SECS;
 use crate::model::UnusedDependency;
 use crate::providers::exec::{
-    push_extra_args, push_unique_flag, run_command_with_timeout, CargoOptions,
+    apply_jobs_env, push_extra_args, push_unique_flag, run_command_with_timeout, CargoOptions,
 };
 use crate::providers::{MetricError, MetricProvider, ProviderOutput};
 use serde::Deserialize;
@@ -20,6 +20,7 @@ pub struct UnusedDepsProvider {
     cargo: CargoOptions,
     path_env: Option<OsString>,
     quiet: bool,
+    jobs: Option<usize>,
 }
 
 impl UnusedDepsProvider {
@@ -32,6 +33,7 @@ impl UnusedDepsProvider {
             cargo: CargoOptions::default(),
             path_env: None,
             quiet: false,
+            jobs: None,
         }
     }
 
@@ -63,6 +65,12 @@ impl UnusedDepsProvider {
     /// Override `PATH` on spawned child processes only (never mutates process-global env).
     pub fn with_path_env(mut self, path: impl Into<OsString>) -> Self {
         self.path_env = Some(path.into());
+        self
+    }
+
+    /// Set `--jobs` parallelism budget on spawned machete/cargo-machete children.
+    pub fn with_jobs(mut self, jobs: Option<usize>) -> Self {
+        self.jobs = jobs;
         self
     }
 
@@ -98,6 +106,7 @@ impl UnusedDepsProvider {
         cmd.args(&args).current_dir(crate_root);
         // cargo-machete has no --offline flag (verified via `cargo machete --help`); use env only.
         self.cargo.apply_offline_env(&mut cmd);
+        apply_jobs_env(&mut cmd, self.jobs);
         if let Some(path) = &self.path_env {
             cmd.env("PATH", path);
         }
