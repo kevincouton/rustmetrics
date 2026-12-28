@@ -2,6 +2,9 @@
 .superpowers/
 tests/fixtures/*/target/
 tests/fixtures/*/Cargo.lock
+examples/*/target/
+examples/**/target/
+examples/*/Cargo.lock
 node_modules/
 .output/
 dist/

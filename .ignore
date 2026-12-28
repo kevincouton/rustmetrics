@@ -1,0 +1,3 @@
+# Keep cargo-machete from walking standalone scenario crates in examples/.
+# (Each example is gated independently by examples/run-all.sh, including llm-loop itoa.)
+examples/

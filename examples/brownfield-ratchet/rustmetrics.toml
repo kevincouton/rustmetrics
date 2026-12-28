@@ -1,0 +1,11 @@
+# Brownfield ratchet floor: raise with tests, never lower without --allow-lower.
+[providers]
+coverage = { enabled = true, command = "cargo-llvm-cov" }
+dead_code = { enabled = true, rustflags = "-W dead_code" }
+function_size = { enabled = true }
+
+[thresholds]
+# Floor comment above must survive baseline updates byte-for-byte.
+min_line_coverage = 0.55 # ratchet baseline
+max_function_lines = 100
+max_dead_code_items = 0

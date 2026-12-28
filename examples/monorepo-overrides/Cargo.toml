@@ -1,0 +1,14 @@
+[package]
+name = "monorepo-demo"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+
+[workspace]
+members = [".", "crates/core-calc", "crates/legacy-adapter"]
+resolver = "2"
+
+[dependencies]
+core-calc = { path = "crates/core-calc" }
+legacy-adapter = { path = "crates/legacy-adapter" }

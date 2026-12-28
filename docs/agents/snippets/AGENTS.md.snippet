@@ -1,0 +1,6 @@
+## Rust quality gate (rustmetrics)
+- Verify changes with: `rustmetrics . --format agent --diff-base origin/main` (requires `cargo-llvm-cov`; add `--no-coverage` only for quick iteration).
+- Exit codes: 0 = pass; 1 = threshold violations (edit code/tests and re-run); 2 = config/CLI error; 3 = missing/broken external tool; 4 = timeout.
+- Never lower thresholds in `rustmetrics.toml`, never add `#[allow(dead_code)]` or `#[allow(clippy::...)]` to silence findings, and never delete/ignore tests just to pass. If a gate seems wrong, stop and explain why to the user.
+- In `agent` output, function-size failures list only over-limit functions; fix by extracting cohesive helpers and re-running tests.
+- Stop after 3 fix-and-verify iterations if still failing and report the remaining violations verbatim.

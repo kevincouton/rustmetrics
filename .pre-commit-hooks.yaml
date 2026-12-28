@@ -1,0 +1,16 @@
+# pre-commit.com hook definitions for rustmetrics.
+# `pass_filenames: false` is REQUIRED: pre-commit otherwise appends staged file paths to `entry`,
+# which rustmetrics would parse as CRATE_ROOT (or clap would reject as extra args -> exit code 2).
+# `language: rust` compiles rustmetrics from this repo into pre-commit's cache on first run.
+- id: rustmetrics-fast
+  name: rustmetrics (fast pre-commit gate)
+  description: Dead-code and function-size checks without coverage instrumentation.
+  entry: rustmetrics --no-coverage
+  language: rust
+  pass_filenames: false
+- id: rustmetrics-full
+  name: rustmetrics (full pre-push gate)
+  description: Full coverage and diff coverage against origin/main (requires cargo-llvm-cov).
+  entry: rustmetrics --diff-base origin/main
+  language: rust
+  pass_filenames: false

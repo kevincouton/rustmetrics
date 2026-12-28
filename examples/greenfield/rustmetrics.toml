@@ -1,0 +1,4 @@
+[thresholds]
+min_line_coverage = 0.90
+max_function_lines = 60
+max_dead_code_items = 0

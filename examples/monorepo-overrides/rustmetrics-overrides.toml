@@ -1,0 +1,18 @@
+# Spec #55 monorepo per-crate overrides config. Named `rustmetrics-overrides.toml` (not auto-loaded)
+# so base binaries with deny_unknown_fields (issue #36) never reject `[[overrides]]`.
+# Pass explicitly once issue #55 lands:
+#   rustmetrics examples/monorepo-overrides --workspace --config examples/monorepo-overrides/rustmetrics-overrides.toml
+
+[thresholds]
+min_line_coverage = 0.80
+max_function_lines = 100
+max_dead_code_items = 0
+
+[[overrides]]
+match = "crates/legacy-*"
+min_line_coverage = 0.50
+max_function_lines = 150
+
+[[overrides]]
+match = "crates/core-calc"
+min_line_coverage = 0.80

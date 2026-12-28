@@ -103,6 +103,7 @@
       <a href="#report">Self-report</a>
       <a href="#cli">CLI builder</a>
       <a href="#ci">CI &amp; Action</a>
+      <a href="#agents">Agents</a>
       <a href="#compare">Compare</a>
       <a href="#limits">Limits</a>
       <a href="#faq">FAQ</a>
@@ -317,8 +318,38 @@ min_function_coverage = 0.85
 max_function_statements = 50
 min_diff_coverage = 0.80
 max_unused_deps = 0</code></pre></div>
+
+    <h3 style="margin-top:22px">More CI platforms and local hooks</h3>
+    <p class="muted" style="font-size:13.5px">Copy-paste guides with validated YAML blocks, JUnit/HTML publishing, and shallow-clone fetch fixes:</p>
+    <ul class="clean">
+      <li><a href="https://github.com/kevincouton/rustmetrics/blob/main/docs/ci/github-actions.md">GitHub Actions: fork-safe PRs, merge queues, concurrency</a></li>
+      <li><a href="https://github.com/kevincouton/rustmetrics/blob/main/docs/ci/gitlab-ci.md">GitLab CI: MR pipelines and target-branch fetch for diff coverage</a></li>
+      <li><a href="https://github.com/kevincouton/rustmetrics/blob/main/docs/ci/azure-pipelines.md">Azure Pipelines: PublishTestResults and HTML artifacts</a></li>
+      <li><a href="https://github.com/kevincouton/rustmetrics/blob/main/docs/ci/circleci.md">CircleCI: store_test_results and store_artifacts</a></li>
+      <li><a href="https://github.com/kevincouton/rustmetrics/blob/main/docs/ci/jenkins.md">Jenkins: JUnit / xunit publishing</a></li>
+      <li><a href="https://github.com/kevincouton/rustmetrics/blob/main/docs/ci/local-hooks.md">Local git hook tiers: pre-commit vs pre-push, lefthook, pre-commit.com</a></li>
+    </ul>
   </section>
 
+  </section>
+
+  <section id="agents">
+    <h2>Use rustmetrics with AI coding agents</h2>
+    <p class="muted">Give Claude Code, Codex, or Cursor one contract block: run <code>--format agent</code>, fix code and tests — never thresholds or <code>#[allow]</code> suppressions — and stop after 3 bounded iterations. Full guide: <a href="https://github.com/kevincouton/rustmetrics/blob/main/docs/agents/README.md">docs/agents/README.md</a>.</p>
+
+    <h3>Claude Code (<code>CLAUDE.md</code>)</h3>
+    <div class="code-wrap"><pre><code id="agent-snippet-claude">__AGENT_CLAUDE_SNIPPET__</code></pre><button class="copy-btn" data-copy="agent-snippet-claude">Copy</button></div>
+
+    <h3 style="margin-top:18px">Codex / <code>AGENTS.md</code></h3>
+    <div class="code-wrap"><pre><code id="agent-snippet-agents">__AGENT_AGENTS_SNIPPET__</code></pre><button class="copy-btn" data-copy="agent-snippet-agents">Copy</button></div>
+
+    <h3 style="margin-top:18px">Cursor rule (<code>.cursor/rules/rustmetrics.mdc</code>)</h3>
+    <div class="code-wrap"><pre><code id="agent-snippet-cursor">__AGENT_CURSOR_SNIPPET__</code></pre><button class="copy-btn" data-copy="agent-snippet-cursor">Copy</button></div>
+
+    <h3 style="margin-top:18px">Bounded agent loop &amp; runnable examples</h3>
+    <div class="code-wrap"><pre><code id="agent-loop-cmd">cargo build --workspace --locked
+MAX_ITERATIONS=3 DIFF_BASE=origin/main bash examples/agent-loop.sh
+bash examples/run-all.sh</code></pre><button class="copy-btn" data-copy="agent-loop-cmd">Copy</button></div>
   </section>
 
   <section id="compare">
