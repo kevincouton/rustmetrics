@@ -23,14 +23,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: kevincouton/rustmetrics@v0.2.1
+      - uses: kevincouton/rustmetrics@v0.3.0
         with:
           diff-base: origin/main
           upload-sarif: "${{ github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork }}"
           fail-on-violation: "true"
 ```
 
-For `upload-sarif: "true"` on non-fork PRs you also need `permissions: security-events: write` at job level. `action.yml` on `main` skips fork SARIF uploads automatically when enabled (#51 merged); the expression above keeps the workflow safe regardless. Without GitHub Advanced Security on private repos, use `--annotate` (merged on `main`) or the Markdown Job Summary instead of Code Scanning.
+For `upload-sarif: "true"` on non-fork PRs you also need `permissions: security-events: write` at job level. `action.yml` since `v0.3.0` skips fork SARIF uploads automatically when enabled (#51); the expression above keeps the workflow safe regardless. Without GitHub Advanced Security on private repos, use `--annotate` (included since `v0.3.0`) or the Markdown Job Summary instead of Code Scanning.
 
 ## Merge queue (`merge_group`) support
 
@@ -61,7 +61,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: kevincouton/rustmetrics@v0.2.1
+      - uses: kevincouton/rustmetrics@v0.3.0
         with:
           diff-base: origin/main
           fail-on-violation: "true"
@@ -79,19 +79,19 @@ Notes on `concurrency`:
 - **Threshold violations (exit `1`)** mean the gate ran and measured your code, and coverage/dead-code/size/dependency numbers missed the configured policy. `fail-on-violation: "true"` (default) fails the job; `fail-on-violation: "false"` makes threshold violations informational-only.
 - **Config, tool, and timeout failures (exit `2`, `3`, `4`)** mean the gate never produced a trustworthy verdict (bad TOML, missing `cargo-machete`/`cargo llvm-cov`, bad git diff ref, timeout). They must **not** be silently swallowed as "informational threshold failures".
 
-Under the distinct exit-code taxonomy (issue #37, `--exit-code-mode standard`, default in `0.3.0`), `fail-on-violation: "false"` swallows **only** exit code `1`; exit codes `2`, `3`, and `4` still fail the step unless an explicit tool-error opt-out is configured. On older `v0.2.x` builds, all errors exited `1`, so `fail-on-violation: "false"` also swallowed missing-tool/config failures — upgrade before relying on informational mode for branch safety.
+Under the distinct exit-code taxonomy (issue #37, `--exit-code-mode standard`, default since `v0.3.0`), `fail-on-violation: "false"` swallows **only** exit code `1`; exit codes `2`, `3`, and `4` still fail the step unless an explicit tool-error opt-out is configured. On releases older than `v0.3.0`, all errors exit `1`, so `fail-on-violation: "false"` also swallows missing-tool/config failures — upgrade before relying on informational mode for branch safety.
 
-**Tool-error switch (`continue-on-tool-error`, default `"false"`):** on `action.yml` versions that ship Wave A (issue #37), `fail-on-violation: "false"` swallows **only** exit code `1`; exit codes `2` (config/CLI), `3` (provider/tool/git), `4` (timeout), and unexpected non-zero codes still fail the job. The action also exposes `continue-on-tool-error` (default `"false"`). Setting `continue-on-tool-error: "true"` additionally tolerates `2`/`3`/`4` and unexpected non-zero exit codes — **it CAN turn broken tool or config runs into non-blocking passes, so NEVER set it on a required gating job.** Keep it `"false"` (or omit it) for merge queues and required checks:
+**Tool-error switch (`continue-on-tool-error`, default `"false"`):** on `action.yml` versions that ship Wave A (issue #37, including `v0.3.0`), `fail-on-violation: "false"` swallows **only** exit code `1`; exit codes `2` (config/CLI), `3` (provider/tool/git), `4` (timeout), and unexpected non-zero codes still fail the job. The action also exposes `continue-on-tool-error` (default `"false"`). Setting `continue-on-tool-error: "true"` additionally tolerates `2`/`3`/`4` and unexpected non-zero exit codes — **it CAN turn broken tool or config runs into non-blocking passes, so NEVER set it on a required gating job.** Keep it `"false"` (or omit it) for merge queues and required checks:
 
 ```yaml
-      - uses: kevincouton/rustmetrics@v0.3.0 # Any tag/SHA containing Wave A action.yml; see note below
+      - uses: kevincouton/rustmetrics@v0.3.0 # Minimum release with Wave A action.yml (or a pinned commit SHA)
         with:
           diff-base: origin/main
           fail-on-violation: "false"       # Informational thresholds only; 2/3/4 still block
           continue-on-tool-error: "false"  # Default; never set "true" on gating jobs
 ```
 
-> **Version note:** tag `v0.2.1`'s `action.yml` predates Wave A — it does not have `continue-on-tool-error`, and its `v0.2.1` binary maps all failures (threshold, config, tool) to exit `1`, so `fail-on-violation: "false"` at `v0.2.1` also hides config/tool failures. Pin an action ref containing Wave A (for example `v0.3.0` once released, or a merged post-Wave-A commit SHA) for split `1` vs `2/3/4` semantics. For CLI-based GitHub steps (no action), use the exit code directly:
+> **Version note:** `v0.3.0` is the first release whose `action.yml` includes Wave A and whose binary supports the `junit` and `agent` formats. Earlier release tags predate Wave A: they lack `continue-on-tool-error`, and their binary maps all failures (threshold, config, tool) to exit `1`, so `fail-on-violation: "false"` on those older tags also hides config/tool failures. Pin `v0.3.0` (or a newer release tag / full commit SHA) for split `1` vs `2/3/4` semantics. For CLI-based GitHub steps (no action), use the exit code directly:
 
 ```yaml
 steps:

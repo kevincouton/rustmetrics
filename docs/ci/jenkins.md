@@ -9,7 +9,7 @@ Download both the tarball and its published `.sha256` checksum from public GitHu
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
-VERSION="0.2.1"
+VERSION="0.3.0"
 ARCHIVE="rustmetrics-${VERSION}-x86_64-unknown-linux-musl.tar.gz"
 BASE_URL="https://github.com/kevincouton/rustmetrics/releases/download/v${VERSION}"
 curl -fsSL "${BASE_URL}/${ARCHIVE}" -o "${ARCHIVE}"
@@ -24,7 +24,7 @@ On Jenkins agents without `sudo`, unpack into `$WORKSPACE/.tools/bin` and prepen
 
 ```bash
 mkdir -p "$WORKSPACE/.tools/bin"
-tar -xzf "rustmetrics-0.2.1-x86_64-unknown-linux-musl.tar.gz" -C "$WORKSPACE/.tools/bin" rustmetrics
+tar -xzf "rustmetrics-0.3.0-x86_64-unknown-linux-musl.tar.gz" -C "$WORKSPACE/.tools/bin" rustmetrics
 export PATH="$WORKSPACE/.tools/bin:$PATH"
 ```
 
@@ -46,7 +46,7 @@ set -euo pipefail
 TARGET_BRANCH="${CHANGE_TARGET:-main}"
 # Fetch target branch explicitly on shallow Jenkins checkouts (fail closed if fetch fails).
 git fetch --no-tags origin "+refs/heads/${TARGET_BRANCH}:refs/remotes/origin/${TARGET_BRANCH}"
-# --format junit is merged on main (v0.3.0 line); on published v0.2.1 run --format json --output rustmetrics.json and exit-code gating.
+# --format junit requires rustmetrics >= v0.3.0 (install VERSION="0.3.0" from the step above).
 rustmetrics . --format junit --output rustmetrics-junit.xml --diff-base "origin/${TARGET_BRANCH}"
                 '''
             }
@@ -85,4 +85,4 @@ Notes for Jenkins admins:
 - Target branch defaults to Jenkins multibranch's `CHANGE_TARGET` env var (for example `main` when a PR targets `main`), falling back to `main` on branch jobs. Set `TARGET_BRANCH` differently if your default branch is `master`/`trunk`. `git fetch` intentionally has **no** `|| true`: a failed target-branch fetch fails the step closed instead of silently diffing a stale base.
 - Jenkins multibranch shallow clones (checkout depth limited to `1` or `2` in `GitSCM` shallow settings) miss `origin/main` and other target branches. Either disable shallow clone for this job or keep the explicit `refs/remotes/origin/<branch>` refspec fetch above. If you enforce `min_diff_coverage`, also set `diff_base = "origin/main"` or pass `--diff-base` consistently with merge-base depth.
 - Jenkins reports only see `<testcase>` results from JUnit files. Keep `allowEmptyResults: false` so a broken CLI invocation (exit `2`/`3`) does not produce a green JUnit widget with zero tests — the `sh` step itself will already fail the build on non-zero exit codes.
-- `--format junit` (issue #45) is merged on `main` (`version: source` builds and source builds on `main` include it). On the published `v0.2.1` tag where `--format junit` is absent, use `--format json` or exit-code gating.
+- `--format junit` and `--format agent` require release `v0.3.0` or later (pinned above as `VERSION="0.3.0"` and `rustmetrics-0.3.0-x86_64-unknown-linux-musl.tar.gz`); earlier release binaries reject `junit` and write no JUnit XML for `junit(...)` or `xunit(...)`.

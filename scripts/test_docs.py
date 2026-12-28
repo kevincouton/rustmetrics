@@ -92,6 +92,50 @@ def check_ci_yaml_blocks() -> None:
         subprocess.run(["bash", "-n"], input=script, text=True, check=True)
 
 
+def check_ci_release_pins() -> None:
+    ci_dir = ROOT / "docs" / "ci"
+    docs = sorted(ci_dir.glob("*.md"))
+    for doc in docs:
+        text = doc.read_text(encoding="utf-8")
+        assert "0.2.1" not in text and "0.2.0" not in text, (
+            f"{doc.name}: stale 0.2.0/0.2.1 pin or version string in docs/ci (pin v0.3.0 / 0.3.0)"
+        )
+        if "--format junit" in text:
+            assert "--tag v0.2." not in text and 'VERSION="0.2.' not in text, (
+                f"{doc.name}: --format junit must never pair with a 0.2.x binary install"
+            )
+            assert "v0.3.0" in text or "0.3.0" in text, f"{doc.name}: junit recipe must pin v0.3.0"
+
+    texts = {name: (ci_dir / name).read_text(encoding="utf-8") for name in (
+        "gitlab-ci.md", "azure-pipelines.md", "circleci.md", "jenkins.md",
+        "local-hooks.md", "github-actions.md",
+    )}
+    assert 'RM_VERSION="0.3.0"' in texts["gitlab-ci.md"] and "--tag v0.3.0" in texts["gitlab-ci.md"], (
+        "gitlab-ci.md tarball and cargo install pins must use 0.3.0 / v0.3.0"
+    )
+    assert "--tag v0.3.0" in texts["azure-pipelines.md"], "azure-pipelines.md must cargo install --tag v0.3.0"
+    assert "--tag v0.3.0" in texts["circleci.md"], "circleci.md must cargo install --tag v0.3.0"
+    assert 'VERSION="0.3.0"' in texts["jenkins.md"] and "rustmetrics-0.3.0-" in texts["jenkins.md"], (
+        "jenkins.md binary pins must use 0.3.0"
+    )
+    assert "@v0.3.0" in texts["github-actions.md"] and "@v0.2." not in texts["github-actions.md"], (
+        "github-actions.md action pins must use @v0.3.0"
+    )
+    hooks_text = texts["local-hooks.md"]
+    assert "git rev-parse origin/main" not in hooks_text, (
+        "local-hooks.md must resolve upstream rustmetrics SHAs via git ls-remote, not local origin/main"
+    )
+    revs = [
+        entry["rev"]
+        for block in extract_yaml_blocks(hooks_text)
+        if isinstance(yaml.safe_load(block), dict)
+        for entry in (yaml.safe_load(block).get("repos") or [])
+        if isinstance(entry, dict) and "rev" in entry
+    ]
+    assert revs and all(rev == "v0.3.0" for rev in revs), f"local-hooks.md pre-commit rev pins: {revs}"
+    print("ok: docs/ci release pins consistent at v0.3.0 (junit/agent formats, hooks, no 0.2.0/0.2.1 pins)")
+
+
 def check_precommit_and_lefthook() -> None:
     hooks = yaml.safe_load((ROOT / ".pre-commit-hooks.yaml").read_text(encoding="utf-8"))
     assert isinstance(hooks, list) and hooks, ".pre-commit-hooks.yaml must be a non-empty list"
@@ -297,6 +341,7 @@ def check_site_and_shell() -> None:
 
 def main() -> int:
     check_ci_yaml_blocks()
+    check_ci_release_pins()
     check_precommit_and_lefthook()
     check_issue_templates()
     check_workflow_and_cursor()

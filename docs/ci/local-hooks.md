@@ -3,7 +3,7 @@
 Client-side git hooks catch quality regressions **before** CI spends minutes compiling a PR. This repo ships canonical hook scripts in `examples/`:
 
 - **Fast tier (`examples/pre-commit.sh`)**: runs `rustmetrics . --no-coverage` — dead-code and function-size checks without the `cargo llvm-cov` instrumentation pass. First run on a cold `target/rustmetrics-dead-code` directory compiles check metadata (can take tens of seconds on large workspaces); warm runs usually finish in a few seconds. To make pre-commit even faster on huge repos you can pass `--no-dead-code` in your own wrapper and keep only function-size gating.
-- **Full tier (`examples/pre-push.sh`)**: runs `rustmetrics . --diff-base origin/main` — full line coverage plus changed-line (diff) coverage against `origin/main` (set `DIFF_BASE=<ref>` to override). Budget two test passes because diff coverage runs `cargo llvm-cov --lcov` (see README).
+- **Full tier (`examples/pre-push.sh`)**: runs `rustmetrics . --diff-base origin/main` — full line coverage plus changed-line (diff) coverage against `origin/main` (set `DIFF_BASE=<ref>` to override). Budget **one** coverage + test pass (`cargo llvm-cov --json`): diff coverage is computed in-process from that shared pass's segment line hits with no extra test run (see README). A standalone `cargo llvm-cov --lcov` pass runs only in fallback configurations (coverage disabled, or a custom live coverage command returning summary-only JSON without segments).
 
 ## Three ways to install
 
@@ -40,14 +40,21 @@ Install with `lefthook install`. `parallel: false` avoids two cargo invocations 
 
 ### 3. pre-commit.com framework (`.pre-commit-hooks.yaml`)
 
-Because `rustmetrics` ships `.pre-commit-hooks.yaml` at its repo root (introduced after `v0.2.1`), users can add this to their `.pre-commit-config.yaml`:
+Because `rustmetrics` ships `.pre-commit-hooks.yaml` at its repo root starting with `v0.3.0`, users can add this to their `.pre-commit-config.yaml`:
 
-> **Do NOT pin `rev: v0.2.1` (or any tag ≤ `v0.2.1`).** Tag `v0.2.1` is already published and does **not** contain `.pre-commit-hooks.yaml` — pre-commit fails immediately with `No .pre-commit-hooks.yaml file was found`. The pin must be a release tag `>= v0.3.0` (first release shipping the manifest) **or a full 40-character commit SHA from `main` after this manifest merged**. `v0.3.0` is not released yet as of this writing: until it is published, replace `rev` below with a merged `main` SHA (get one with `git rev-parse origin/main` or from the GitHub commit page, never a moving branch name).
+> **Pin `rev: v0.3.0` (or newer).** Tag `v0.3.0` is the first release containing `.pre-commit-hooks.yaml` and binaries with `--format junit` / `--format agent`. Releases before `v0.3.0` do **not** contain `.pre-commit-hooks.yaml` — pre-commit fails immediately with `No .pre-commit-hooks.yaml file was found`. You can also pin a full 40-character commit SHA from upstream `kevincouton/rustmetrics` instead of a tag (never a moving branch name). Resolve an upstream SHA from any directory by querying the upstream remote explicitly — never resolve `origin/main` with `git rev-parse` inside your own project repo, which returns **your project's** commit SHA:
+>
+> ```bash
+> # Upstream tag refs (for an annotated tag, prefer the dereferenced ^{} commit line over the tag-object line):
+> git ls-remote https://github.com/kevincouton/rustmetrics 'refs/tags/v0.3.0*'
+> # Or the current upstream main tip:
+> git ls-remote https://github.com/kevincouton/rustmetrics refs/heads/main
+> ```
 
 ```yaml
 repos:
   - repo: https://github.com/kevincouton/rustmetrics
-    rev: v0.3.0 # Or a full 40-char merged main commit SHA until v0.3.0 is released; NEVER v0.2.1
+    rev: v0.3.0 # Minimum tag with .pre-commit-hooks.yaml (or a full 40-char upstream commit SHA)
     hooks:
       - id: rustmetrics-fast
       - id: rustmetrics-full

@@ -23,7 +23,7 @@ rustmetrics:
     # Ensure origin/<target-branch> exists even in single-branch shallow clones (explicit refspec).
     - if [ -n "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" ]; then git fetch --depth=50 origin "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:refs/remotes/origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}"; fi
     # Equivalent simple form on non-single-branch clones: git fetch origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
-    - export RM_VERSION="0.2.1"
+    - export RM_VERSION="0.3.0"
     - export RM_ARCHIVE="rustmetrics-${RM_VERSION}-x86_64-unknown-linux-musl.tar.gz"
     - curl -fsSL "https://github.com/kevincouton/rustmetrics/releases/download/v${RM_VERSION}/${RM_ARCHIVE}" -o "/tmp/${RM_ARCHIVE}"
     - curl -fsSL "https://github.com/kevincouton/rustmetrics/releases/download/v${RM_VERSION}/${RM_ARCHIVE}.sha256" -o "/tmp/${RM_ARCHIVE}.sha256"
@@ -35,7 +35,7 @@ rustmetrics:
     - echo "bbb821cd0a04d712d80a667724b86139373fdf534e51cdbf158ece6d90613267  /tmp/llvm-cov.tar.gz" | sha256sum -c -
     - tar -xzf /tmp/llvm-cov.tar.gz -C /usr/local/bin cargo-llvm-cov
   script:
-    # --format junit is merged on main (v0.3.0 line). On published v0.2.1 use --format html --output rustmetrics.html instead.
+    # --format junit requires rustmetrics >= v0.3.0 (earlier releases do not support junit or agent formats).
     - |
       BASE=""
       if [ -n "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" ]; then
@@ -49,7 +49,6 @@ rustmetrics:
     reports:
       junit: rustmetrics-junit.xml
     paths:
-      - rustmetrics.html
       - rustmetrics-junit.xml
 ```
 
@@ -71,7 +70,7 @@ rustmetrics-source:
     - rustup component add llvm-tools-preview
     - cargo install --locked --version 0.9.4 cargo-llvm-cov
     - cargo install --locked --version 0.10.1 cargo-machete
-    - cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag v0.2.1 rustmetrics
+    - cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag v0.3.0 rustmetrics
     - git fetch origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
   script:
     - rustmetrics . --diff-base "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" --format junit --output rustmetrics-junit.xml

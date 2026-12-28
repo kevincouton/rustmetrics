@@ -22,7 +22,7 @@ jobs:
             curl -fsSL "https://github.com/taiki-e/cargo-llvm-cov/releases/download/v0.9.4/cargo-llvm-cov-x86_64-unknown-linux-musl.tar.gz" -o /tmp/llvm-cov.tar.gz
             echo "bbb821cd0a04d712d80a667724b86139373fdf534e51cdbf158ece6d90613267  /tmp/llvm-cov.tar.gz" | sha256sum -c -
             tar -xzf /tmp/llvm-cov.tar.gz -C "$HOME/.local/bin" cargo-llvm-cov
-            cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag v0.2.1 rustmetrics
+            cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag v0.3.0 rustmetrics
       - run:
           name: Run rustmetrics gates
           command: |
@@ -31,7 +31,7 @@ jobs:
             export PATH="$HOME/.local/bin:$PATH"
             git fetch --depth=50 origin "+refs/heads/main:refs/remotes/origin/main" || echo "origin/main already present or fetch skipped"
             set +e
-            # --format junit is merged on main (v0.3.0 line). On published v0.2.1 use --format json --output test-results/rustmetrics.json.
+            # --format junit requires rustmetrics >= v0.3.0 (pinned above); writes test-results/rustmetrics.xml.
             rustmetrics . --format junit --output test-results/rustmetrics.xml --diff-base origin/main
             RC=$?
             set -e
