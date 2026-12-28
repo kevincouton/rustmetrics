@@ -49,6 +49,9 @@ impl Runner {
         if args.partial_on_error {
             config.runner.partial_on_error = true;
         }
+        if args.parallel_providers {
+            config.runner.parallel_providers = true;
+        }
         let cargo = CargoOptions::from_config_and_cli(&config.cargo, args.offline, args.frozen);
         let coverage_invocations = Arc::new(AtomicU32::new(0));
         let providers = build_providers(&config, &args, &cargo, &coverage_invocations);
@@ -87,7 +90,9 @@ impl Runner {
         self.init_meta(&mut report);
         let mut unevaluated = BTreeSet::new();
         let mut cov_state = CoveragePassState::default();
+        let wall_started = Instant::now();
         self.collect_providers(&mut report, &mut unevaluated, &mut cov_state)?;
+        let provider_wall_ms = wall_started.elapsed().as_millis();
         normalize_report_paths(&mut report);
         self.apply_file_filter(&mut report);
         let extra = self.attach_diff_coverage(&mut report, &mut unevaluated, &cov_state)?;
@@ -99,6 +104,7 @@ impl Runner {
             meta.coverage_invocations = Some(count);
         }
         apply_thresholds(&mut report, &self.config, &unevaluated);
+        self.emit_timing_summary(&report, provider_wall_ms);
         Ok(report)
     }
 
@@ -122,32 +128,126 @@ impl Runner {
         unevaluated: &mut BTreeSet<String>,
         cov_state: &mut CoveragePassState,
     ) -> Result<()> {
-        for provider in &self.providers {
-            let started = Instant::now();
-            let collected = provider.collect(&self.crate_root);
-            self.record_timing(report, provider.name(), started.elapsed().as_millis());
-            match collected {
-                Ok(output) => absorb_output(report, output, cov_state),
-                Err(e) if !self.config.runner.partial_on_error => {
-                    return Err(self.fail_fast_error(provider.name(), &e).into());
-                }
-                Err(e) => {
-                    let mut info = partial::from_metric_error(provider.name(), &e, &self.config);
-                    if provider.name() == "coverage" {
-                        cov_state.failed = true;
-                        if self.want_diff() {
-                            extend_unique(
-                                &mut info.affected_thresholds,
-                                partial::diff_affected_thresholds(&self.config),
-                            );
-                        }
+        if !self.config.runner.parallel_providers {
+            for provider in &self.providers {
+                let started = Instant::now();
+                let collected = provider.collect(&self.crate_root);
+                self.record_timing(report, provider.name(), started.elapsed().as_millis());
+                self.apply_provider_result(
+                    provider.name(),
+                    collected,
+                    report,
+                    unevaluated,
+                    cov_state,
+                )?;
+            }
+            return Ok(());
+        }
+
+        // All scoped workers are joined BEFORE any result is folded into `report`, so
+        // an error can never drop scoped handles or reorder `errors`/`violations`.
+        let outcomes = self.collect_providers_parallel();
+        for (name, elapsed_ms, collected) in outcomes {
+            self.record_timing(report, name, elapsed_ms);
+            self.apply_provider_result(name, collected, report, unevaluated, cov_state)?;
+        }
+        Ok(())
+    }
+
+    fn collect_providers_parallel(&self) -> Vec<ProviderOutcome> {
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = self
+                .providers
+                .iter()
+                .map(|provider| {
+                    let root = self.crate_root.as_path();
+                    scope.spawn(move || {
+                        let started = Instant::now();
+                        let name = provider.name();
+                        let collected =
+                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                provider.collect(root)
+                            }))
+                            .unwrap_or_else(|_| Err(provider_panicked_error(name)));
+                        (name, started.elapsed().as_millis(), collected)
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .zip(self.providers.iter())
+                .map(|(handle, provider)| {
+                    handle.join().unwrap_or_else(|_| {
+                        (
+                            provider.name(),
+                            0,
+                            Err(provider_panicked_error(provider.name())),
+                        )
+                    })
+                })
+                .collect()
+        })
+    }
+
+    fn apply_provider_result(
+        &self,
+        provider_name: &str,
+        collected: Result<ProviderOutput, MetricError>,
+        report: &mut Report,
+        unevaluated: &mut BTreeSet<String>,
+        cov_state: &mut CoveragePassState,
+    ) -> Result<()> {
+        match collected {
+            Ok(output) => absorb_output(report, output, cov_state),
+            Err(e) if !self.config.runner.partial_on_error => {
+                return Err(self.fail_fast_error(provider_name, &e).into());
+            }
+            Err(e) => {
+                let mut info = partial::from_metric_error(provider_name, &e, &self.config);
+                if provider_name == "coverage" {
+                    cov_state.failed = true;
+                    if self.want_diff() {
+                        extend_unique(
+                            &mut info.affected_thresholds,
+                            partial::diff_affected_thresholds(&self.config),
+                        );
                     }
-                    unevaluated.extend(info.affected_thresholds.iter().cloned());
-                    report.errors.push(info);
                 }
+                unevaluated.extend(info.affected_thresholds.iter().cloned());
+                report.errors.push(info);
             }
         }
         Ok(())
+    }
+
+    fn emit_timing_summary(&self, report: &Report, provider_wall_ms: u128) {
+        if !self.include_timings || self.diff_options.quiet {
+            return;
+        }
+        let mut parts = Vec::new();
+        if let Some(timings) = report.meta.as_ref().and_then(|m| m.timings_ms.as_ref()) {
+            for (label, value) in [
+                ("coverage", timings.coverage),
+                ("dead_code", timings.dead_code),
+                ("function_size", timings.function_size),
+                ("unused_deps", timings.unused_deps),
+                ("diff_coverage", timings.diff_coverage),
+            ] {
+                if let Some(ms) = value {
+                    parts.push(format!("{label}={:.3}s", ms as f64 / 1000.0));
+                }
+            }
+        }
+        let mode = if self.config.runner.parallel_providers {
+            "parallel"
+        } else {
+            "sequential"
+        };
+        eprintln!(
+            "timing: {} ({mode} wall={:.3}s)",
+            parts.join(" "),
+            provider_wall_ms as f64 / 1000.0
+        );
     }
 
     fn record_timing(&self, report: &mut Report, provider_name: &str, elapsed_ms: u128) {
@@ -352,6 +452,15 @@ pub(crate) fn provider_fail_fast_exit(
     }
 }
 
+type ProviderOutcome = (&'static str, u128, Result<ProviderOutput, MetricError>);
+
+fn provider_panicked_error(provider_name: &str) -> MetricError {
+    MetricError::CommandFailed {
+        command: format!("provider {provider_name} worker thread"),
+        source: std::io::Error::other("provider thread panicked"),
+    }
+}
+
 pub(crate) fn err_spawned_lcov(res: &Result<DiffCoverage>) -> bool {
     res.as_ref().err().is_some_and(|e| {
         e.chain().any(|c| {
@@ -402,6 +511,7 @@ fn build_providers(
                 .with_cargo_options(cargo.clone())
                 .with_per_file(per_file, uncovered_lines)
                 .with_quiet(quiet)
+                .with_jobs(args.jobs)
                 .with_report_path(args.coverage_report.clone())
                 .with_keep_artifacts(args.keep_coverage_artifacts)
                 .with_invocation_counter(Arc::clone(cov_counter)),
@@ -416,7 +526,8 @@ fn build_providers(
                 .with_extra_args(dc.extra_args.clone())
                 .with_timeout_secs(timeout_for(dc.timeout_secs))
                 .with_cargo_options(cargo.clone())
-                .with_quiet(quiet),
+                .with_quiet(quiet)
+                .with_jobs(args.jobs),
         ));
     }
 
@@ -432,7 +543,8 @@ fn build_providers(
                 .with_extra_args(ud.extra_args.clone())
                 .with_timeout_secs(timeout_for(ud.timeout_secs))
                 .with_cargo_options(cargo.clone())
-                .with_quiet(quiet),
+                .with_quiet(quiet)
+                .with_jobs(args.jobs),
         ));
     }
     providers
@@ -453,6 +565,7 @@ pub(crate) fn diff_options_for(config: &Config, args: &Args, cargo: CargoOptions
             args.diff_mode.unwrap_or(config.diff_mode)
         },
         include_untracked: args.include_untracked || config.include_untracked,
+        jobs: args.jobs,
     }
 }
 

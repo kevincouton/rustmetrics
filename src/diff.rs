@@ -2,7 +2,7 @@ use crate::config::{DiffMode, DEFAULT_TIMEOUT_SECS};
 use crate::model::{relative_posix_path, DiffCoverage};
 pub use crate::providers::coverage::LineHitMap;
 use crate::providers::exec::{
-    push_extra_args, push_unique_flag, run_command_with_timeout, CargoOptions,
+    apply_jobs_env, push_extra_args, push_unique_flag, run_command_with_timeout, CargoOptions,
 };
 use anyhow::{Context, Result};
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,6 +20,8 @@ pub struct DiffOptions {
     pub quiet: bool,
     pub diff_mode: DiffMode,
     pub include_untracked: bool,
+    /// Optional `--jobs` budget for standalone diff `llvm-cov` runs (`CARGO_BUILD_JOBS`).
+    pub jobs: Option<usize>,
 }
 
 impl Default for DiffOptions {
@@ -33,6 +35,7 @@ impl Default for DiffOptions {
             quiet: false,
             diff_mode: DiffMode::WorkingTree,
             include_untracked: false,
+            jobs: None,
         }
     }
 }
@@ -302,6 +305,7 @@ pub fn diff_coverage_command(options: &DiffOptions) -> Command {
     let mut cmd = Command::new(program);
     cmd.args(args);
     options.cargo.apply_offline_env(&mut cmd);
+    apply_jobs_env(&mut cmd, options.jobs);
     crate::providers::sanitize_nested_coverage_env(&mut cmd);
     cmd
 }

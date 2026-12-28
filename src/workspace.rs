@@ -17,7 +17,9 @@ use crate::model::{
 use crate::partial;
 use crate::providers::coverage::CoverageProvider;
 use crate::providers::dead_code::DeadCodeProvider;
-use crate::providers::exec::{push_unique_flag, run_command_with_timeout, CargoOptions};
+use crate::providers::exec::{
+    apply_jobs_env, push_unique_flag, run_command_with_timeout, CargoOptions,
+};
 use crate::providers::function_size::FunctionSizeProvider;
 use crate::providers::unused_deps::UnusedDepsProvider;
 use crate::providers::{MetricError, MetricProvider, ProviderOutput};
@@ -179,7 +181,13 @@ pub fn run_workspace(config: &Config, args: &Args, cov_counter: Arc<AtomicU32>) 
     let req_root =
         std::path::absolute(&args.crate_root).unwrap_or_else(|_| args.crate_root.clone());
     let base_ref = runner.preflight_diff(&req_root)?;
-    let inv = enumerate_workspace(&req_root, &runner.cargo, args.timeout, runner.mode)?;
+    let inv = enumerate_workspace(
+        &req_root,
+        &runner.cargo,
+        args.timeout,
+        args.jobs,
+        runner.mode,
+    )?;
     let selected = runner.select(&inv)?;
     let all_members = inv.members.clone();
     let ws_root = inv.workspace_root;
@@ -329,6 +337,7 @@ fn enumerate_workspace(
     req_root: &Path,
     cargo: &CargoOptions,
     timeout_arg: Option<u64>,
+    jobs_arg: Option<usize>,
     mode: ExitCodeMode,
 ) -> Result<WorkspaceInventory> {
     let manifest = req_root.join("Cargo.toml");
@@ -346,6 +355,7 @@ fn enumerate_workspace(
     let mut cmd = Command::new("cargo");
     cmd.args(&args).current_dir(req_root);
     cargo.apply_offline_env(&mut cmd);
+    apply_jobs_env(&mut cmd, jobs_arg);
     let timeout = timeout_arg.unwrap_or(DEFAULT_TIMEOUT_SECS);
     let out = run_command_with_timeout(&mut cmd, "cargo metadata", "workspace", timeout)
         .map_err(|e| metadata_metric_exit(&e, mode))?;
@@ -482,6 +492,7 @@ impl<'a> WorkspaceRunner<'a> {
             .with_report_path(self.args.coverage_report.clone())
             .with_keep_artifacts(self.args.keep_coverage_artifacts)
             .with_invocation_counter(Arc::clone(counter))
+            .with_jobs(self.args.jobs)
             .with_workspace(true)
     }
 
@@ -869,7 +880,8 @@ impl<'a> WorkspaceRunner<'a> {
             .with_timeout_secs(self.args.timeout.unwrap_or(dc.timeout_secs))
             .with_cargo_options(self.cargo.clone())
             .with_quiet(self.args.quiet)
-            .with_workspace(false);
+            .with_workspace(false)
+            .with_jobs(self.args.jobs);
         let started = Instant::now();
         let collected = provider.collect(&m.abs_dir);
         timings.dead_code = Some(u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX));
@@ -947,7 +959,8 @@ impl<'a> WorkspaceRunner<'a> {
             .with_extra_args(ud.extra_args.clone())
             .with_timeout_secs(self.args.timeout.unwrap_or(ud.timeout_secs))
             .with_cargo_options(self.cargo.clone())
-            .with_quiet(self.args.quiet);
+            .with_quiet(self.args.quiet)
+            .with_jobs(self.args.jobs);
         let started = Instant::now();
         let collected = provider.collect(&m.abs_dir);
         timings.unused_deps =

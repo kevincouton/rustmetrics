@@ -1,7 +1,7 @@
 use crate::config::DEFAULT_TIMEOUT_SECS;
 use crate::model::{relative_posix_path, CoverageSummary, FileCoverage};
 use crate::providers::exec::{
-    push_extra_args, push_unique_flag, run_command_with_timeout, CargoOptions,
+    apply_jobs_env, push_extra_args, push_unique_flag, run_command_with_timeout, CargoOptions,
 };
 use crate::providers::{MetricError, MetricProvider, ProviderOutput};
 use serde::Deserialize;
@@ -28,6 +28,7 @@ pub struct CoverageProvider {
     keep_artifacts: bool,
     workspace: bool,
     invocations: Arc<AtomicU32>,
+    jobs: Option<usize>,
 }
 
 impl CoverageProvider {
@@ -50,6 +51,7 @@ impl CoverageProvider {
             keep_artifacts: false,
             workspace: false,
             invocations: Arc::new(AtomicU32::new(0)),
+            jobs: None,
         }
     }
 
@@ -112,6 +114,12 @@ impl CoverageProvider {
         self
     }
 
+    /// Set `--jobs` cargo parallelism budget (applied as `CARGO_BUILD_JOBS` unless explicit `-j`/`--jobs` in args).
+    pub fn with_jobs(mut self, jobs: Option<usize>) -> Self {
+        self.jobs = jobs;
+        self
+    }
+
     /// Default llvm-cov arguments: always full `--json` (never `--summary-only`) so one
     /// test-execution pass supplies `totals` summary, per-file rows, and segment line hits.
     fn json_args(&self, branch: bool) -> Vec<&'static str> {
@@ -159,6 +167,7 @@ impl CoverageProvider {
         let mut cmd = Command::new(&program);
         cmd.args(&args).current_dir(crate_root);
         self.cargo.apply_offline_env(&mut cmd);
+        apply_jobs_env(&mut cmd, self.jobs);
         crate::providers::sanitize_nested_coverage_env(&mut cmd);
         cmd
     }

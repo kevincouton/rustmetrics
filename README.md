@@ -84,6 +84,8 @@ Common flags:
 | `--exclude <NAME>` | Exclude package names from workspace mode (repeatable or comma-separated; implies `--workspace`). Applied after `--package` inclusion. |
 | `--strict-config[=<BOOL>]` | Reject unknown TOML keys (default: `true`; `--strict-config=false` temporarily ignores them with a deprecation warning). |
 | `--partial-on-error` | Keep running other providers when one fails and emit partial results plus `errors[]` (default: off / fail-fast exit `3`). Enables `[runner].partial_on_error` (CLI flag wins over `partial_on_error = false` in file). |
+| `--parallel-providers` | Run metric providers concurrently on scoped threads and fold results in fixed registration order after all workers join. Enables `[runner].parallel_providers` (default: off; CLI flag wins over `parallel_providers = false` in file). Report `errors`, `threshold_violations`, and JSON bytes are identical to sequential runs without `--timings`. |
+| `-j, --jobs <N>` | Parallel cargo build budget for child processes, applied uniformly as `CARGO_BUILD_JOBS=N` (`N >= 1`; `--jobs 0` exits `2` via clap). Explicit `-j`/`--jobs` in provider `command_argv`/`extra_args` is never overridden. CLI-only (no TOML `jobs` key); when omitted, ambient `CARGO_BUILD_JOBS` is respected. |
 | `--annotate` | Also emit GitHub Actions workflow commands (`::error`, `::warning`, `::notice`) to **stderr only** after the report is written (stdout and `-o FILE` stay pure). Off by default. |
 | `--color <WHEN>` | Colorize `human` output: `auto` (default: TTY stdout and `NO_COLOR` unset or empty), `always`, or `never`. Machine formats (`json`, `sarif`, `junit`, `markdown`, `html`, `agent`/`llm`) and `-o FILE` never receive ANSI codes. |
 | `--check-config` | Load and validate config only (zero subprocesses), print the resolved source path, and exit. |
@@ -93,7 +95,7 @@ Common flags:
 | `--compact-json` | Minify `--format json` to a single compact JSON line instead of pretty JSON (default stays pretty for backward compatibility). Works to stdout and with `-o FILE`; does not change `agent` or other formats. |
 | `--strip-root` | Explicitly request crate-relative POSIX paths. Default `json` report path fields are already crate-relative and `crate_root` is always serialized as `"."`; the flag is accepted for explicitness and is idempotent with defaults. |
 | `--meta` | Add optional `meta` to `Report` (`rustmetrics_version`, compile-time `git_commit` if set at build time, `coverage_invocations`, and `truncated` — no wall-clock timestamps), deterministic and byte-identical across identical runs. |
-| `--timings` | Implies `--meta` and additionally records `meta.timings_ms` per stage. Timings are informational/environment-dependent and never used in gate decisions. |
+| `--timings` | Implies `--meta` and additionally records `meta.timings_ms` per stage plus one compact `timing: ...` summary line on **stderr** (suppressed by `-q`/`--quiet`). Stdout JSON stays pure JSON; timings are informational/environment-dependent and never used in gate decisions. |
 | `-q, --quiet` | Suppress informational stderr progress lines and non-fatal warnings. Real errors and remediation hints still go to stderr. |
 | `--max-rows <N>` | Cap repeated sections (dead code, functions, unused deps, lowest-coverage files) in `human`, `markdown`, and `html` only, appending an explicit `showing X of Y` omission notice. Default (flag omitted) keeps existing per-format defaults (e.g. Markdown 100 dead items / top 25 functions, full HTML lists). Never caps `json`, `sarif`, or `junit`. |
 | `--exit-code-mode <MODE>` | Exit-code taxonomy override: `standard` (default) or `legacy` (all non-zero run failures = `1`). Overrides `[exit_codes].mode`. |
@@ -171,6 +173,27 @@ partial_on_error_fail_open = false
 ```
 
 **Composition with `action.yml`:** with `--partial-on-error` configured (via TOML or args), a partial run with unevaluated gates and no measured violation exits `3` (or `4` on timeout). In the composite action this **fails the job by default** (`continue-on-tool-error: "false"`), which is the safe fail-closed behavior. `fail-on-violation: "false"` swallows **only** exit `1` (measured violations); `continue-on-tool-error: "true"` explicitly tolerates `2`/`3`/`4` and must only be set deliberately. Setting `partial_on_error_fail_open = true` is the only way a failed-gate partial run exits `0`.
+
+### Parallel provider execution, cargo `--jobs`, and timing output
+
+By default providers run sequentially so two cargo builds never oversubscribe CPU on shared CI runners. Opt in to concurrent provider execution with `--parallel-providers` or TOML:
+
+```toml
+[runner]
+parallel_providers = true
+```
+
+- **Concurrency mechanism:** providers implement `MetricProvider: Send + Sync` and run on `std::thread::scope` scoped threads (no async runtime). Workers never touch `Report`, `Runner`, or shared mutable state — each returns its own `(name, elapsed_ms, result)` (or a panic caught and converted into `MetricError::CommandFailed`).
+- **Deterministic aggregation:** all scoped workers are joined before folding any result on the main thread in fixed provider registration order. Fail-fast mode returns the first error in **registration order** (not thread completion order); partial mode appends `report.errors` and computes unevaluated gates / `threshold_violations` in the exact same order as sequential runs. `preflight_diff_base` runs before providers and `attach_diff_coverage` runs after all providers on the main thread, so single-pass `line_hits` reuse and `meta.coverage_invocations` counting are unchanged. `Runner::run` is unchanged for callers that leave `parallel_providers` off.
+- **Cargo jobs budget (`-j` / `--jobs <N>`):** setting `--jobs 4` sets `CARGO_BUILD_JOBS=4` uniformly on all cargo-spawning child commands (`coverage` `llvm-cov` live runs, `dead_code` `cargo check` / custom `command_argv`, `unused_deps` `cargo machete` fallback, and standalone diff LCOV `llvm-cov`; also applied uniformly to machete builders harmlessly). If `command_argv`, `cargo.extra_args`, or provider `extra_args` already contain an explicit `-j`, `-jN`, `--jobs`, or `--jobs=N`, rustmetrics does **not** set `CARGO_BUILD_JOBS` so explicit user flags win. When `--jobs` is omitted the environment is left untouched (ambient `CARGO_BUILD_JOBS` is inherited). `--jobs` is intentionally CLI-only in this iteration; use ambient `CARGO_BUILD_JOBS` in wrappers where config-driven budgets are needed. Pair `--parallel-providers --jobs 2` on small shared runners to cap concurrent build pressure.
+
+**Timing summary (`--timings`):** with `--timings` (and without `-q`), rustmetrics prints ONE compact line to **stderr** after the run completes and before exit, alongside populating `meta.timings_ms` in the report:
+
+```text
+timing: coverage=42.100s dead_code=18.300s function_size=0.080s (parallel wall=43.000s)
+```
+
+Measured `diff_coverage` duration is appended when diff coverage ran. The line includes per-provider durations (fixed field order) plus total provider wall time and the execution mode label (`sequential` or `parallel`). Without `--timings`, `meta.timings_ms` is absent and repeated runs produce byte-identical JSON stdout — including between sequential and `--parallel-providers` runs (also with `--meta` alone, which never emits `timings_ms` or timestamps). Timings are environment-dependent and **never gate thresholds or exit codes** (do not fail CI on timing deltas).
 
 ```bash
 rustmetrics . --format agent --output report.llm.md
@@ -447,6 +470,7 @@ min_diff_coverage = 0.90
 3. **One shared coverage pass:** rustmetrics runs `cargo llvm-cov --json [--branch] --workspace` **once** for the whole workspace (counted once in `meta.coverage_invocations`, or `0` for `--coverage-report` replay). Top-level `report.coverage` is the aggregate workspace summary. Each member's `members[].coverage` is computed from the segment-derived per-line hit table sliced to files under that member's directory (longest matching member manifest-dir prefix wins, so a root package `"."` never claims files belonging to `crates/foo`). Per-member `line_rate` comes from that line-hit table (`line_rate` = `1.0` when the member has 0 executable lines); in v1 per-member `branch_rate` and `function_rate` are `null` (`None`) — if `min_branch_coverage` or `min_function_coverage` is set (at root or via an override), per-member fail-closed violations fire as documented in [Gate integrity / branch setting](#coverage-branch-setting-and-branch_rate), so leave them unset for members in v1. `--file-filter` narrows top-level `file_coverage` display rows only and never narrows member gates.
 4. **Per-member non-coverage providers:** dead code runs `cargo check` **without** `--workspace` (`cargo check --all-targets --message-format=json ...`) in each selected member's directory (isolated target dir `<member>/target/rustmetrics-dead-code`, or `CARGO_TARGET_DIR` if you set it — per-member dirs avoid cross-member build locks when not shared). `function_size` walks each member's directory and `unused_deps` runs `cargo-machete` per member (with the usual direct → `cargo machete` NotFound fallback). All item paths inside `members[]` (and the merged top-level arrays) are rewritten to workspace-root-relative POSIX paths (e.g. `crates/legacy-adapter/src/lib.rs`). Note this means workspace mode spawns per-member `cargo check` / `cargo machete` processes (plus the single shared coverage pass), not one per metric pass per crate for coverage.
 5. **Diff coverage per member:** with segment line hits (live full JSON or `--coverage-report` full JSON) diff coverage for each member is computed from `git diff <base>` inside that member's directory against its sliced line hits — **zero extra coverage passes** (`meta.coverage_invocations == 0` with `--coverage-report`). Standalone LCOV fallback per member is used only when coverage did not produce segments and it is not a summary-only `--coverage-report` (which is a hard `parse_failed`/tool error for diff rather than a hidden re-run). Top-level `report.diff_coverage` is set to the aggregate only when every selected member has `Some(diff_coverage)`.
+- **Interaction with `--parallel-providers` and `--jobs`:** workspace mode runs its own orchestration from the top of `Runner::run` and never enters the single-crate `self.providers` loop — so `--parallel-providers` (or `[runner] parallel_providers = true`) **never** triggers an extra global provider pass or a second coverage invocation (`meta.coverage_invocations` stays `1` for live runs). Per-member non-coverage providers intentionally run **sequentially per member** in fixed package order for deterministic `errors`/`violations` ordering. `--jobs N` (`-j N`) is still applied everywhere cargo runs: `CARGO_BUILD_JOBS=N` on `cargo metadata`, the shared `cargo llvm-cov --workspace` pass, per-member `cargo check` dead-code checks, per-member `cargo machete` children, and standalone per-member LCOV diff fallback passes (explicit `-j`/`--jobs` in `command_argv`/`extra_args` still take precedence).
 
 **Report JSON and exit codes in workspace mode:**
 
@@ -659,7 +683,7 @@ SARIF 2.1.0 output includes stable `partialFingerprints["rustmetrics/v1"]` (16-h
 
 This repository uses both:
 
-1. **GitHub Actions on GitHub-hosted runners** (`.github/workflows/rustmetrics.yml`): a `metrics` job runs the composite action with `version: source` to self-gate the checkout; `test` runs `cargo fmt --check`, `cargo clippy -D warnings`, and `cargo test --workspace` on `ubuntu-latest` and `macos-latest`; `site` runs `python3 scripts/test_site.py`; `deny` runs `cargo-deny`; `zizmor` audits workflows and `action.yml`. Tag pushes (`v*`) trigger `.github/workflows/release.yml` to build, checksum-verify, and attach all four prebuilt target archives to the GitHub Release. No self-hosted runner is attached.
+1. **GitHub Actions on GitHub-hosted runners** (`.github/workflows/rustmetrics.yml`): a `metrics` job runs the composite action with `version: source` to self-gate the checkout; `test` runs `cargo fmt --check`, `cargo clippy -D warnings`, and `cargo test --workspace` on `ubuntu-latest` and `macos-latest` (the Ubuntu `test` job also compiles `benches/parsers.rs` in a gating step and runs a non-gating `continue-on-error: true` criterion `--quick` pass for informational timings); `site` runs `python3 scripts/test_site.py`; `deny` runs `cargo-deny`; `zizmor` audits workflows and `action.yml`. Tag pushes (`v*`) trigger `.github/workflows/release.yml` to build, checksum-verify, and attach all four prebuilt target archives to the GitHub Release. No self-hosted runner is attached.
 2. **A nightly systemd timer on `myserver`** (`scripts/ci/self-report-cron.sh` via `scripts/ci/self-report.sh --publish`): runs in a dedicated clone under `flock` with `CARGO_BUILD_JOBS=2`, refreshes `docs/report.json`, `docs/report.html`, badges, and the Pages site, commits them, and posts a GitHub commit status with context `rustmetrics/self-report` pointing to `https://kevincouton.github.io/rustmetrics/report.html`. `docs/badge.json` powers the shields.io endpoint badge.
 
 ## Offline and air-gapped CI
@@ -788,6 +812,8 @@ crates.io publication is planned but not live yet, so do not rely on `cargo inst
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
+cargo bench --no-run --locked --bench parsers
+cargo bench --locked --bench parsers -- --quick  # non-gating criterion parser/serializer benches
 scripts/ci/self-report.sh
 python3 scripts/test_site.py
 ```

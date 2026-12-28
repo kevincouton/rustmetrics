@@ -969,3 +969,194 @@ fn workspace_diff_base_from_cli_runs_with_package_selection() {
     assert_eq!(rep["members"].as_array().unwrap().len(), 1);
     assert_eq!(rep["meta"]["coverage_invocations"], json!(0));
 }
+
+fn cmd_env_val(cmd: &std::process::Command, key: &str) -> Option<String> {
+    cmd.get_envs()
+        .find(|(k, _)| k.to_string_lossy().as_ref() == key)
+        .and_then(|(_, v)| v.map(|val| val.to_string_lossy().into_owned()))
+}
+
+fn cmd_argv(cmd: &std::process::Command) -> Vec<String> {
+    cmd.get_args()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect()
+}
+
+#[test]
+fn workspace_and_jobs_builders_compose_independently() {
+    use rustmetrics::providers::coverage::CoverageProvider;
+    use rustmetrics::providers::dead_code::DeadCodeProvider;
+    use rustmetrics::providers::unused_deps::UnusedDepsProvider;
+
+    let root = Path::new(".");
+    let a = DeadCodeProvider::new("-W dead_code".to_string())
+        .with_jobs(Some(4))
+        .with_workspace(false)
+        .command_for(root);
+    let b = DeadCodeProvider::new("-W dead_code".to_string())
+        .with_workspace(false)
+        .with_jobs(Some(4))
+        .command_for(root);
+    assert_eq!(cmd_argv(&a), cmd_argv(&b));
+    assert_eq!(cmd_env_val(&a, "CARGO_BUILD_JOBS").as_deref(), Some("4"));
+    assert!(!cmd_argv(&a).iter().any(|arg| arg == "--workspace"));
+
+    let ws_dc = DeadCodeProvider::new("-W dead_code".to_string())
+        .with_workspace(true)
+        .with_jobs(Some(4))
+        .command_for(root);
+    assert_eq!(
+        cmd_argv(&ws_dc)
+            .iter()
+            .filter(|arg| *arg == "--workspace")
+            .count(),
+        1
+    );
+    assert_eq!(
+        cmd_env_val(&ws_dc, "CARGO_BUILD_JOBS").as_deref(),
+        Some("4")
+    );
+
+    let cov_cmd = CoverageProvider::with_branch("cargo-llvm-cov".to_string(), false)
+        .with_jobs(Some(3))
+        .with_workspace(true)
+        .command_for(root, false);
+    assert_eq!(
+        cmd_argv(&cov_cmd)
+            .iter()
+            .filter(|arg| *arg == "--workspace")
+            .count(),
+        1
+    );
+    assert_eq!(
+        cmd_env_val(&cov_cmd, "CARGO_BUILD_JOBS").as_deref(),
+        Some("3")
+    );
+
+    let machete_cmd = UnusedDepsProvider::new("cargo-machete".to_string())
+        .with_jobs(Some(5))
+        .command_for(root);
+    assert_eq!(
+        cmd_env_val(&machete_cmd, "CARGO_BUILD_JOBS").as_deref(),
+        Some("5")
+    );
+}
+
+#[cfg(unix)]
+fn setup_jobs_fake_cargo(root: &Path) -> (PathBuf, PathBuf, PathBuf) {
+    write_workspace(root);
+    let cov = write_default_cov(root);
+    let cfg = write_overrides_toml(root);
+    let real_meta = StdCommand::new("cargo")
+        .args(["metadata", "--no-deps", "--format-version", "1"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    assert!(real_meta.status.success());
+    let meta_path = root.join("meta.json");
+    std::fs::write(&meta_path, &real_meta.stdout).unwrap();
+    let log = root.join("jobs-argv.log");
+    let shim_dir = root.join("shim-jobs");
+    write_script(
+        &shim_dir,
+        "cargo",
+        &format!(
+            "#!/bin/sh\nprintf '%s\\t%s\\n' \"${{CARGO_BUILD_JOBS:-unset}}\" \"$*\" >> '{}'\ncase \"${{1:-}}\" in\n  metadata) cat '{}' ;;\n  llvm-cov) cat '{}' ;;\n  check) exit 0 ;;\n  *) exit 1 ;;\nesac\n",
+            log.display(),
+            meta_path.display(),
+            cov.display()
+        ),
+    );
+    (shim_dir, cfg, log)
+}
+
+#[cfg(unix)]
+fn run_jobs_shim_case(
+    root: &Path,
+    shim_dir: &Path,
+    cfg: &Path,
+    log: &Path,
+    extra: &[&str],
+) -> (Value, Vec<(String, String)>) {
+    let _ = std::fs::remove_file(log);
+    let out = bin_in(root)
+        .env("PATH", path_with(shim_dir))
+        .args([
+            "--workspace",
+            "--config",
+            cfg.to_str().unwrap(),
+            "--meta",
+            "--format",
+            "json",
+        ])
+        .args(extra)
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let rep: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let entries = std::fs::read_to_string(log)
+        .unwrap()
+        .lines()
+        .map(|l| {
+            let (j, argv) = l.split_once('\t').unwrap();
+            (j.to_string(), argv.to_string())
+        })
+        .collect();
+    (rep, entries)
+}
+
+#[cfg(unix)]
+#[test]
+fn workspace_parallel_providers_and_jobs_compose() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let (shim_dir, cfg, log) = setup_jobs_fake_cargo(root);
+
+    let (par, par_log) = run_jobs_shim_case(
+        root,
+        &shim_dir,
+        &cfg,
+        &log,
+        &["--parallel-providers", "--jobs", "2"],
+    );
+    assert_eq!(par["meta"]["coverage_invocations"], json!(1));
+    assert_eq!(par["threshold_violations"], json!([]));
+    assert_eq!(
+        member(&par, "legacy-adapter")["thresholds"]["min_line_coverage"],
+        json!(0.1)
+    );
+
+    let cov: Vec<_> = par_log
+        .iter()
+        .filter(|(_, argv)| argv.starts_with("llvm-cov"))
+        .collect();
+    assert_eq!(cov.len(), 1, "{par_log:?}");
+    assert_eq!(cov[0].0, "2");
+    assert!(cov[0].1.split_whitespace().any(|a| a == "--workspace"));
+
+    let checks: Vec<_> = par_log
+        .iter()
+        .filter(|(_, argv)| argv.starts_with("check"))
+        .collect();
+    assert_eq!(checks.len(), 3, "{par_log:?}");
+    for (jobs, argv) in &checks {
+        assert_eq!(jobs, "2");
+        assert!(!argv.split_whitespace().any(|a| a == "--workspace"));
+    }
+
+    let meta_calls: Vec<_> = par_log
+        .iter()
+        .filter(|(_, argv)| argv.starts_with("metadata"))
+        .collect();
+    assert_eq!(meta_calls.len(), 1);
+    assert_eq!(meta_calls[0].0, "2");
+
+    let (seq, _) = run_jobs_shim_case(root, &shim_dir, &cfg, &log, &[]);
+    assert_eq!(seq["meta"]["coverage_invocations"], json!(1));
+    assert_eq!(par, seq);
+}

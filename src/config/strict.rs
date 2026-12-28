@@ -46,7 +46,11 @@ const UNUSED_DEPS_KEYS: &[&str] = &[
 const CARGO_KEYS: &[&str] = &["offline", "frozen", "extra_args"];
 const EXIT_CODES_KEYS: &[&str] = &["mode"];
 const GOVERNANCE_KEYS: &[&str] = &["verify_against", "allow_relax", "protected_keys"];
-const RUNNER_KEYS: &[&str] = &["partial_on_error", "partial_on_error_fail_open"];
+const RUNNER_KEYS: &[&str] = &[
+    "partial_on_error",
+    "partial_on_error_fail_open",
+    "parallel_providers",
+];
 pub(crate) const THRESHOLD_KEYS: &[&str] = &[
     "min_line_coverage",
     "max_function_lines",
