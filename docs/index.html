@@ -113,6 +113,14 @@
             "@type": "Answer",
             "text": "crates.io publication is planned but not live yet, so do not rely on cargo install rustmetrics until the crate page resolves. Today install a prebuilt binary from GitHub Releases (static musl on Linux x86_64/aarch64, native on macOS Intel/Apple Silicon) or build from source with cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag v0.2.1 (Linux and macOS). Coverage additionally requires cargo-llvm-cov, and unused-dependency checks require cargo-machete."
           }
+        },
+        {
+          "@type": "Question",
+          "name": "How do I make Claude Code / Codex / Cursor fix coverage and dead-code failures automatically without weakening gates?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Copy the official rustmetrics snippets from docs/agents/snippets (CLAUDE.md.snippet, AGENTS.md.snippet, or .cursor/rules/rustmetrics.mdc) into your agent config, and use examples/agent-loop.sh or an AGENT_FIX_CMD wrapper. The contract instructs the agent to run rustmetrics with --format agent, read the reported coverage, dead-code, function-size, and unused-dependency findings, and edit code and tests to fix them. It explicitly forbids lowering thresholds in rustmetrics.toml, adding #[allow(dead_code)] suppressions, or deleting/ignoring tests, and stops after at most 3 fix-and-verify iterations, reporting remaining violations verbatim. Exit codes separate threshold violations (1, safe to retry after a fix) from config/tool errors (2/3, fail fast) and timeouts (4)."
+          }
         }
       ]
     }
@@ -200,6 +208,7 @@
       <a href="#cli">CLI builder</a>
       <a href="#rules">Rules</a>
       <a href="#ci">CI &amp; Action</a>
+      <a href="#agents">Agents</a>
       <a href="#compare">Compare</a>
       <a href="#limits">Limits</a>
       <a href="#faq">FAQ</a>
@@ -533,8 +542,60 @@ min_function_coverage = 0.85
 max_function_statements = 50
 min_diff_coverage = 0.80
 max_unused_deps = 0</code></pre></div>
+
+    <h3 style="margin-top:22px">More CI platforms and local hooks</h3>
+    <p class="muted" style="font-size:13.5px">Copy-paste guides with validated YAML blocks, JUnit/HTML publishing, and shallow-clone fetch fixes:</p>
+    <ul class="clean">
+      <li><a href="https://github.com/kevincouton/rustmetrics/blob/main/docs/ci/github-actions.md">GitHub Actions: fork-safe PRs, merge queues, concurrency</a></li>
+      <li><a href="https://github.com/kevincouton/rustmetrics/blob/main/docs/ci/gitlab-ci.md">GitLab CI: MR pipelines and target-branch fetch for diff coverage</a></li>
+      <li><a href="https://github.com/kevincouton/rustmetrics/blob/main/docs/ci/azure-pipelines.md">Azure Pipelines: PublishTestResults and HTML artifacts</a></li>
+      <li><a href="https://github.com/kevincouton/rustmetrics/blob/main/docs/ci/circleci.md">CircleCI: store_test_results and store_artifacts</a></li>
+      <li><a href="https://github.com/kevincouton/rustmetrics/blob/main/docs/ci/jenkins.md">Jenkins: JUnit / xunit publishing</a></li>
+      <li><a href="https://github.com/kevincouton/rustmetrics/blob/main/docs/ci/local-hooks.md">Local git hook tiers: pre-commit vs pre-push, lefthook, pre-commit.com</a></li>
+    </ul>
   </section>
 
+  <section id="agents">
+    <h2>Use rustmetrics with AI coding agents</h2>
+    <p class="muted">Give Claude Code, Codex, or Cursor one contract block: run <code>--format agent</code>, fix code and tests — never thresholds or <code>#[allow]</code> suppressions — and stop after 3 bounded iterations. Full guide: <a href="https://github.com/kevincouton/rustmetrics/blob/main/docs/agents/README.md">docs/agents/README.md</a>.</p>
+
+    <h3>Claude Code (<code>CLAUDE.md</code>)</h3>
+    <div class="code-wrap"><pre><code id="agent-snippet-claude">## Rust quality gate (rustmetrics)
+- Verify changes with: `rustmetrics . --format agent --diff-base origin/main` (requires `cargo-llvm-cov`; add `--no-coverage` only for quick iteration).
+- Exit codes: 0 = pass; 1 = threshold violations (edit code/tests and re-run); 2 = config/CLI error; 3 = missing/broken external tool; 4 = timeout.
+- Never lower thresholds in `rustmetrics.toml`, never add `#[allow(dead_code)]` or `#[allow(clippy::...)]` to silence findings, and never delete/ignore tests just to pass. If a gate seems wrong, stop and explain why to the user.
+- In `agent` output, function-size failures list only over-limit functions; fix by extracting cohesive helpers and re-running tests.
+- Stop after 3 fix-and-verify iterations if still failing and report the remaining violations verbatim.
+</code></pre><button class="copy-btn" data-copy="agent-snippet-claude">Copy</button></div>
+
+    <h3 style="margin-top:18px">Codex / <code>AGENTS.md</code></h3>
+    <div class="code-wrap"><pre><code id="agent-snippet-agents">## Rust quality gate (rustmetrics)
+- Verify changes with: `rustmetrics . --format agent --diff-base origin/main` (requires `cargo-llvm-cov`; add `--no-coverage` only for quick iteration).
+- Exit codes: 0 = pass; 1 = threshold violations (edit code/tests and re-run); 2 = config/CLI error; 3 = missing/broken external tool; 4 = timeout.
+- Never lower thresholds in `rustmetrics.toml`, never add `#[allow(dead_code)]` or `#[allow(clippy::...)]` to silence findings, and never delete/ignore tests just to pass. If a gate seems wrong, stop and explain why to the user.
+- In `agent` output, function-size failures list only over-limit functions; fix by extracting cohesive helpers and re-running tests.
+- Stop after 3 fix-and-verify iterations if still failing and report the remaining violations verbatim.
+</code></pre><button class="copy-btn" data-copy="agent-snippet-agents">Copy</button></div>
+
+    <h3 style="margin-top:18px">Cursor rule (<code>.cursor/rules/rustmetrics.mdc</code>)</h3>
+    <div class="code-wrap"><pre><code id="agent-snippet-cursor">---
+description: Run rustmetrics quality gates and fix findings without weakening thresholds
+globs: [&quot;**/*.rs&quot;]
+alwaysApply: false
+---
+
+## Rust quality gate (rustmetrics)
+- Verify changes with: `rustmetrics . --format agent --diff-base origin/main` (requires `cargo-llvm-cov`; add `--no-coverage` only for quick iteration).
+- Exit codes: 0 = pass; 1 = threshold violations (edit code/tests and re-run); 2 = config/CLI error; 3 = missing/broken external tool; 4 = timeout.
+- Never lower thresholds in `rustmetrics.toml`, never add `#[allow(dead_code)]` or `#[allow(clippy::...)]` to silence findings, and never delete/ignore tests just to pass. If a gate seems wrong, stop and explain why to the user.
+- In `agent` output, function-size failures list only over-limit functions; fix by extracting cohesive helpers and re-running tests.
+- Stop after 3 fix-and-verify iterations if still failing and report the remaining violations verbatim.
+</code></pre><button class="copy-btn" data-copy="agent-snippet-cursor">Copy</button></div>
+
+    <h3 style="margin-top:18px">Bounded agent loop &amp; runnable examples</h3>
+    <div class="code-wrap"><pre><code id="agent-loop-cmd">cargo build --workspace --locked
+MAX_ITERATIONS=3 DIFF_BASE=origin/main bash examples/agent-loop.sh
+bash examples/run-all.sh</code></pre><button class="copy-btn" data-copy="agent-loop-cmd">Copy</button></div>
   </section>
 
   <section id="rules">
@@ -602,6 +663,7 @@ max_unused_deps = 0</code></pre></div>
 <details class="faq-item"><summary>Does rustmetrics find unused Cargo dependencies or unused public functions?</summary><p>Unused Cargo dependencies are supported via the optional cargo-machete provider: pass --unused-deps or set providers.unused_deps.enabled = true and max_unused_deps = 0 (requires the cargo-machete binary on PATH). Unused public functions in library crates are still not flagged, because rustc&#x27;s dead_code lint treats reachable pub API items as used; rustmetrics reliably catches private items unused even across test targets.</p></details>
 <details class="faq-item"><summary>Can I run rustmetrics without GitHub Actions?</summary><p>Yes. Download the prebuilt static binary from GitHub Releases (Linux x86_64/aarch64 musl or macOS Intel/Apple Silicon) and run it in any CI system, pre-push hook, or local shell. scripts/ci/self-report.sh --publish builds reports, refreshes GitHub Pages artifacts, and posts a GitHub commit status whose target_url links directly to report.html. This repository runs both GitHub-hosted ubuntu-latest workflows and a nightly systemd timer on the maintainer&#x27;s server.</p></details>
 <details class="faq-item"><summary>Is rustmetrics on crates.io, and which platforms are supported?</summary><p>crates.io publication is planned but not live yet, so do not rely on cargo install rustmetrics until the crate page resolves. Today install a prebuilt binary from GitHub Releases (static musl on Linux x86_64/aarch64, native on macOS Intel/Apple Silicon) or build from source with cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag v0.2.1 (Linux and macOS). Coverage additionally requires cargo-llvm-cov, and unused-dependency checks require cargo-machete.</p></details>
+<details class="faq-item"><summary>How do I make Claude Code / Codex / Cursor fix coverage and dead-code failures automatically without weakening gates?</summary><p>Copy the official rustmetrics snippets from docs/agents/snippets (CLAUDE.md.snippet, AGENTS.md.snippet, or .cursor/rules/rustmetrics.mdc) into your agent config, and use examples/agent-loop.sh or an AGENT_FIX_CMD wrapper. The contract instructs the agent to run rustmetrics with --format agent, read the reported coverage, dead-code, function-size, and unused-dependency findings, and edit code and tests to fix them. It explicitly forbids lowering thresholds in rustmetrics.toml, adding #[allow(dead_code)] suppressions, or deleting/ignoring tests, and stops after at most 3 fix-and-verify iterations, reporting remaining violations verbatim. Exit codes separate threshold violations (1, safe to retry after a fix) from config/tool errors (2/3, fail fast) and timeouts (4).</p></details>
   </section>
 </main>
 

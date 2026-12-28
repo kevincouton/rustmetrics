@@ -1,0 +1,12 @@
+# Lefthook example (https://lefthook.dev). Merge into root lefthook.yml, then run `lefthook install`.
+# `parallel: false` avoids concurrent cargo invocations contending on target/ locks.
+pre-commit:
+  parallel: false
+  commands:
+    rustmetrics-fast:
+      run: bash examples/pre-commit.sh
+pre-push:
+  parallel: false
+  commands:
+    rustmetrics-full:
+      run: bash examples/pre-push.sh

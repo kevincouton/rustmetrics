@@ -1,0 +1,73 @@
+name: Bug report
+description: Report a reproducible problem with rustmetrics (CLI, providers, reporters, or action)
+title: "bug: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please search existing issues first and redact any secrets from logs or TOML configs.
+  - type: input
+    id: version
+    attributes:
+      label: rustmetrics version
+      description: Output of `rustmetrics --version` and, if using the GitHub Action, the tag in `uses:` (e.g. `v0.2.1`).
+      placeholder: rustmetrics 0.2.1 (or git SHA / action ref)
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      description: OS distribution, version, and CPU architecture (`uname -sm` on Unix).
+      placeholder: Ubuntu 24.04 x86_64 / macOS 15.6 arm64
+    validations:
+      required: true
+  - type: dropdown
+    id: install_method
+    attributes:
+      label: Install method
+      description: How was rustmetrics installed or run?
+      options:
+        - GitHub Release prebuilt binary
+        - 'Composite GitHub Action (`uses: kevincouton/rustmetrics`)'
+        - cargo install from git (`cargo install --locked --git ...`)
+        - Built from source checkout (`cargo build`)
+        - Other
+      default: 0
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Configuration file (rustmetrics.toml)
+      description: Paste relevant `rustmetrics.toml` / `.rustmetrics.toml` and CLI flags (redact secrets). Note that top-level keys must appear before `[table]` headers.
+      render: toml
+    validations:
+      required: false
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction command and steps
+      description: Exact command(s) and minimal steps (or link to a minimal public repo) that reproduce the issue. If using `--diff-base`, note `git fetch` / checkout `fetch-depth` settings.
+      placeholder: |
+        rustmetrics . --diff-base origin/main --format human
+        # stderr / exit code ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should have happened (expected exit code and report content)?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead? Include exact exit code, full stderr output, and relevant report output.
+      render: text
+    validations:
+      required: true

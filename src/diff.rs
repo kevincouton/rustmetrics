@@ -232,6 +232,89 @@ fn compute_from_added(
     }
 }
 
+fn is_missing_ref_stderr(stderr: &str) -> bool {
+    let lower = stderr.to_ascii_lowercase();
+    [
+        "bad revision",
+        "unknown revision",
+        "bad object",
+        "could not parse object",
+        "ambiguous argument",
+        "invalid symmetric difference",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
+}
+
+fn is_hex_sha(s: &str) -> bool {
+    s.len() >= 4 && s.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+fn shell_quote(s: &str) -> String {
+    let escaped = s.replace('\'', "'\\''");
+    format!("'{escaped}'")
+}
+
+fn looks_like_tag(name: &str) -> bool {
+    !name.contains('/')
+        && name.starts_with('v')
+        && name.as_bytes().get(1).is_some_and(u8::is_ascii_digit)
+}
+
+/// Return `(remote, branch)` only for branch-like refs (never tags or hex SHAs).
+/// Bare branch names (including `feature/foo`) default to `origin`; `origin/...`,
+/// `upstream/...`, and explicit `refs/remotes/<remote>/<branch>` select a remote.
+fn branch_target(base_ref: &str) -> Option<(String, String)> {
+    if is_hex_sha(base_ref) || base_ref.starts_with("refs/tags/") || looks_like_tag(base_ref) {
+        return None;
+    }
+    let (remote, branch) = if let Some(branch) = base_ref.strip_prefix("refs/heads/") {
+        ("origin", branch)
+    } else if let Some(rest) = base_ref.strip_prefix("refs/remotes/") {
+        rest.split_once('/')?
+    } else if let Some(rest) = base_ref.strip_prefix("origin/") {
+        ("origin", rest)
+    } else if let Some(rest) = base_ref.strip_prefix("upstream/") {
+        ("upstream", rest)
+    } else {
+        ("origin", base_ref)
+    };
+    let valid = !remote.is_empty()
+        && !branch.is_empty()
+        && !branch.contains("refs/")
+        && !is_hex_sha(branch);
+    valid.then(|| (remote.to_string(), branch.to_string()))
+}
+
+fn fetch_hint_commands(base_ref: &str) -> String {
+    let Some((remote, branch)) = branch_target(base_ref) else {
+        return "git fetch --depth=100 origin (or git fetch --unshallow)".to_string();
+    };
+    let remote_q = shell_quote(&remote);
+    let branch_q = shell_quote(&branch);
+    let simple = format!("git fetch --depth=100 {remote_q} {branch_q}");
+    if remote != "origin" {
+        return simple;
+    }
+    let refspec = shell_quote(&format!(
+        "+refs/heads/{branch}:refs/remotes/{remote}/{branch}"
+    ));
+    format!("{simple} or git fetch --depth=100 {remote_q} {refspec}")
+}
+
+/// Format a failed `git diff` error, appending shallow-clone remediation when the base ref is missing.
+pub fn format_git_diff_error(base_ref: &str, stderr: &str, ref_missing: bool) -> String {
+    let mut msg = format!("git diff against '{base_ref}' failed: {}", stderr.trim());
+    if !ref_missing || !is_missing_ref_stderr(stderr) {
+        return msg;
+    }
+    msg.push_str(&format!(
+        "\nref '{base_ref}' not found locally; in shallow CI clones run: git fetch --unshallow (or set diff_base to a fetched ref). GitHub Actions: actions/checkout fetch-depth: 0. Targeted fetch: {}.",
+        fetch_hint_commands(base_ref)
+    ));
+    msg
+}
+
 /// Compute diff coverage from unified diff text and LCOV text. Pure & unit-testable.
 pub fn compute_from_texts(base_ref: &str, diff_text: &str, lcov_text: &str) -> DiffCoverage {
     compute_from_added(
@@ -326,9 +409,14 @@ fn base_commit_sha(crate_root: &Path, base_ref: &str) -> Result<String> {
     .output()
     .context("failed to run git rev-parse for diff coverage")?;
     if !out.status.success() {
-        anyhow::bail!(
-            "git diff against '{base_ref}' failed: git rev-parse --verify '{base_ref}' could not resolve commit"
-        );
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let detail = if stderr.trim().is_empty() {
+            format!("fatal: bad revision '{base_ref}'")
+        } else {
+            stderr.trim().to_string()
+        };
+        let ref_missing = !ref_exists(crate_root, base_ref);
+        anyhow::bail!(format_git_diff_error(base_ref, &detail, ref_missing));
     }
     let sha = String::from_utf8_lossy(&out.stdout).trim().to_string();
     if sha.is_empty() {
@@ -501,10 +589,9 @@ pub fn collect_added_lines(
     .output()
     .context("failed to run git diff for diff coverage")?;
     if !diff_out.status.success() {
-        anyhow::bail!(
-            "git diff against '{base_ref}' failed: {}",
-            String::from_utf8_lossy(&diff_out.stderr).trim()
-        );
+        let stderr = String::from_utf8_lossy(&diff_out.stderr);
+        let ref_missing = !ref_exists(crate_root, base_ref);
+        anyhow::bail!(format_git_diff_error(base_ref, &stderr, ref_missing));
     }
     // Single path-boundary normalization: every returned key is `crate_root`-relative.
     let prefix = git_prefix_for_root(crate_root)?;

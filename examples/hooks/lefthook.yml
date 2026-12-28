@@ -1,0 +1,12 @@
+# Convenience entry when referencing examples/hooks/ directly. Delegates to canonical scripts.
+# Prefer merging examples/lefthook.yml into your repository-root lefthook.yml.
+pre-commit:
+  parallel: false
+  commands:
+    rustmetrics-fast:
+      run: bash examples/hooks/pre-commit.sh
+pre-push:
+  parallel: false
+  commands:
+    rustmetrics-full:
+      run: bash examples/hooks/pre-push.sh

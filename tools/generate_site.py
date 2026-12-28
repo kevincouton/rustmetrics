@@ -41,6 +41,10 @@ FAQS = [
         "Is rustmetrics on crates.io, and which platforms are supported?",
         "crates.io publication is planned but not live yet, so do not rely on cargo install rustmetrics until the crate page resolves. Today install a prebuilt binary from GitHub Releases (static musl on Linux x86_64/aarch64, native on macOS Intel/Apple Silicon) or build from source with cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag __TAG__ (Linux and macOS). Coverage additionally requires cargo-llvm-cov, and unused-dependency checks require cargo-machete.",
     ),
+    (
+        "How do I make Claude Code / Codex / Cursor fix coverage and dead-code failures automatically without weakening gates?",
+        "Copy the official rustmetrics snippets from docs/agents/snippets (CLAUDE.md.snippet, AGENTS.md.snippet, or .cursor/rules/rustmetrics.mdc) into your agent config, and use examples/agent-loop.sh or an AGENT_FIX_CMD wrapper. The contract instructs the agent to run rustmetrics with --format agent, read the reported coverage, dead-code, function-size, and unused-dependency findings, and edit code and tests to fix them. It explicitly forbids lowering thresholds in rustmetrics.toml, adding #[allow(dead_code)] suppressions, or deleting/ignoring tests, and stops after at most 3 fix-and-verify iterations, reporting remaining violations verbatim. Exit codes separate threshold violations (1, safe to retry after a fix) from config/tool errors (2/3, fail fast) and timeouts (4).",
+    ),
 ]
 
 
@@ -268,8 +272,16 @@ def main() -> None:
     branch_str = f"{branch_rate * 100.0:.1f}%" if branch_rate is not None else "n/a"
     func_str = f"{func_rate * 100.0:.1f}%" if func_rate is not None else "n/a"
 
+    snippets_dir = ROOT / "docs" / "agents" / "snippets"
+    claude_snippet = (snippets_dir / "CLAUDE.md.snippet").read_text()
+    agents_snippet = (snippets_dir / "AGENTS.md.snippet").read_text()
+    cursor_snippet = (snippets_dir / ".cursor" / "rules" / "rustmetrics.mdc").read_text()
+
     template = (ROOT / "tools" / "site_template.html").read_text()
     replacements = {
+        "__AGENT_CLAUDE_SNIPPET__": esc(claude_snippet),
+        "__AGENT_AGENTS_SNIPPET__": esc(agents_snippet),
+        "__AGENT_CURSOR_SNIPPET__": esc(cursor_snippet),
         "__SITE_URL__": SITE_URL,
         "__VERSION__": version,
         "__TAG__": tag,

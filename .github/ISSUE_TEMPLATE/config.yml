@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Private security vulnerability report
+    url: https://github.com/kevincouton/rustmetrics/security/advisories/new
+    about: Report security issues privately — never open a public issue for undisclosed vulnerabilities.
+  - name: Documentation, CI recipes, and agent guides
+    url: https://github.com/kevincouton/rustmetrics/tree/main/docs
+    about: Check CI integration guides (GitHub, GitLab, Azure, CircleCI, Jenkins) and agent snippets before filing.

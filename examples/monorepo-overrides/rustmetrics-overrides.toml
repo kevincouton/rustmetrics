@@ -1,0 +1,18 @@
+# Monorepo per-crate overrides config (#55, merged on main). Named `rustmetrics-overrides.toml`
+# (not auto-loaded) so it is only applied when passed explicitly via --config.
+# Pass explicitly with:
+#   rustmetrics examples/monorepo-overrides --workspace --config examples/monorepo-overrides/rustmetrics-overrides.toml
+
+[thresholds]
+min_line_coverage = 0.80
+max_function_lines = 100
+max_dead_code_items = 0
+
+[[overrides]]
+match = "crates/legacy-*"
+min_line_coverage = 0.10
+max_function_lines = 150
+
+[[overrides]]
+match = "crates/core-calc"
+min_line_coverage = 0.80
