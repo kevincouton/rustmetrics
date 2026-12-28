@@ -2,12 +2,19 @@ use std::collections::BTreeMap;
 
 use toml::Value;
 
-const TOP_LEVEL_KEYS: &[&str] = &["strict_config", "diff_base", "providers", "thresholds"];
+const TOP_LEVEL_KEYS: &[&str] = &[
+    "strict_config",
+    "diff_base",
+    "providers",
+    "thresholds",
+    "exit_codes",
+];
 const PROVIDER_KEYS: &[&str] = &["coverage", "dead_code", "function_size", "unused_deps"];
 const COVERAGE_KEYS: &[&str] = &["enabled", "command", "branch"];
 const DEAD_CODE_KEYS: &[&str] = &["enabled", "rustflags"];
 const FUNCTION_SIZE_KEYS: &[&str] = &["enabled"];
 const UNUSED_DEPS_KEYS: &[&str] = &["enabled", "command"];
+const EXIT_CODES_KEYS: &[&str] = &["mode"];
 const THRESHOLD_KEYS: &[&str] = &[
     "min_line_coverage",
     "max_function_lines",
@@ -27,6 +34,7 @@ const KNOWN_TABLES: &[&str] = &[
     "providers.function_size",
     "providers.unused_deps",
     "thresholds",
+    "exit_codes",
 ];
 
 fn keys_for_table(table: &str) -> &'static [&'static str] {
@@ -37,6 +45,7 @@ fn keys_for_table(table: &str) -> &'static [&'static str] {
         "providers.dead_code" => DEAD_CODE_KEYS,
         "providers.function_size" => FUNCTION_SIZE_KEYS,
         "providers.unused_deps" => UNUSED_DEPS_KEYS,
+        "exit_codes" => EXIT_CODES_KEYS,
         "thresholds" => THRESHOLD_KEYS,
         _ => &[],
     }
@@ -157,5 +166,73 @@ mod tests {
             Some("min_line_coverage")
         );
         assert_eq!(closest_key("zzzzzzzzzz", THRESHOLD_KEYS), None);
+    }
+
+    fn schema_property_keys<T: schemars::JsonSchema>() -> std::collections::BTreeSet<String> {
+        let schema = serde_json::to_value(schemars::schema_for!(T)).unwrap();
+        let root = if let Some(r) = schema.get("$ref").and_then(|v| v.as_str()) {
+            let mut cur = &schema;
+            for part in r.trim_start_matches("#/").split('/') {
+                cur = &cur[part];
+            }
+            cur.clone()
+        } else {
+            schema.clone()
+        };
+        assert_eq!(
+            root.get("additionalProperties"),
+            Some(&serde_json::Value::Bool(false)),
+            "expected additionalProperties: false for {}",
+            std::any::type_name::<T>()
+        );
+        root["properties"]
+            .as_object()
+            .expect("schema properties object")
+            .keys()
+            .cloned()
+            .collect()
+    }
+
+    #[test]
+    fn strict_allowlists_exactly_match_schemars_properties() {
+        use crate::config::*;
+        use std::collections::BTreeSet;
+
+        let cases: Vec<(&str, BTreeSet<String>)> = vec![
+            ("", schema_property_keys::<Config>()),
+            ("providers", schema_property_keys::<ProvidersConfig>()),
+            (
+                "providers.coverage",
+                schema_property_keys::<CoverageProviderConfig>(),
+            ),
+            (
+                "providers.dead_code",
+                schema_property_keys::<DeadCodeProviderConfig>(),
+            ),
+            (
+                "providers.function_size",
+                schema_property_keys::<FunctionSizeProviderConfig>(),
+            ),
+            (
+                "providers.unused_deps",
+                schema_property_keys::<UnusedDepsProviderConfig>(),
+            ),
+            ("thresholds", schema_property_keys::<Thresholds>()),
+            ("exit_codes", schema_property_keys::<ExitCodesConfig>()),
+        ];
+        for (table, schema_keys) in cases {
+            let strict_keys: BTreeSet<String> = keys_for_table(table)
+                .iter()
+                .map(|s| (*s).to_string())
+                .collect();
+            assert_eq!(
+                strict_keys, schema_keys,
+                "table `{table}`: update src/config/strict.rs allowlists alongside struct fields"
+            );
+            assert!(
+                table.is_empty() || KNOWN_TABLES.contains(&table),
+                "{table} registered"
+            );
+        }
     }
 }

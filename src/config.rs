@@ -14,7 +14,29 @@ pub fn is_config_error(err: &anyhow::Error) -> bool {
     err.downcast_ref::<ConfigError>().is_some()
 }
 
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema, clap::ValueEnum,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum ExitCodeMode {
+    /// New taxonomy: 0 pass, 1 violations, 2 config/CLI, 3 tool, 4 timeout.
+    #[default]
+    #[value(name = "standard")]
+    Standard,
+    /// Legacy compatibility: every non-zero run failure exits 1.
+    #[value(name = "legacy")]
+    Legacy,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+#[schemars(deny_unknown_fields)]
+pub struct ExitCodesConfig {
+    pub mode: ExitCodeMode,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct CoverageProviderConfig {
     pub enabled: bool,
     #[serde(default = "default_coverage_command")]
@@ -25,6 +47,7 @@ pub struct CoverageProviderConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct DeadCodeProviderConfig {
     pub enabled: bool,
     #[serde(default = "default_dead_code_rustflags")]
@@ -32,11 +55,13 @@ pub struct DeadCodeProviderConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct FunctionSizeProviderConfig {
     pub enabled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct UnusedDepsProviderConfig {
     pub enabled: bool,
     #[serde(default = "default_machete_command")]
@@ -44,6 +69,7 @@ pub struct UnusedDepsProviderConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct ProvidersConfig {
     #[serde(default = "default_coverage")]
     pub coverage: CoverageProviderConfig,
@@ -114,6 +140,7 @@ impl Default for ProvidersConfig {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
+#[schemars(deny_unknown_fields)]
 pub struct Thresholds {
     pub min_line_coverage: Option<f64>,
     pub max_function_lines: Option<usize>,
@@ -142,6 +169,7 @@ impl Default for Thresholds {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
+#[schemars(deny_unknown_fields)]
 pub struct Config {
     /// Reject unknown TOML keys (default: true). Setting false is deprecated.
     #[serde(default = "default_strict_config")]
@@ -149,6 +177,7 @@ pub struct Config {
     pub diff_base: Option<String>,
     pub providers: ProvidersConfig,
     pub thresholds: Thresholds,
+    pub exit_codes: ExitCodesConfig,
 }
 
 impl Default for Config {
@@ -158,6 +187,7 @@ impl Default for Config {
             diff_base: None,
             providers: ProvidersConfig::default(),
             thresholds: Thresholds::default(),
+            exit_codes: ExitCodesConfig::default(),
         }
     }
 }
@@ -228,6 +258,28 @@ impl Config {
                 "`min_branch_coverage` is set but `[providers.coverage].branch` is disabled — enable `branch = true`".to_string(),
             ));
         }
+        if self.diff_base.is_some() && !self.providers.coverage.enabled {
+            return Err(ConfigError(
+                "`diff_base` is set but `[providers.coverage].enabled` is false — enable coverage or unset `diff_base`".to_string(),
+            ));
+        }
+        for (key, value) in [
+            ("min_line_coverage", self.thresholds.min_line_coverage),
+            ("min_branch_coverage", self.thresholds.min_branch_coverage),
+            (
+                "min_function_coverage",
+                self.thresholds.min_function_coverage,
+            ),
+            ("min_diff_coverage", self.thresholds.min_diff_coverage),
+        ] {
+            if let Some(rate) = value {
+                if !(0.0..=1.0).contains(&rate) {
+                    return Err(ConfigError(format!(
+                        "threshold `{key}` must be between 0.0 and 1.0 inclusive, got {rate}"
+                    )));
+                }
+            }
+        }
         Ok(())
     }
 
@@ -276,7 +328,7 @@ fn parse_str(
     config
         .validate()
         .map_err(|e| ConfigError(format!("config validation failed for {label}: {}", e.0)))?;
-    if !config.strict_config || !file_strict {
+    if !config.strict_config {
         eprintln!(
             "warning: strict_config = false is deprecated (supported for one minor cycle); remove it to enable strict unknown-key validation"
         );

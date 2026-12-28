@@ -1,3 +1,4 @@
+use crate::config::ExitCodeMode;
 use clap::Parser;
 use std::path::PathBuf;
 
@@ -62,6 +63,17 @@ pub struct Args {
     /// Print the JSON Schema for rustmetrics.toml to stdout and exit.
     #[arg(long)]
     pub config_schema: bool,
+
+    /// Exit-code taxonomy: standard (0/1/2/3/4) or legacy (all non-zero failures = 1).
+    #[arg(long, value_enum, value_name = "MODE")]
+    pub exit_code_mode: Option<ExitCodeMode>,
+
+    /// Print single-line JSON build metadata to stdout and exit.
+    #[arg(
+        long,
+        conflicts_with_all = ["config_schema", "check_config", "print_effective_config"]
+    )]
+    pub version_json: bool,
 }
 
 impl Args {

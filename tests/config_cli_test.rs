@@ -130,6 +130,36 @@ fn check_config_respects_strict_config_false_and_cli_override() {
 }
 
 #[test]
+fn relaxed_warning_only_when_strict_mode_actually_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path(), "strict_config = false\n");
+
+    // CLI --strict-config forces strict mode on: file strict_config=false is overridden, no warning.
+    bin()
+        .args(["--check-config", "--strict-config", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stderr(predicates::str::contains("deprecat").not());
+
+    // No override: relaxed mode IS in effect -> warning fires.
+    bin()
+        .args(["--check-config", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stderr(predicates::str::contains("deprecat"));
+}
+
+#[test]
+fn strict_allowlists_match_json_schema_properties() {
+    // Guarded in unit tests too; this asserts schema additionalProperties=false is emitted.
+    let schema: serde_json::Value =
+        serde_json::from_str(&rustmetrics::config_schema_json().unwrap()).unwrap();
+    assert_eq!(schema["additionalProperties"], false);
+}
+
+#[test]
 fn print_effective_config_round_trips_and_is_canonical() {
     let dir = tempfile::tempdir().unwrap();
     let cfg_path = write_config(

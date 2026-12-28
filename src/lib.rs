@@ -1,19 +1,24 @@
 pub mod cli;
 pub mod config;
 pub mod diff;
+pub mod errors;
 pub mod model;
 pub mod providers;
 pub mod reporter;
 pub mod runner;
+pub mod version;
 
 pub use cli::Args;
 pub use config::{config_schema_json, Config};
+pub use errors::{ErrorClass, ExitError};
 pub use model::*;
 pub use providers::{MetricError, MetricProvider, ProviderOutput};
 pub use runner::Runner;
+pub use version::{build_metadata, version_json};
 
 use crate::reporter::{is_supported_format, reporter_for};
 use anyhow::{Context, Result};
+use config::ExitCodeMode;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunStatus {
@@ -21,18 +26,33 @@ pub enum RunStatus {
     ThresholdViolations,
 }
 
+fn config_failure(err: &anyhow::Error, mode: Option<ExitCodeMode>) -> anyhow::Error {
+    ExitError::config(format!("{err:#}"), errors::CONFIG_REMEDIATION)
+        .with_mode(mode.unwrap_or_default())
+        .into()
+}
+
 pub fn run(args: Args) -> Result<RunStatus> {
+    if args.version_json {
+        println!("{}", version::version_json()?);
+        return Ok(RunStatus::Ok);
+    }
     if args.config_schema {
         println!("{}", config_schema_json()?);
         return Ok(RunStatus::Ok);
     }
 
+    let cli_mode = args.exit_code_mode;
     let loaded = Config::load_for_root_with_strict(
         args.config.as_deref(),
         &args.crate_root,
         args.strict_config,
-    )?;
-    loaded.config.validate()?;
+    )
+    .map_err(|err| config_failure(&err, cli_mode))?;
+    loaded
+        .config
+        .validate()
+        .map_err(|e| config_failure(&anyhow::Error::new(e), cli_mode))?;
     if args.check_config {
         match &loaded.source {
             Some(path) => println!("{}", path.display()),
@@ -45,11 +65,17 @@ pub fn run(args: Args) -> Result<RunStatus> {
         return Ok(RunStatus::Ok);
     }
 
+    let mode = cli_mode.unwrap_or(loaded.config.exit_codes.mode);
     if !is_supported_format(&args.format) {
-        anyhow::bail!(
-            "unsupported format '{}': expected human, json, markdown (or md), html, or sarif",
-            args.format
-        );
+        return Err(ExitError::config(
+            format!(
+                "unsupported format '{}': expected human, json, markdown (or md), html, or sarif",
+                args.format
+            ),
+            "pass --format human, json, markdown (or md), html, or sarif",
+        )
+        .with_mode(mode)
+        .into());
     }
 
     let config = loaded.config;
@@ -60,7 +86,14 @@ pub fn run(args: Args) -> Result<RunStatus> {
     let rendered = reporter_for(runner.format()).render(&report);
     if let Some(path) = output_path {
         std::fs::write(&path, &rendered)
-            .with_context(|| format!("failed to write report to {}", path.display()))?;
+            .with_context(|| format!("failed to write report to {}", path.display()))
+            .map_err(|e| {
+                ExitError::tool(
+                    format!("{e:#}"),
+                    "check output directory existence and permissions, or omit -o/--output to write to stdout",
+                )
+                .with_mode(mode)
+            })?;
         eprintln!("report written to {}", path.display());
     } else {
         println!("{rendered}");

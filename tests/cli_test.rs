@@ -73,3 +73,16 @@ fn test_config_diagnostic_flags_and_strict_config_option() {
     let bare_strict = Args::parse_from(["rustmetrics", "--strict-config"]);
     assert_eq!(bare_strict.strict_config, Some(true));
 }
+
+#[test]
+fn test_exit_code_mode_flag_parsing() {
+    use rustmetrics::config::ExitCodeMode;
+    let defaults = Args::parse_from(["rustmetrics"]);
+    assert_eq!(defaults.exit_code_mode, None);
+
+    let standard = Args::parse_from(["rustmetrics", "--exit-code-mode", "standard"]);
+    assert_eq!(standard.exit_code_mode, Some(ExitCodeMode::Standard));
+
+    let legacy = Args::parse_from(["rustmetrics", "--exit-code-mode", "legacy"]);
+    assert_eq!(legacy.exit_code_mode, Some(ExitCodeMode::Legacy));
+}

@@ -1,5 +1,5 @@
 use clap::Parser;
-use rustmetrics::{config::is_config_error, run, Args, RunStatus};
+use rustmetrics::{errors::exit_code_of_error, run, Args, ExitError, RunStatus};
 
 fn main() {
     let args = Args::parse();
@@ -8,8 +8,12 @@ fn main() {
         Ok(RunStatus::ThresholdViolations) => std::process::exit(1),
         Err(err) => {
             eprintln!("error: {err:#}");
-            let code = if is_config_error(&err) { 2 } else { 1 };
-            std::process::exit(code);
+            if let Some(exit_err) = err.downcast_ref::<ExitError>() {
+                if let Some(hint) = &exit_err.remediation {
+                    eprintln!("remediation: {hint}");
+                }
+            }
+            std::process::exit(exit_code_of_error(&err));
         }
     }
 }

@@ -76,8 +76,50 @@ Common flags:
 | `--check-config` | Load and validate config only (zero subprocesses), print the resolved source path, and exit. |
 | `--print-effective-config` | Print the fully resolved `Config` as canonical TOML (sorted keys) to stdout and exit. |
 | `--config-schema` | Print the JSON Schema for `rustmetrics.toml` to stdout and exit (for editor autocomplete). |
+| `--exit-code-mode <MODE>` | Exit-code taxonomy override: `standard` (default) or `legacy` (all non-zero run failures = `1`). Overrides `[exit_codes].mode`. |
+| `--version-json` | Print single-line JSON build metadata (`name`, `version`, `report_schema_version`, `rust_edition`, `target`, `features`) to stdout and exit `0`. |
+| `-V, --version` | Print `rustmetrics <version>` and exit `0` (also printed on clap `DisplayVersion`). |
 
-Exit codes: `0` when all configured thresholds pass (or a diagnostic flag succeeds); `1` on threshold violations or execution errors; `2` on CLI usage or config errors (TOML syntax, unknown keys, misplaced keys, or invalid threshold/branch combinations). Error messages go to stderr.
+## Exit codes
+
+In the default `standard` mode (`v0.3.0` and later), rustmetrics uses distinct exit codes so humans and LLM agents can tell code failures apart from config or environment failures. Errors and remediation hints go to **stderr**, never stdout.
+
+| Exit code | Meaning | Agent next action |
+| --- | --- | --- |
+| `0` | All enabled thresholds passed | Stop; report success. |
+| `1` | Threshold violation(s) only — report was produced | Read report, edit source/tests, re-run. Never edit thresholds. |
+| `2` | CLI argument or TOML config error | Inspect error on stderr (or `--format agent` stderr block), fix invocation/config only after asking human if policy changes. |
+| `3` | Provider / external tool failure or missing tool (e.g. `cargo-machete` absent, `cargo llvm-cov` missing, `git diff` bad ref) | Follow the structured remediation hint (install tool or enable explicit skip flag) — do not edit project source. |
+| `4` | Timeout exceeded (`timeout_secs` from provider timeout issue) | Re-run with higher timeout or fewer jobs, or report infra bottleneck. |
+
+Clap's own argument parser rejects unknown flags and invalid `--exit-code-mode` values with exit code `2` before config loads. Unsupported `--format` values (for example `--format xml`) are validated in code and also exit `2` in standard mode. Config errors include TOML syntax errors, unknown or misplaced keys, invalid threshold ranges (`*_coverage` outside `0.0..=1.0`), `min_branch_coverage` with `branch = false`, and `diff_base` set while `providers.coverage.enabled = false`. Tool failures (`3`) include missing or non-zero provider binaries, failing `cargo check` / `cargo llvm-cov`, and `git diff` against a nonexistent ref. Fail-closed gates from #27 (for example `min_branch_coverage` set when `branch_rate` is `None`/`n/a`) are threshold violations and exit `1`, because the report was produced.
+
+Precedence rule (also used with `--partial-on-error` when added in Wave B): if any configured threshold failed → exit `1`; otherwise if any provider failed (leaving a configured gate unevaluated) → exit `3` (or `4` for timeout). Rustmetrics never returns `0` when a configured gate could not be evaluated.
+
+```bash
+rustmetrics . --format agent --output report.llm.md
+rc=$?
+case "$rc" in
+  0) echo "PASS" ;;
+  1) echo "Fix code/tests from report.llm.md, then re-run" ;;
+  2) echo "Config/CLI error — stop and report to human" ;;
+  3) echo "Environment/tool error — read remediation in stderr" ;;
+  4) echo "Timeout — adjust timeout_secs" ;;
+esac
+```
+
+Note: the loop above passes `--format agent`, which is planned for a later milestone; until then use `--format markdown` or `json` with `--output report.llm.md`.
+
+### Legacy exit-code mode (`legacy`)
+
+For scripts that still expect every failure to exit `1`, select `legacy` via TOML or `--exit-code-mode legacy` (CLI overrides TOML):
+
+```toml
+[exit_codes]
+mode = "legacy"
+```
+
+In `legacy` mode every non-zero failure reported by `rustmetrics run` — threshold violations (`1`), config/CLI/format errors (`2`), provider/tool/git failures (`3`), and timeouts (`4`) — exits with code `1`. `--check-config` also exits `1` on config errors when legacy mode applies via `--exit-code-mode legacy`. Two narrow exceptions: clap's own parse-time errors (such as an unknown flag or `--exit-code-mode bogus`) still exit `2` because clap handles them before config or legacy settings are read, and `--help`/`--version`/`--version-json` still exit `0`. When a config file fails to parse before its `[exit_codes]` table can be trusted, the CLI `--exit-code-mode` flag (if given) determines legacy vs standard handling for that error.
 
 ### Diff coverage (`min_diff_coverage` / `--diff-base`)
 
@@ -86,7 +128,7 @@ Diff coverage compares `git diff --unified=0 <base> -- '*.rs'` (working tree aga
 - Only **changed lines that appear as executable `DA` records** are counted — comments, blank lines, and pure doc lines do not depress the percentage.
 - Files not instrumented by coverage (e.g. non-Rust files, or `.rs` files never compiled in the tested targets) contribute 0 lines; an empty executable diff yields a line rate of `1.0` (100%).
 - Base ref resolution order: `--diff-base` flag → `diff_base` config key → `GITHUB_BASE_REF` (tries `origin/<ref>` then `<ref>`) → `origin/main` (if it exists) → `main`.
-- If `git diff` fails (for example a nonexistent ref), rustmetrics fails with exit code 1 and a clear stderr message — it never silently treats a failed diff as 0 changes.
+- If `git diff` fails (for example a nonexistent ref), rustmetrics fails with exit code `3` (or `1` in `legacy` exit-code mode) and a clear stderr remediation hint — it never silently treats a failed diff as 0 changes, nor mislabels a git error as a code threshold violation.
 - **Cost & precision:** diff coverage runs its own `cargo llvm-cov --lcov` pass (so tests run again when enabled). Its per-line `DA` sum can differ slightly from `cargo llvm-cov --json --summary-only` totals because llvm-cov summary aggregation handles macro/region lines differently.
 
 ### Unused dependencies (`unused_deps` provider)
@@ -99,7 +141,7 @@ enabled = true
 command = "cargo-machete"
 ```
 
-rustmetrics runs `cargo-machete --json .` inside `CRATE_ROOT`. `cargo-machete` exits with code `1` when it finds unused crates and prints JSON on stdout — rustmetrics accepts that valid JSON result and records each entry as `{ manifest_path, package_name, name }` in the report. Missing binary → clear `tool ... is not installed` error; non-JSON failure → command exit error.
+rustmetrics runs `cargo-machete --json .` inside `CRATE_ROOT`. `cargo-machete` exits with code `1` when it finds unused crates and prints JSON on stdout — rustmetrics accepts that valid JSON result and records each entry as `{ manifest_path, package_name, name }` in the report (and exits `1` if `max_unused_deps` is exceeded). Missing binary or non-JSON failure → tool error (exit code `3` in standard mode) with a remediation hint on stderr.
 
 ## Configuration (`rustmetrics.toml`)
 
@@ -166,7 +208,10 @@ Set `branch = false` to skip branch instrumentation explicitly; when branch coun
 | `install-machete` | `"false"` | Install sha256-verified `cargo-machete` v0.10.1 binary on Linux and macOS (x86_64/aarch64). |
 | `diff-base` | `""` | Pass `--diff-base` (e.g. `origin/main`) to compute changed-line coverage. |
 | `upload-sarif` | `"false"` | Upload SARIF to Code Scanning (needs `security-events: write`). |
-| `fail-on-violation` | `"true"` | Exit non-zero when thresholds fail. |
+| `fail-on-violation` | `"true"` | Fail the job on exit code `1` (threshold violations). When set to `"false"`, **only** exit code `1` is swallowed: exit codes `2` (config/CLI), `3` (tool/provider/git), `4` (timeout), and unexpected codes still fail the step unless `continue-on-tool-error` is `"true"`. |
+| `continue-on-tool-error` | `"false"` | Also tolerate non-violation exit codes (`2`, `3`, `4`, and other unexpected non-zero codes). Does not change exit `1` handling (governed by `fail-on-violation`). |
+
+The action always exposes the raw binary exit code in the `exit-code` step/action output (in standard mode `0`/`1`/`2`/`3`/`4`; `1` for non-zero failures if the repo's `rustmetrics.toml` selects `legacy` mode).
 
 Example PR workflow gating changed-line coverage and unused dependencies:
 
@@ -209,6 +254,12 @@ This repository uses both:
 - **Function size is syntactic.** Lines and statements come from a tree-sitter parse of Rust source files; nested functions are attributed to their enclosing scope by the scanner.
 
 ## Frequently asked questions
+
+**How do I migrate from the v0.2 exit-code behavior (all failures exited 1)?**
+`v0.3.0` changes exit-code semantics: only threshold violations exit `1`; CLI/config errors now exit `2`, missing or failing tools (including `cargo-machete` absent and `git diff` bad refs) exit `3`, and timeouts exit `4`. Update automation that previously matched `1` for tool errors to follow the new table and stderr `remediation:` hints, or opt into the one-major-version compatibility switch `[exit_codes] mode = "legacy"` in `rustmetrics.toml` (or pass `--exit-code-mode legacy`) to restore `1` for all run failures (clap parse-time usage errors still exit `2`). In the composite action, `fail-on-violation: "false"` now swallows **only** exit code `1`; tool/config/timeout errors still fail CI unless you explicitly set `continue-on-tool-error: "true"`.
+
+**How do I get reproducible build/version metadata for a bug report?**
+Run `rustmetrics --version` (or `-V`) for the package version, or `rustmetrics --version-json` for a single-line JSON object containing `name`, `version` (Cargo package version), `report_schema_version`, `rust_edition`, `target` (exact Rust target triple from the build), and `features` (enabled Cargo feature names). Both exit `0` and do not read `rustmetrics.toml` or spawn providers. The MSRV floor declared in `Cargo.toml` (`rust-version = "1.90"`) is the highest `rust_version` required by the locked dependencies.
 
 **How do I gate Rust PR coverage on a legacy codebase without blocking everyone?**
 Use a ratchet threshold in `rustmetrics.toml`: set `min_line_coverage` to the coverage you measure today (rounded down slightly) and raise it over time as tests improve. For changed lines only, set `min_diff_coverage` (for example `0.80`) and `diff_base = "origin/main"` in `rustmetrics.toml`, or pass `--diff-base origin/main` on the CLI. rustmetrics exits with code 1 when either gate falls short.
