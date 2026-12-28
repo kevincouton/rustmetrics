@@ -90,14 +90,10 @@ pub fn run(args: Args) -> Result<RunStatus> {
     let output_path = args.output.clone();
 
     if args.update_baseline {
-        let opts = baseline::BaselineOptions::from_args(&args, mode).map_err(anyhow::Error::new)?;
-        let target = baseline::resolve_baseline_target(&args, mode).map_err(anyhow::Error::new)?;
-        let runner = Runner::new(config.clone(), args.clone());
-        let report = runner.run()?;
-        baseline::run_update(&config, &report, mode, &target, &opts)?;
-        return Ok(RunStatus::Ok);
+        return baseline::run_from_cli(&config, &args, mode);
     }
 
+    governance::preflight_gate_governance(&args, &config)?;
     let runner = Runner::new(config.clone(), args.clone());
     let mut report = runner.run()?;
     governance::apply_gate_governance(&mut report, &args, &config, config_source.as_deref())?;

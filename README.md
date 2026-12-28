@@ -81,7 +81,7 @@ Common flags:
 | `--update-baseline` | **Mutating:** measure coverage, pin coverage baselines into the active config file, print a before → after summary to stdout, and exit `0`. |
 | `--baseline-keys <LIST>` | Comma-separated coverage keys for `--update-baseline` (default `min_line_coverage`; allowed: `min_line_coverage`, `min_branch_coverage`, `min_function_coverage`, `min_diff_coverage`). |
 | `--allow-lower` | Permit `--update-baseline` to lower an existing coverage gate (default refuses and leaves the file unchanged). |
-| `--precision <N>` | Decimal places of the stored fraction (`0..=6`, default `2`) floored downward by `--update-baseline` (`2` → whole percentage points such as `0.93`). |
+| `--precision <N>` | Decimal places of the stored fraction (`2`, `3`, or `4`; default `2`) floored downward by `--update-baseline` (`2` → whole percentage points such as `0.93`). |
 | `--version-json` | Print single-line JSON build metadata (`name`, `version`, `report_schema_version`, `rust_edition`, `target`, `features`) to stdout and exit `0`. |
 | `-V, --version` | Print `rustmetrics <version>` and exit `0` (also printed on clap `DisplayVersion`). |
 
@@ -188,7 +188,7 @@ max_unused_deps = 0
 [governance]
 verify_against = "origin/main"   # optional base git ref (or pass --verify-gates-against <REF>)
 allow_relax = false              # true allows threshold/provider relaxations with a stderr note
-protected_keys = []              # empty = protect all policy keys; otherwise list key names
+protected_keys = []              # unset or empty = protect all policy keys; non-empty entries validated
 ```
 
 ### Strict config and config diagnostics
@@ -208,20 +208,29 @@ Set `branch = false` to skip branch instrumentation explicitly; when branch coun
 
 ### Gate integrity (`--verify-gates-against` and `[governance]`, issue #46)
 
-Prevents PRs (human or AI agent) from making red checks green by weakening `rustmetrics.toml` instead of fixing code. When enabled via CLI `--verify-gates-against <REF>` or config `governance.verify_against` (CLI takes precedence), rustmetrics loads the current effective config and reads the base config from git **without checking out or touching the working tree** (`git show <REF>:<repo-relative-path>` after `git rev-parse --show-toplevel`, so monorepo subdirectories resolve relative to the repository root, not CWD). It checks the current config file path, then `<crate_root>/.rustmetrics.toml`, `<crate_root>/rustmetrics.toml`, then repo-root `rustmetrics.toml` / `.rustmetrics.toml`; if base has no config file it compares against built-in `Config::default()`.
+Prevents PRs (human or AI agent) from making red checks green by weakening `rustmetrics.toml` instead of fixing code. When enabled via CLI `--verify-gates-against <REF>` or config `governance.verify_against` (CLI takes precedence), rustmetrics loads the current effective config and reads the base config from git **without checking out or touching the working tree** (`git show <REF>:<repo-relative-path>` after `git rev-parse --show-toplevel`, so monorepo subdirectories resolve relative to the repository root, not CWD).
+
+Before running any coverage/dead-code providers, a pre-flight check validates ref syntax, repo presence, and the base ref commit (bad syntax → exit `2`, missing commit → exit `3` standard / `1` legacy) so failures never waste provider runs. Base config lookup at `<REF>` checks: current config path, `<crate_root>/.rustmetrics.toml`, `<crate_root>/rustmetrics.toml`, repo-root `rustmetrics.toml` / `.rustmetrics.toml`. If none of those exist at base, it searches base-tracked `*.toml` files (excluding `Cargo.toml`, `.cargo/`, `target/`, shallowest path then lexical order) for one that parses as a valid rustmetrics config with `thresholds`/`providers`/`governance` tables — catching a deleted or moved custom-path base config (e.g. `configs/gate.toml`) instead of silently comparing against defaults. Only if no base config exists anywhere it recognizes does it fall back to built-in `Config::default()`.
 
 Policy dimensions flagged as loosened (each becomes a `ThresholdViolation` with `threshold = "gate_loosened"`):
 
 - `thresholds.min_*` coverage rates: current `<` base (fractions `0.0..=1.0`).
 - `thresholds.max_*` limits: current `>` base. Adding a stricter threshold where base was `None` (`unset`) is **allowed**.
-- Deleting an explicit threshold line that base had (including keys with non-`None` serde defaults like `max_dead_code_items = 0` or `min_line_coverage = 0.85`, which would otherwise silently fall back to defaults). Detail shows `key: base -> unset (effective ...)`.
+- Deleting an explicit threshold line that base had (including keys with non-`None` serde defaults like `max_function_lines = 100` or `min_line_coverage = 0.80`, which would otherwise silently fall back to defaults). Detail shows `key: base -> unset (effective ...)`.
 - `providers.*.enabled`: `true -> false`. Disabling `dead_code.enabled` in either `[providers.dead_code]` or an inline provider table is caught.
+- `providers.coverage.branch`: `true -> false` (disables branch measurement).
+- `providers.coverage.command` (any change) and `providers.unused_deps.command` (change while `unused_deps` is enabled on either side): prevents silently swapping coverage/tool measurement commands for wrappers that emit fabricated numbers.
 - `providers.dead_code.rustflags`: changing flags to include `-A` / `--allow` / `--cap-lints` (or removing the `dead_code` lint flag) is flagged.
 - `diff_base` changes are reported on **stderr as informational only**, never as violations.
 
-`protected_keys = []` (default) protects every key above; a non-empty list restricts protection to those keys (accepts full dotted names like `thresholds.min_line_coverage`, `providers.dead_code.enabled`, or short names like `min_line_coverage`, `dead_code.enabled`). With `governance.allow_relax = true`, loosenings are permitted (logged as a note on stderr, no `gate_loosened` violations emitted). `verify_against` only runs on normal report runs, never for `--check-config` or `--print-effective-config`, and stays completely inert (zero git calls) when unset.
+`protected_keys` semantics (matching the #46 brief):
+- **Unset (`None`) OR explicit `protected_keys = []` protects ALL policy keys** (`empty = protect ALL`). A non-empty list restricts protection to ONLY the listed keys (so unlisted keys may be relaxed).
+- **Every entry is validated fail-closed** in `Config::validate()`: a typo or unknown entry (e.g. `"min_line_coverge"`, `""`, `"enabled"`) is a config error with a Levenshtein suggestion / valid-key list — exit `2` standard (`1` legacy, via CLI or `[exit_codes].mode`), rejected by `--check-config` and normal runs alike, and **cannot** be masked by `allow_relax = true`.
+- Accepted entries: group names `"thresholds"` and `"providers"`; threshold keys in full (`thresholds.min_line_coverage`) or short form (`min_line_coverage`); provider enable keys in full (`providers.dead_code.enabled`) or provider-local form (`dead_code.enabled`); and the specific measurement subkeys `providers.dead_code.rustflags` / `dead_code.rustflags` / `"rustflags"`, `providers.coverage.command` / `coverage.command`, `providers.coverage.branch` / `coverage.branch`, and `providers.unused_deps.command` / `unused_deps.command`.
 
-Each `gate_loosened` entry includes `actual` (current numeric value, `0.0` when removed/boolean-off), `limit` (base numeric value, `1.0` for booleans/rustflags), `file` (repo-relative config path) and `line` (1-based line of the changed key, or section header / `1` fallback) in JSON, plus `detail` with exact `key: base -> current` values and the remediation hint `restore threshold or get explicit maintainer override via governance.allow_relax`. `json`, `markdown`, `html`, `human`, and `sarif` (`ruleId: "gate_loosened"`) all render these entries (`agent` format arrives separately in #40). SARIF rule-catalog metadata and `file`/`line` physical-location mapping in `src/reporter/sarif.rs` are wired by the SARIF/action follow-up (#51).
+With `governance.allow_relax = true`, loosenings of valid configs are permitted (logged as a note on stderr, no `gate_loosened` violations emitted). `verify_against` only runs on normal report runs, never for `--check-config` or `--print-effective-config`, and stays completely inert (zero git calls) when unset.
+
+Each `gate_loosened` entry includes `actual` (current numeric value, `0.0` when removed/boolean-off), `limit` (base numeric value, `1.0` for booleans/rustflags/command/branch rules), `file` (repo-relative config path) and `line` (1-based line of the changed key, or section header / `1` fallback) in JSON, plus `detail` with exact `key: base -> current` values and the remediation hint `restore threshold or get explicit maintainer override via governance.allow_relax`. `json`, `markdown`, `html`, `human`, and `sarif` (`ruleId: "gate_loosened"`) all render these entries (`agent` format arrives separately in #40). SARIF rule-catalog metadata (`B2a-2` dynamic rules) and `file`/`line` physical-location mapping in `src/reporter/sarif.rs` are merged from the SARIF track (integrator verifies `gate_loosened` location + rule descriptor on merged tree).
 
 Exit codes for governance:
 
@@ -248,14 +257,18 @@ In GitHub Actions, `actions/checkout` **must** set `fetch-depth: 0` (default `fe
 `--update-baseline` is a **mutating flag**: it runs the normal providers to measure coverage, pins requested coverage baseline thresholds in the active config file, prints a concise before → after diff to stdout, and exits `0` (it does not print the normal report or fail on the pre-update coverage threshold violations). Units and rounding math:
 
 - Coverage thresholds in `rustmetrics.toml` are stored as **fractions `0.0..=1.0`** (for example `0.80` = 80%), not `0..100` percentages.
-- `--precision N` (default `2`, valid range `0..=6`; anything outside exits `2`) is the number of decimal digits **of the stored fraction** to keep. Rounding always **floors** (truncates) downward using exact integer math on decimal digits — never float `(rate * 100.0).floor()` which can mis-floor `0.29` due to binary float representation, and never rounds up.
+- `--precision N` (default `2`, valid values `2`, `3`, or `4` per #47 brief `<2|3|4>`; anything else — including `0`, `1`, `5`, `6` — exits `2` standard / `1` legacy **before running providers**) is the number of decimal digits **of the stored fraction** to keep. Rounding always **floors** (truncates) downward using exact integer math on decimal digits — never float `(rate * 100.0).floor()` which can mis-floor `0.29` due to binary float representation, and never rounds up.
   - `--precision 2` (default): whole percentage points — measured `0.9352` writes `0.93` (never `0.94`), `0.29` writes `0.29`.
-  - `--precision 4`: ten-thousandths of a fraction (hundredths of a percent) — `0.93526` writes `0.9352`.
-  - `--precision 0`: integer fraction — always written as a TOML float literal (`0.0` or `1.0`), never an integer token `0` that `f64` deserialization would reject.
+  - `--precision 3` / `--precision 4`: thousandths / ten-thousandths of a fraction — `0.93526` writes `0.935` or `0.9352`.
+- `--update-baseline` prints its human before → after diff to stdout and **rejects `--format` values other than `human` (the default) and `-o/--output`** with exit `2` (`1` in `legacy` mode) before spawning providers — stdout is never mixed-format report JSON, and `-o` is never silently ignored.
 - Lowering protection: by default it **refuses to lower** an existing gate (effective current value, including the `0.80` default for `min_line_coverage`). On refusal it prints `measured <new> is below current gate <old> ... pass --allow-lower to explicitly lower` to stderr, exits `2` (`1` in `legacy` mode), and leaves the file **byte-for-byte unchanged**. Passing `--allow-lower` permits lowering (still floored downward at `--precision`).
-- `--baseline-keys` defaults to `min_line_coverage` only (never silently invents other thresholds). Allowed values: `min_line_coverage`, `min_branch_coverage`, `min_function_coverage`, `min_diff_coverage`. Unknown or empty entries exit `2` **before running providers**. `min_diff_coverage` requires measured diff coverage (configure `diff_base` or pass `--diff-base <REF>`). If a requested metric is unmeasured (e.g. `--no-coverage` passed or branch counters unavailable), the update fails closed with exit `2` and does not modify the file.
-- Multi-key updates are **all-or-nothing**: every requested key is validated in memory first (non-numeric existing TOML value, lowering refusal, or unmeasured metric on *any* key aborts the whole update before any write), then written via temp-file + atomic rename in the same directory. Key order, leading indentation, inline comments (`min_line_coverage = 0.80 # floor`), CRLF `\r\n` line endings, inline provider tables, string quoting, and all other bytes stay 100% byte-identical — only the numeric value token is replaced (never regex or `toml::to_string` re-serialization). This is implemented in pure Rust stdlib (no new crate dependencies).
-- Missing target key: if a requested key is absent from the file, it is inserted into `[thresholds]` (after the section's existing content), or a new `[thresholds]` section is appended at EOF if none exists, matching the file's LF/CRLF line-ending style and leaving every existing byte unchanged.
+- `--baseline-keys` defaults to `min_line_coverage` only (never silently invents other thresholds). Allowed values: `min_line_coverage`, `min_branch_coverage`, `min_function_coverage`, `min_diff_coverage`. Unknown or empty entries exit `2` **before running providers**. `min_diff_coverage` requires measured diff coverage (configure `diff_base` or pass `--diff-base <REF>`). If a requested metric is unmeasured (e.g. `--no-coverage` passed, branch counters unavailable, or coverage provider fails), the update fails closed (exit `2` for unmeasured metric, exit `3` for provider tool failure; `1` in `legacy` mode) with empty stdout, no leftover temp files, and file bytes 100% unchanged.
+- Multi-key updates are **all-or-nothing**: every requested key is validated in memory first (non-numeric existing TOML value, lowering refusal, or unmeasured metric on *any* key aborts the whole update before any write), then verified to parse cleanly as TOML AND as a valid rustmetrics `Config` with each target key set to a float (refusing with exit `2` and untouched bytes otherwise — **never producing invalid duplicate-key TOML**), then written via an exclusive `create_new` temp file + atomic rename in the same directory (preserving file permissions). Key order, leading indentation, inline comments (`min_line_coverage = 0.80 # floor`), CRLF `\r\n` line endings, inline provider tables, string quoting, and all other bytes stay 100% byte-identical — only the numeric value token is replaced (never regex or `toml::to_string` re-serialization). This is implemented in pure Rust stdlib (no new crate dependencies).
+- All three valid `thresholds` TOML layouts are supported and never create a duplicate `[thresholds]` table:
+  - `[thresholds]` section: replaces the numeric value in place, or inserts into the section body before the next header.
+  - Root inline table (`thresholds = { min_line_coverage = 0.80 }` or `thresholds = { ... }` missing the key): replaces inside `{ ... }` or appends `, <key> = <value>` inside the braces (`{}` becomes `{ <key> = <value> }`), leaving comments and surrounding bytes intact.
+  - Root dotted keys (`thresholds.max_function_lines = 120` etc.): replaces existing `thresholds.<key>` in place, or inserts a sibling `thresholds.<key> = <value>` line immediately after the last root `thresholds.*` dotted line (never a new `[thresholds]` header).
+  - Only when `thresholds` is not present in any form is a new `[thresholds]` section appended at EOF, matching the file's LF/CRLF line-ending style.
 - Config file lookup & CWD safety: `--config <path>` (explicit path, may live outside crate root) → `<crate_root>/.rustmetrics.toml` → `<crate_root>/rustmetrics.toml`. **Refuses to write CWD fallback files** (`./rustmetrics.toml` found only via CWD compatibility fallback) or create a guessed new file when no crate-local config exists, without explicit `--config` — exits `2` before spawning providers, so a parent/home/CWD TOML is never clobbered.
 
 **3-step ratchet onboarding workflow** (measure → pin → protect):
@@ -268,7 +281,8 @@ rustmetrics . --format markdown --output summary.md
 rustmetrics . --update-baseline
 
 # 3. Protect the ratchet in CI: PRs cannot lower gates below the base branch config:
-rustmetrics . --verify-gates-against origin/${{ github.base_ref }} --format markdown --output summary.md
+rustmetrics . --verify-gates-against origin/main --format markdown --output summary.md
+# In a GitHub Actions `run:` step use: origin/${{ github.base_ref }}
 ```
 
 After `--update-baseline` succeeds (exit `0`), re-running `rustmetrics` normally on unchanged code exits `0` because the pinned gate is floored at or below the measured rate.

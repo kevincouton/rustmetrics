@@ -347,9 +347,14 @@ pub fn scan_keys(text: &str) -> Vec<KeyOccurrence> {
     scan(text).keys
 }
 
-/// Finds a key inside an inline table span `bytes[start..end]` (`{ ... }`).
-/// Returns the absolute byte offset of the matched leaf key's segment start.
-fn find_in_inline_table(bytes: &[u8], start: usize, end: usize, segs: &[String]) -> Option<usize> {
+/// Finds an entry inside an inline table span `bytes[start..end]` (`{ ... }`).
+/// Returns `(key_pos, value_start, value_end)` absolute byte offsets for the leaf value.
+fn find_entry_in_inline_table(
+    bytes: &[u8],
+    start: usize,
+    end: usize,
+    segs: &[String],
+) -> Option<(usize, usize, usize)> {
     if segs.is_empty() || start >= end || bytes.get(start) != Some(&b'{') {
         return None;
     }
@@ -375,11 +380,11 @@ fn find_in_inline_table(bytes: &[u8], start: usize, end: usize, segs: &[String])
         let (vstart, vend, _, _) = scan_value(bytes, eq_pos + 1, 1);
         if parsed.len() <= segs.len() && parsed[..] == segs[..parsed.len()] {
             if parsed.len() == segs.len() {
-                return Some(key_pos);
+                return Some((key_pos, vstart, vend));
             }
             if bytes.get(vstart) == Some(&b'{') {
                 if let Some(found) =
-                    find_in_inline_table(bytes, vstart, vend, &segs[parsed.len()..])
+                    find_entry_in_inline_table(bytes, vstart, vend, &segs[parsed.len()..])
                 {
                     return Some(found);
                 }
@@ -408,9 +413,12 @@ pub fn find_key_line(text: &str, dotted_path: &str) -> Option<usize> {
         let rest = &segs[split..];
         for occ in &res.keys {
             if occ.dotted_path == parent && occ.value_kind == ValueKind::InlineTable {
-                if let Some(rel) =
-                    find_in_inline_table(text.as_bytes(), occ.value_start, occ.value_end, rest)
-                {
+                if let Some((rel, _, _)) = find_entry_in_inline_table(
+                    text.as_bytes(),
+                    occ.value_start,
+                    occ.value_end,
+                    rest,
+                ) {
                     let line = 1 + count_newlines(text.as_bytes(), 0, rel);
                     return Some(line);
                 }
@@ -454,59 +462,166 @@ fn section_insert_offset(text: &str, table: &str) -> Option<usize> {
     Some(insert_at)
 }
 
-/// Rewrites or inserts a numeric threshold under `[thresholds]` with byte-identical
-/// preservation of every other byte (comments, CRLF, inline tables, whitespace).
+fn replace_numeric_span(
+    text: &str,
+    start: usize,
+    end: usize,
+    value_literal: &str,
+    key: &str,
+) -> Result<(String, Option<String>), String> {
+    let raw = &text[start..end];
+    if raw.parse::<f64>().map_or(true, |v| !v.is_finite()) {
+        return Err(format!(
+            "refusing to update `{key}`: existing value `{raw}` in thresholds is not numeric"
+        ));
+    }
+    let mut out = String::with_capacity(text.len() + value_literal.len());
+    out.push_str(&text[..start]);
+    out.push_str(value_literal);
+    out.push_str(&text[end..]);
+    Ok((out, Some(raw.to_string())))
+}
+
+/// Inserts a missing key inside a root `thresholds = { ... }` inline table without
+/// touching any existing key, comment, or delimiter bytes (only pure inner padding
+/// whitespace is normalized when the inline table is empty).
+fn insert_into_inline_table(
+    text: &str,
+    occ: &KeyOccurrence,
+    key: &str,
+    value_literal: &str,
+) -> Result<(String, Option<String>), String> {
+    let bytes = text.as_bytes();
+    let open = occ.value_start;
+    let close = occ.value_end.saturating_sub(1);
+    if bytes.get(open) != Some(&b'{') || close <= open || bytes.get(close) != Some(&b'}') {
+        return Err(format!(
+            "refusing to update `{key}`: malformed inline thresholds table"
+        ));
+    }
+    let mut out = String::with_capacity(text.len() + key.len() + value_literal.len() + 8);
+    if text[open + 1..close].trim().is_empty() {
+        out.push_str(&text[..open + 1]);
+        out.push_str(&format!(" {key} = {value_literal} "));
+        out.push_str(&text[close..]);
+        return Ok((out, None));
+    }
+    let mut trim_end = close;
+    while trim_end > open + 1 && matches!(bytes[trim_end - 1], b' ' | b'\t' | b'\r' | b'\n') {
+        trim_end -= 1;
+    }
+    out.push_str(&text[..trim_end]);
+    if trim_end > open + 1 && bytes[trim_end - 1] == b',' {
+        out.push_str(&format!(" {key} = {value_literal}"));
+    } else {
+        out.push_str(&format!(", {key} = {value_literal}"));
+    }
+    out.push_str(&text[trim_end..]);
+    Ok((out, None))
+}
+
+/// Inserts `thresholds.<key> = <literal>` as a root dotted line right after the
+/// last existing root `thresholds.*` dotted assignment (never adding `[thresholds]`).
+fn insert_after_root_dotted(
+    text: &str,
+    key: &str,
+    value_literal: &str,
+    last: &KeyOccurrence,
+) -> (String, Option<String>) {
+    let bytes = text.as_bytes();
+    let nl = newline_style(text);
+    let line_begin = text[..last.value_start].rfind('\n').map_or(0, |i| i + 1);
+    let indent_len = text[line_begin..]
+        .bytes()
+        .take_while(|b| *b == b' ' || *b == b'\t')
+        .count();
+    let indent = &text[line_begin..line_begin + indent_len];
+    let ins = next_line_start(bytes, last.value_end);
+    let entry = format!("{indent}thresholds.{key} = {value_literal}{nl}");
+    let mut out = String::with_capacity(text.len() + entry.len() + 2);
+    out.push_str(&text[..ins]);
+    if ins == text.len() && !text.is_empty() && !text.ends_with('\n') {
+        out.push_str(nl);
+    }
+    out.push_str(&entry);
+    out.push_str(&text[ins..]);
+    (out, None)
+}
+
+/// Rewrites or inserts a numeric threshold in `thresholds` with byte-identical
+/// preservation of every other byte (comments, CRLF, whitespace, unrelated tables).
+/// Supports `[thresholds]` sections, root inline `thresholds = { ... }` tables, and
+/// root dotted `thresholds.<key> = ...` lines; never emits a duplicate `[thresholds]`.
 ///
 /// Returns `(new_text, old_raw_value)` where `old_raw_value` is `None` when the key
-/// was absent and inserted. If the key exists with a non-numeric value, returns
-/// `Err` and no new text is produced.
+/// was absent and inserted. Non-numeric existing values return `Err`.
 pub fn set_threshold_number(
     text: &str,
     key: &str,
     value_literal: &str,
 ) -> Result<(String, Option<String>), String> {
+    let res = scan(text);
     let dotted = format!("thresholds.{key}");
-    if let Some(occ) = scan_keys(text)
-        .into_iter()
-        .find(|k| k.dotted_path == dotted)
+    if let Some(occ) = res.keys.iter().find(|k| k.dotted_path == dotted) {
+        return replace_numeric_span(text, occ.value_start, occ.value_end, value_literal, key);
+    }
+
+    if let Some(inline) = res
+        .keys
+        .iter()
+        .find(|k| k.table.is_empty() && k.key == "thresholds")
     {
-        let raw = &text[occ.value_start..occ.value_end];
-        if occ.value_kind != ValueKind::Number
-            || raw.parse::<f64>().map_or(true, |v| !v.is_finite())
-        {
+        if inline.value_kind != ValueKind::InlineTable {
             return Err(format!(
-                "refusing to update `{key}`: existing value `{raw}` in [thresholds] is not numeric"
+                "refusing to update `{key}`: root `thresholds` is not a table"
             ));
         }
-        let mut out = String::with_capacity(text.len() + value_literal.len());
-        out.push_str(&text[..occ.value_start]);
-        out.push_str(value_literal);
-        out.push_str(&text[occ.value_end..]);
-        return Ok((out, Some(raw.to_string())));
+        if let Some((_, vstart, vend)) = find_entry_in_inline_table(
+            text.as_bytes(),
+            inline.value_start,
+            inline.value_end,
+            &[key.to_string()],
+        ) {
+            return replace_numeric_span(text, vstart, vend, value_literal, key);
+        }
+        return insert_into_inline_table(text, inline, key, value_literal);
     }
 
     let nl = newline_style(text);
-    let entry = format!("{key} = {value_literal}{nl}");
-    let mut out = String::with_capacity(text.len() + entry.len() + 16);
-    out.push_str(text);
     if let Some(ins) = section_insert_offset(text, "thresholds") {
-        out.clear();
+        let entry = format!("{key} = {value_literal}{nl}");
+        let mut out = String::with_capacity(text.len() + entry.len() + 2);
         out.push_str(&text[..ins]);
-        // If inserting right before EOF on a line that lacks a newline, terminate it first.
         if ins == text.len() && !text.is_empty() && !text.ends_with('\n') {
             out.push_str(nl);
         }
         out.push_str(&entry);
         out.push_str(&text[ins..]);
-    } else {
-        if !text.is_empty() {
-            if !text.ends_with('\n') {
-                out.push_str(nl);
-            }
+        return Ok((out, None));
+    }
+
+    if let Some(last_dotted) = res
+        .keys
+        .iter()
+        .rfind(|k| k.table.is_empty() && k.dotted_path.starts_with("thresholds."))
+    {
+        return Ok(insert_after_root_dotted(
+            text,
+            key,
+            value_literal,
+            last_dotted,
+        ));
+    }
+
+    let mut out = String::with_capacity(text.len() + key.len() + value_literal.len() + 32);
+    out.push_str(text);
+    if !text.is_empty() {
+        if !text.ends_with('\n') {
             out.push_str(nl);
         }
-        out.push_str(&format!("[thresholds]{nl}{entry}"));
+        out.push_str(nl);
     }
+    out.push_str(&format!("[thresholds]{nl}{key} = {value_literal}{nl}"));
     Ok((out, None))
 }
 
@@ -539,12 +654,68 @@ mod tests {
 
     #[test]
     fn handles_dotted_threshold_key_at_root_and_quoted_keys() {
-        let text = "thresholds.min_line_coverage = 0.81 # dotted\n[thresholds]\n\"max_function_lines\" = 120\n";
+        // Valid TOML: root dotted keys only (no [thresholds] header alongside them).
+        let text =
+            "thresholds.min_line_coverage = 0.81 # dotted\nthresholds.max_function_lines = 120\n";
         let (out, old) = set_threshold_number(text, "min_line_coverage", "0.82").unwrap();
         assert_eq!(old.as_deref(), Some("0.81"));
         assert!(out.starts_with("thresholds.min_line_coverage = 0.82 # dotted\n"));
-        let (out2, _) = set_threshold_number(&out, "max_function_lines", "90").unwrap();
-        assert!(out2.contains("\"max_function_lines\" = 90"));
+        assert_eq!(
+            out,
+            "thresholds.min_line_coverage = 0.82 # dotted\nthresholds.max_function_lines = 120\n"
+        );
+        // Insert missing key next to root dotted keys (no duplicate [thresholds]).
+        let (out_dotted, _) = set_threshold_number(
+            "thresholds.max_function_lines = 120",
+            "min_line_coverage",
+            "0.90",
+        )
+        .unwrap();
+        assert_eq!(
+            out_dotted,
+            "thresholds.max_function_lines = 120\nthresholds.min_line_coverage = 0.90\n"
+        );
+        assert!(toml::from_str::<crate::config::Config>(&out_dotted).is_ok());
+
+        let quoted = "[thresholds]\n\"max_function_lines\" = 120\n";
+        let (out2, old2) = set_threshold_number(quoted, "max_function_lines", "90").unwrap();
+        assert_eq!(old2.as_deref(), Some("120"));
+        assert_eq!(out2, "[thresholds]\n\"max_function_lines\" = 90\n");
+    }
+
+    #[test]
+    fn inline_thresholds_table_update_and_insert_stay_valid_toml() {
+        let raw = "thresholds = { min_line_coverage = 0.80, max_function_lines = 100 } # c\n";
+        let (upd, old) = set_threshold_number(raw, "min_line_coverage", "0.93").unwrap();
+        assert_eq!(old.as_deref(), Some("0.80"));
+        assert_eq!(
+            upd,
+            "thresholds = { min_line_coverage = 0.93, max_function_lines = 100 } # c\n"
+        );
+
+        let (ins, old2) = set_threshold_number(
+            "thresholds = { max_function_lines = 100 } # c\n",
+            "min_line_coverage",
+            "0.93",
+        )
+        .unwrap();
+        assert_eq!(old2, None);
+        assert_eq!(
+            ins,
+            "thresholds = { max_function_lines = 100, min_line_coverage = 0.93 } # c\n"
+        );
+        for text in [upd, ins] {
+            assert!(toml::from_str::<toml::Value>(&text).is_ok(), "{text}");
+            let cfg: crate::config::Config = toml::from_str(&text).unwrap();
+            assert_eq!(cfg.thresholds.min_line_coverage, Some(0.93));
+        }
+
+        assert!(set_threshold_number(
+            "thresholds = { min_line_coverage = \"x\" }",
+            "min_line_coverage",
+            "0.9"
+        )
+        .is_err());
     }
 
     #[test]

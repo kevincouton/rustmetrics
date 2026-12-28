@@ -10,14 +10,15 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "exit_codes",
     "governance",
 ];
-const PROVIDER_KEYS: &[&str] = &["coverage", "dead_code", "function_size", "unused_deps"];
+pub(crate) const PROVIDER_KEYS: &[&str] =
+    &["coverage", "dead_code", "function_size", "unused_deps"];
 const COVERAGE_KEYS: &[&str] = &["enabled", "command", "branch"];
 const DEAD_CODE_KEYS: &[&str] = &["enabled", "rustflags"];
 const FUNCTION_SIZE_KEYS: &[&str] = &["enabled"];
 const UNUSED_DEPS_KEYS: &[&str] = &["enabled", "command"];
 const EXIT_CODES_KEYS: &[&str] = &["mode"];
 const GOVERNANCE_KEYS: &[&str] = &["verify_against", "allow_relax", "protected_keys"];
-const THRESHOLD_KEYS: &[&str] = &[
+pub(crate) const THRESHOLD_KEYS: &[&str] = &[
     "min_line_coverage",
     "max_function_lines",
     "max_dead_code_items",
@@ -119,7 +120,7 @@ fn check_unknown_keys(path: &str, table: &toml::Table) -> Result<(), String> {
     Ok(())
 }
 
-fn suggestion_suffix(bad: &str, allowed: &[&str]) -> String {
+pub(crate) fn suggestion_suffix(bad: &str, allowed: &[&str]) -> String {
     if let Some(best) = closest_key(bad, allowed) {
         format!("; did you mean `{best}`?")
     } else {

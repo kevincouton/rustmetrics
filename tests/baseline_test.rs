@@ -99,7 +99,6 @@ mod unix_tests {
             ("93.526", 2, "0.93"),
             ("93.526", 4, "0.9352"),
             ("93.526", 3, "0.935"),
-            ("93.526", 1, "0.9"),
             ("85.0", 2, "0.85"),
             ("29.0", 2, "0.29"),
         ];
@@ -134,35 +133,6 @@ mod unix_tests {
                 expected_lit.parse::<f64>().ok()
             );
         }
-
-        // Precision 0 always writes a float literal (`0.0`/`1.0`), never integer `0`.
-        let dir = tempfile::tempdir().unwrap();
-        let (script, _) = fake_llvm_cov(dir.path(), "z", "85.0", "80.0");
-        let cfg = dir.path().join("rustmetrics.toml");
-        std::fs::write(&cfg, cfg_with(&script, "0.80")).unwrap();
-        let out = run_bin(
-            dir.path(),
-            &[
-                "--update-baseline",
-                "--allow-lower",
-                "--config",
-                cfg.to_str().unwrap(),
-                "--no-dead-code",
-                "--no-function-size",
-                "--precision",
-                "0",
-                dir.path().to_str().unwrap(),
-            ],
-        );
-        assert!(
-            out.status.success(),
-            "stderr: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        let text = std::fs::read_to_string(&cfg).unwrap();
-        assert!(text.contains("min_line_coverage = 0.0 "), "{text}");
-        let parsed = rustmetrics::Config::load(Some(&cfg)).unwrap();
-        assert_eq!(parsed.thresholds.min_line_coverage, Some(0.0));
     }
 
     #[test]
@@ -356,8 +326,15 @@ mod unix_tests {
             vec!["--baseline-keys", "min_line_coverge"],
             vec!["--baseline-keys", "max_function_lines"],
             vec!["--baseline-keys", ""],
+            vec!["--precision", "0"],
+            vec!["--precision", "1"],
+            vec!["--precision", "5"],
+            vec!["--precision", "6"],
             vec!["--precision", "7"],
             vec!["--precision", "99"],
+            vec!["--format", "json"],
+            vec!["--format", "markdown"],
+            vec!["--output", "baseline-out.json"],
         ];
         for extra in cases {
             let mut args = vec![
@@ -375,6 +352,7 @@ mod unix_tests {
                 !marker.exists(),
                 "coverage provider must not run on flag error"
             );
+            assert!(!dir.path().join("baseline-out.json").exists());
             assert_eq!(std::fs::read(&cfg).unwrap(), before);
         }
 
@@ -412,6 +390,324 @@ mod unix_tests {
                 .is_err()
         );
         assert_eq!(src, "[thresholds]\nmin_line_coverage = \"0.85\"\n");
+    }
+
+    #[test]
+    fn legacy_mode_maps_precision_and_format_errors_to_exit_1() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, marker) = fake_llvm_cov(dir.path(), "leg", "93.52", "80.0");
+        let cfg = dir.path().join("rustmetrics.toml");
+        std::fs::write(&cfg, cfg_with(&script, "0.80")).unwrap();
+        let before = std::fs::read(&cfg).unwrap();
+        for extra in [
+            vec!["--precision", "0"],
+            vec!["--precision", "5"],
+            vec!["--format", "json"],
+            vec!["--output", "baseline-out.json"],
+        ] {
+            let mut args = vec![
+                "--update-baseline",
+                "--exit-code-mode",
+                "legacy",
+                "--config",
+                cfg.to_str().unwrap(),
+                "--no-dead-code",
+                "--no-function-size",
+            ];
+            args.extend(extra);
+            args.push(dir.path().to_str().unwrap());
+            let out = run_bin(dir.path(), &args);
+            assert_eq!(out.status.code(), Some(1), "args {args:?}");
+            assert!(!marker.exists());
+            assert_eq!(std::fs::read(&cfg).unwrap(), before);
+        }
+        assert!(!dir.path().join("baseline-out.json").exists());
+    }
+
+    fn assert_no_tmp_leftovers(dir: &Path) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+            assert!(!name.ends_with(".tmp"), "leftover temp file: {name}");
+        }
+    }
+
+    fn assert_check_config_ok(dir: &Path, cfg: &Path) {
+        let out = run_bin(dir, &["--check-config", "--config", cfg.to_str().unwrap()]);
+        assert!(
+            out.status.success(),
+            "post-update --check-config failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    #[test]
+    fn provider_failure_and_unmeasured_metrics_fail_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        // Failing coverage provider -> ExitError::tool (3 std / 1 legacy), bytes unchanged.
+        let failing = dir.path().join("fail-cov.sh");
+        std::fs::write(&failing, "#!/bin/sh\nexit 1\n").unwrap();
+        std::fs::set_permissions(&failing, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let cfg = dir.path().join("rustmetrics.toml");
+        std::fs::write(&cfg, cfg_with(&failing, "0.80")).unwrap();
+        let before = std::fs::read(&cfg).unwrap();
+        for (extra, expected_code) in [(vec![], 3), (vec!["--exit-code-mode", "legacy"], 1)] {
+            let mut args = vec![
+                "--update-baseline",
+                "--config",
+                cfg.to_str().unwrap(),
+                "--no-dead-code",
+                "--no-function-size",
+            ];
+            args.extend(extra);
+            args.push(dir.path().to_str().unwrap());
+            let out = run_bin(dir.path(), &args);
+            assert_eq!(out.status.code(), Some(expected_code));
+            assert!(out.stdout.is_empty(), "no stdout on failure");
+            assert_eq!(std::fs::read(&cfg).unwrap(), before);
+            assert_no_tmp_leftovers(dir.path());
+        }
+
+        // --no-coverage -> requested metric unmeasured -> exit 2 (std), bytes unchanged.
+        let (script, _) = fake_llvm_cov(dir.path(), "unmeas", "93.52", "80.0");
+        std::fs::write(&cfg, cfg_with(&script, "0.80")).unwrap();
+        let before2 = std::fs::read(&cfg).unwrap();
+        let out = run_bin(
+            dir.path(),
+            &[
+                "--update-baseline",
+                "--no-coverage",
+                "--no-dead-code",
+                "--no-function-size",
+                "--config",
+                cfg.to_str().unwrap(),
+                dir.path().to_str().unwrap(),
+            ],
+        );
+        assert_eq!(out.status.code(), Some(2));
+        assert!(out.stdout.is_empty());
+        assert_eq!(std::fs::read(&cfg).unwrap(), before2);
+        assert_no_tmp_leftovers(dir.path());
+
+        // Unmeasured branch counters (count = 0 -> branch_rate None) -> exit 2.
+        let script0 = dir.path().join("zero-branch-cov.sh");
+        std::fs::write(
+            &script0,
+            "#!/bin/sh\nprintf '%s' '{\"data\":[{\"totals\":{\"lines\":{\"count\":100,\"covered\":93,\"percent\":93.0},\"branches\":{\"count\":0,\"covered\":0,\"percent\":0.0},\"functions\":{\"count\":10,\"covered\":9,\"percent\":90.0}}}]}'\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&script0, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(&cfg, cfg_with(&script0, "0.80")).unwrap();
+        let before3 = std::fs::read(&cfg).unwrap();
+        let out3 = run_bin(
+            dir.path(),
+            &[
+                "--update-baseline",
+                "--baseline-keys",
+                "min_branch_coverage",
+                "--config",
+                cfg.to_str().unwrap(),
+                "--no-dead-code",
+                "--no-function-size",
+                dir.path().to_str().unwrap(),
+            ],
+        );
+        assert_eq!(out3.status.code(), Some(2));
+        assert!(out3.stdout.is_empty());
+        assert_eq!(std::fs::read(&cfg).unwrap(), before3);
+        assert_no_tmp_leftovers(dir.path());
+    }
+
+    #[test]
+    fn i1_root_inline_thresholds_existing_key_replaced_byte_safely() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, _) = fake_llvm_cov(dir.path(), "inlex", "93.52", "80.0");
+        let raw = format!(
+            "thresholds = {{ min_line_coverage = 0.80, max_function_lines = 100 }} # keep inline\n[providers]\ncoverage = {{ enabled = true, command = \"{}\", branch = true }}\n",
+            script.display()
+        );
+        let cfg = dir.path().join("rustmetrics.toml");
+        std::fs::write(&cfg, raw.as_bytes()).unwrap();
+        assert_check_config_ok(dir.path(), &cfg);
+
+        let out = run_bin(
+            dir.path(),
+            &[
+                "--update-baseline",
+                "--config",
+                cfg.to_str().unwrap(),
+                "--no-dead-code",
+                "--no-function-size",
+                dir.path().to_str().unwrap(),
+            ],
+        );
+        assert!(
+            out.status.success(),
+            "stderr={}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let after = std::fs::read_to_string(&cfg).unwrap();
+        let expected = raw.replacen("min_line_coverage = 0.80", "min_line_coverage = 0.93", 1);
+        assert_eq!(after, expected);
+        assert!(!after.contains("[thresholds]"));
+        assert!(toml::from_str::<toml::Value>(&after).is_ok());
+        let parsed: rustmetrics::Config = toml::from_str(&after).unwrap();
+        assert_eq!(parsed.thresholds.min_line_coverage, Some(0.93));
+        assert_eq!(parsed.thresholds.max_function_lines, Some(100));
+        assert_check_config_ok(dir.path(), &cfg);
+    }
+
+    #[test]
+    fn i1_root_inline_thresholds_missing_key_inserted_inside_braces() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, _) = fake_llvm_cov(dir.path(), "inlins", "93.52", "80.0");
+        let cfg = dir.path().join("rustmetrics.toml");
+        for (table_lit, expected_lit) in [
+            (
+                "thresholds = { max_function_lines = 100 }",
+                "thresholds = { max_function_lines = 100, min_line_coverage = 0.93 }",
+            ),
+            (
+                "thresholds = {}",
+                "thresholds = { min_line_coverage = 0.93 }",
+            ),
+            (
+                "thresholds = {   }",
+                "thresholds = { min_line_coverage = 0.93 }",
+            ),
+        ] {
+            let raw = format!(
+                "{table_lit} # keep inline\r\n[providers]\r\ncoverage = {{ enabled = true, command = \"{}\", branch = true }}\r\n",
+                script.display()
+            );
+            std::fs::write(&cfg, raw.as_bytes()).unwrap();
+            assert_check_config_ok(dir.path(), &cfg);
+
+            let out = run_bin(
+                dir.path(),
+                &[
+                    "--update-baseline",
+                    "--config",
+                    cfg.to_str().unwrap(),
+                    "--no-dead-code",
+                    "--no-function-size",
+                    dir.path().to_str().unwrap(),
+                ],
+            );
+            assert!(
+                out.status.success(),
+                "stderr={}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let after = std::fs::read_to_string(&cfg).unwrap();
+            let expected = raw.replacen(table_lit, expected_lit, 1);
+            assert_eq!(after, expected);
+            assert!(!after.contains("[thresholds]"));
+            assert!(toml::from_str::<toml::Value>(&after).is_ok());
+            let parsed: rustmetrics::Config = toml::from_str(&after).unwrap();
+            assert_eq!(parsed.thresholds.min_line_coverage, Some(0.93));
+            assert_eq!(parsed.thresholds.max_function_lines, Some(100));
+            assert_check_config_ok(dir.path(), &cfg);
+        }
+    }
+
+    #[test]
+    fn i1_root_dotted_thresholds_missing_and_existing_keys_are_safe() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, _) = fake_llvm_cov(dir.path(), "dotted", "93.52", "80.0");
+        let cfg = dir.path().join("rustmetrics.toml");
+
+        // Missing key -> insert sibling dotted line (no [thresholds] header).
+        let raw_missing = format!(
+            "thresholds.max_function_lines = 120\nthresholds.max_dead_code_items = 5\n\n[providers]\ncoverage = {{ enabled = true, command = \"{}\", branch = true }}\n",
+            script.display()
+        );
+        std::fs::write(&cfg, raw_missing.as_bytes()).unwrap();
+        assert_check_config_ok(dir.path(), &cfg);
+        let out = run_bin(
+            dir.path(),
+            &[
+                "--update-baseline",
+                "--config",
+                cfg.to_str().unwrap(),
+                "--no-dead-code",
+                "--no-function-size",
+                dir.path().to_str().unwrap(),
+            ],
+        );
+        assert!(
+            out.status.success(),
+            "stderr={}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let after = std::fs::read_to_string(&cfg).unwrap();
+        let expected = raw_missing.replacen(
+            "thresholds.max_dead_code_items = 5\n",
+            "thresholds.max_dead_code_items = 5\nthresholds.min_line_coverage = 0.93\n",
+            1,
+        );
+        assert_eq!(after, expected);
+        assert!(!after.contains("[thresholds]"));
+        let parsed: rustmetrics::Config = toml::from_str(&after).unwrap();
+        assert_eq!(parsed.thresholds.min_line_coverage, Some(0.93));
+        assert_eq!(parsed.thresholds.max_function_lines, Some(120));
+        assert_check_config_ok(dir.path(), &cfg);
+
+        // Existing target key at root dotted (no [thresholds] section).
+        let raw_existing = format!(
+            "thresholds.min_line_coverage = 0.80 # dotted floor\nthresholds.max_function_lines = 120\n\n[providers]\ncoverage = {{ enabled = true, command = \"{}\", branch = true }}\n",
+            script.display()
+        );
+        std::fs::write(&cfg, raw_existing.as_bytes()).unwrap();
+        let out2 = run_bin(
+            dir.path(),
+            &[
+                "--update-baseline",
+                "--config",
+                cfg.to_str().unwrap(),
+                "--no-dead-code",
+                "--no-function-size",
+                dir.path().to_str().unwrap(),
+            ],
+        );
+        assert!(out2.status.success());
+        assert_eq!(
+            std::fs::read_to_string(&cfg).unwrap(),
+            raw_existing.replacen("min_line_coverage = 0.80", "min_line_coverage = 0.93", 1)
+        );
+        assert_check_config_ok(dir.path(), &cfg);
+    }
+
+    #[test]
+    fn i1_non_numeric_inline_or_dotted_value_refuses_and_never_writes() {
+        let src = "thresholds = { min_line_coverage = \"high\" }\n";
+        assert!(
+            rustmetrics::config_lines::set_threshold_number(src, "min_line_coverage", "0.90")
+                .is_err()
+        );
+        assert_eq!(src, "thresholds = { min_line_coverage = \"high\" }\n");
+
+        // Coexistence trap (root dotted + [thresholds] section) is invalid TOML already;
+        // any output produced by set_threshold_number must parse as valid TOML.
+        for fixture in [
+            "[thresholds]\nmax_function_lines = 100\n",
+            "thresholds.max_function_lines = 100\n",
+            "thresholds = { max_function_lines = 100 }\n",
+            "thresholds = {}\n",
+            "strict_config = true\n",
+        ] {
+            let (out, _) = rustmetrics::config_lines::set_threshold_number(
+                fixture,
+                "min_line_coverage",
+                "0.93",
+            )
+            .unwrap();
+            assert!(
+                toml::from_str::<toml::Value>(&out).is_ok(),
+                "valid TOML: {out}"
+            );
+            let cfg: rustmetrics::Config = toml::from_str(&out).unwrap();
+            assert_eq!(cfg.thresholds.min_line_coverage, Some(0.93));
+        }
     }
 
     #[test]

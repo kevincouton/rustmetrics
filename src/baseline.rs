@@ -6,6 +6,7 @@ use crate::config_lines::set_threshold_number;
 use crate::errors::{ExitError, CONFIG_REMEDIATION};
 use crate::model::Report;
 use anyhow::Result;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 /// Coverage threshold keys supported by `--baseline-keys`.
@@ -16,7 +17,8 @@ pub const BASELINE_KEYS: [&str; 4] = [
     "min_diff_coverage",
 ];
 pub const DEFAULT_PRECISION: u32 = 2;
-pub const MAX_PRECISION: u32 = 6;
+pub const MIN_PRECISION: u32 = 2;
+pub const MAX_PRECISION: u32 = 4;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BaselineOptions {
@@ -56,12 +58,29 @@ impl BaselineOptions {
             }
         }
         let precision = args.precision.unwrap_or(DEFAULT_PRECISION);
-        if precision > MAX_PRECISION {
+        if !(MIN_PRECISION..=MAX_PRECISION).contains(&precision) {
             return Err(ExitError::config(
                 format!(
-                    "invalid --precision {precision}: expected an integer in 0..={MAX_PRECISION}"
+                    "invalid --precision {precision}: expected 2, 3, or 4 (decimal places of the coverage fraction, default {DEFAULT_PRECISION})"
                 ),
                 CONFIG_REMEDIATION,
+            )
+            .with_mode(mode));
+        }
+        if args.format != "human" {
+            return Err(ExitError::config(
+                format!(
+                    "--update-baseline prints a human before -> after diff and cannot be combined with --format '{}' (default human); run without --update-baseline to render reports",
+                    args.format
+                ),
+                "omit --format so --update-baseline uses its default human diff output",
+            )
+            .with_mode(mode));
+        }
+        if args.output.is_some() {
+            return Err(ExitError::config(
+                "--update-baseline rewrites the active config file in place and cannot write a report with --output/-o",
+                "omit -o/--output; --update-baseline prints its concise diff to stdout",
             )
             .with_mode(mode));
         }
@@ -154,6 +173,59 @@ fn effective_threshold(config: &Config, key: &str) -> Option<f64> {
     }
 }
 
+/// Creates an exclusive (`create_new`) temp file in `parent` and writes `content`,
+/// retrying with a counter suffix if a stale file already exists.
+fn write_unique_temp(
+    parent: &Path,
+    name: &std::ffi::OsStr,
+    content: &[u8],
+    mode: ExitCodeMode,
+) -> Result<PathBuf> {
+    for attempt in 0..1000_u32 {
+        let suffix = if attempt == 0 {
+            String::new()
+        } else {
+            format!("-{attempt}")
+        };
+        let tmp = parent.join(format!(
+            ".{}.baseline-{}{suffix}.tmp",
+            name.to_string_lossy(),
+            std::process::id()
+        ));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)
+        {
+            Ok(mut file) => {
+                if let Err(e) = file.write_all(content) {
+                    let _ = std::fs::remove_file(&tmp);
+                    return Err(write_tool_error(&e, mode).into());
+                }
+                return Ok(tmp);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(write_tool_error(&e, mode).into()),
+        }
+    }
+    Err(write_tool_error(
+        &std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "temp name retries exhausted",
+        ),
+        mode,
+    )
+    .into())
+}
+
+fn write_tool_error(e: &std::io::Error, mode: ExitCodeMode) -> ExitError {
+    ExitError::tool(
+        format!("failed to write baseline temp file: {e}"),
+        "check file and directory permissions on the config file",
+    )
+    .with_mode(mode)
+}
+
 fn atomic_write(path: &Path, content: &[u8], mode: ExitCodeMode) -> Result<()> {
     let parent = path
         .parent()
@@ -162,17 +234,13 @@ fn atomic_write(path: &Path, content: &[u8], mode: ExitCodeMode) -> Result<()> {
     let name = path
         .file_name()
         .map_or_else(|| "rustmetrics.toml".into(), |s| s.to_os_string());
-    let tmp = parent.join(format!(
-        ".{}.baseline-{}.tmp",
-        name.to_string_lossy(),
-        std::process::id()
-    ));
-    let write_res = std::fs::write(&tmp, content).and_then(|()| {
-        if let Ok(meta) = std::fs::metadata(path) {
-            std::fs::set_permissions(&tmp, meta.permissions())?;
-        }
+    let tmp = write_unique_temp(parent, &name, content, mode)?;
+    let write_res = if let Ok(meta) = std::fs::metadata(path) {
+        std::fs::set_permissions(&tmp, meta.permissions())
+            .and_then(|()| std::fs::rename(&tmp, path))
+    } else {
         std::fs::rename(&tmp, path)
-    });
+    };
     if let Err(e) = write_res {
         let _ = std::fs::remove_file(&tmp);
         return Err(ExitError::tool(
@@ -183,6 +251,51 @@ fn atomic_write(path: &Path, content: &[u8], mode: ExitCodeMode) -> Result<()> {
         .into());
     }
     Ok(())
+}
+
+/// Defense-in-depth before any file write: the spliced text must parse cleanly as
+/// TOML AND as a valid rustmetrics `Config`, with each requested key present as a
+/// float in `thresholds` (never produce an invalid TOML file).
+fn verify_spliced_config(text: &str, keys: &[String], mode: ExitCodeMode) -> Result<()> {
+    let value: toml::Value = toml::from_str(text).map_err(|e| {
+        ExitError::config(
+            format!("refusing --update-baseline write: resulting TOML would be invalid: {e}"),
+            CONFIG_REMEDIATION,
+        )
+        .with_mode(mode)
+    })?;
+    Config::from_toml_str(text).map_err(|e| {
+        ExitError::config(
+            format!("refusing --update-baseline write: updated config would be invalid: {e:#}"),
+            CONFIG_REMEDIATION,
+        )
+        .with_mode(mode)
+    })?;
+    for key in keys {
+        let parsed_val = value
+            .get("thresholds")
+            .and_then(|t| t.get(key.as_str()))
+            .and_then(toml::Value::as_float);
+        if !parsed_val.is_some_and(f64::is_finite) {
+            return Err(ExitError::config(
+                format!("refusing --update-baseline write: `{key}` was not set to a numeric value"),
+                CONFIG_REMEDIATION,
+            )
+            .with_mode(mode)
+            .into());
+        }
+    }
+    Ok(())
+}
+
+/// Full `--update-baseline` CLI flow (called from `lib.rs::run`).
+pub fn run_from_cli(config: &Config, args: &Args, mode: ExitCodeMode) -> Result<crate::RunStatus> {
+    let opts = BaselineOptions::from_args(args, mode).map_err(anyhow::Error::new)?;
+    let target = resolve_baseline_target(args, mode).map_err(anyhow::Error::new)?;
+    let runner = crate::Runner::new(config.clone(), args.clone());
+    let report = runner.run()?;
+    run_update(config, &report, mode, &target, &opts)?;
+    Ok(crate::RunStatus::Ok)
 }
 
 struct PlannedChange {
@@ -248,6 +361,7 @@ pub fn run_update(
     }
 
     if work != original {
+        verify_spliced_config(&work, &opts.keys, mode)?;
         atomic_write(target, work.as_bytes(), mode)?;
     }
     println!(

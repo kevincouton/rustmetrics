@@ -177,7 +177,8 @@ pub struct GovernanceConfig {
     pub verify_against: Option<String>,
     /// Allow loosening gates without emitting `gate_loosened` violations.
     pub allow_relax: bool,
-    /// Dotted or short threshold/provider keys to protect; empty = protect all.
+    /// Dotted or short threshold/provider keys to protect; unset or empty = protect all.
+    /// Non-empty entries are validated (unknown entries fail config validation).
     pub protected_keys: Vec<String>,
 }
 
@@ -290,6 +291,29 @@ impl Config {
                 }
             }
         }
+        self.validate_protected_keys()?;
+        Ok(())
+    }
+
+    fn validate_protected_keys(&self) -> std::result::Result<(), ConfigError> {
+        let valid = valid_protected_key_names();
+        let allowed_refs: Vec<&str> = valid.iter().map(String::as_str).collect();
+        for entry in &self.governance.protected_keys {
+            let trimmed = entry.trim();
+            if trimmed.is_empty() || !valid.iter().any(|v| v == trimmed) {
+                let suffix = if trimmed.is_empty() {
+                    format!(
+                        "; valid entries: {} (or use `protected_keys = []` to protect all)",
+                        allowed_refs.join(", ")
+                    )
+                } else {
+                    strict::suggestion_suffix(trimmed, &allowed_refs)
+                };
+                return Err(ConfigError(format!(
+                    "unknown entry `{entry}` in `governance.protected_keys`{suffix}; leaving `protected_keys` unset or `[]` protects all policy keys"
+                )));
+            }
+        }
         Ok(())
     }
 
@@ -379,4 +403,70 @@ pub(crate) fn preparse_exit_code_mode(
 
 pub fn config_schema_json() -> std::result::Result<String, serde_json::Error> {
     serde_json::to_string_pretty(&schemars::schema_for!(Config))
+}
+
+/// All accepted non-empty `governance.protected_keys` entries, derived from the
+/// parity-tested `strict` key allowlists (which match `Thresholds` / `ProvidersConfig`
+/// schemars fields) plus the supported group/short aliases used by governance.
+pub(crate) fn valid_protected_key_names() -> Vec<String> {
+    let mut out: Vec<String> = vec!["thresholds".to_string(), "providers".to_string()];
+    for t in strict::THRESHOLD_KEYS {
+        out.push((*t).to_string());
+        out.push(format!("thresholds.{t}"));
+    }
+    for p in strict::PROVIDER_KEYS {
+        out.push(format!("{p}.enabled"));
+        out.push(format!("providers.{p}.enabled"));
+    }
+    for extra in [
+        "providers.dead_code.rustflags",
+        "dead_code.rustflags",
+        "rustflags",
+        "providers.coverage.command",
+        "coverage.command",
+        "providers.coverage.branch",
+        "coverage.branch",
+        "providers.unused_deps.command",
+        "unused_deps.command",
+    ] {
+        out.push(extra.to_string());
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_valid_protected_key_alias_passes_validate() {
+        for entry in valid_protected_key_names() {
+            let mut cfg = Config::default();
+            cfg.governance.protected_keys = vec![entry.clone()];
+            assert!(cfg.validate().is_ok(), "alias `{entry}` must validate");
+        }
+        for bad in ["min_line_coverge", "", "  ", "enabled", "coverage.branchx"] {
+            let mut cfg = Config::default();
+            cfg.governance.protected_keys = vec![bad.to_string()];
+            assert!(cfg.validate().is_err(), "`{bad}` must fail validation");
+        }
+    }
+
+    #[test]
+    fn threshold_key_allowlist_matches_thresholds_struct_fields() {
+        let schema = serde_json::to_value(schemars::schema_for!(Thresholds)).unwrap();
+        let props: std::collections::BTreeSet<String> = schema["properties"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect();
+        let listed: std::collections::BTreeSet<String> = strict::THRESHOLD_KEYS
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect();
+        assert_eq!(props, listed);
+    }
 }

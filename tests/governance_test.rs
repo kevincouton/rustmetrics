@@ -493,3 +493,388 @@ fn governance_schema_and_print_effective_config_round_trip() {
     );
     assert_eq!(parsed.governance.protected_keys, vec!["min_line_coverage"]);
 }
+
+#[test]
+fn i2_protected_keys_typo_fails_closed_with_exit_2_and_legacy_1() {
+    let dir = setup_repo_with_base(BASE_CFG);
+    let loosened = BASE_CFG
+        .replace("min_line_coverage = 0.85", "min_line_coverage = 0.50")
+        .replace("max_function_lines = 100", "max_function_lines = 400");
+
+    for bad_list in [
+        "[\"min_line_coverge\"]",
+        "[\"\"]",
+        "[\"nonexistent_group\"]",
+    ] {
+        let cfg = format!(
+            "{loosened}\n[governance]\nverify_against = \"main\"\nprotected_keys = {bad_list}\n"
+        );
+        std::fs::write(dir.path().join("rustmetrics.toml"), cfg).unwrap();
+
+        // Standard mode: config error exit 2 (never exit 0 or pass).
+        let out = bin_in(dir.path())
+            .args([
+                "--verify-gates-against",
+                "main",
+                "--no-coverage",
+                "--no-dead-code",
+                "--no-function-size",
+                dir.path().to_str().unwrap(),
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "bad_list={bad_list}");
+        assert!(out.stdout.is_empty());
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert!(err.contains("protected_keys"), "{err}");
+        if bad_list.contains("min_line_coverge") {
+            assert!(err.contains("min_line_coverge"), "{err}");
+            assert!(
+                err.contains("min_line_coverage"),
+                "suggests valid key: {err}"
+            );
+        }
+
+        // Legacy mode via CLI -> exit 1.
+        bin_in(dir.path())
+            .args([
+                "--verify-gates-against",
+                "main",
+                "--exit-code-mode",
+                "legacy",
+                "--no-coverage",
+                "--no-dead-code",
+                "--no-function-size",
+                dir.path().to_str().unwrap(),
+            ])
+            .assert()
+            .code(1);
+
+        // --check-config also rejects it with exit 2.
+        bin_in(dir.path()).args(["--check-config"]).assert().code(2);
+    }
+
+    // Legacy mode from TOML [exit_codes].mode = "legacy" is also honored.
+    let cfg = format!(
+        "{loosened}\n[exit_codes]\nmode = \"legacy\"\n[governance]\nprotected_keys = [\"min_line_coverge\"]\n"
+    );
+    std::fs::write(dir.path().join("rustmetrics.toml"), cfg).unwrap();
+    let out = bin_in(dir.path())
+        .args([
+            "--verify-gates-against",
+            "main",
+            "--no-coverage",
+            "--no-dead-code",
+            "--no-function-size",
+            dir.path().to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+
+    // Even allow_relax = true cannot mask an invalid protected_keys entry.
+    let cfg_relax = format!(
+        "{loosened}\n[governance]\nallow_relax = true\nprotected_keys = [\"min_line_coverge\"]\n"
+    );
+    std::fs::write(dir.path().join("rustmetrics.toml"), cfg_relax).unwrap();
+    bin_in(dir.path())
+        .args([
+            "--verify-gates-against",
+            "main",
+            "--no-coverage",
+            "--no-dead-code",
+            "--no-function-size",
+            dir.path().to_str().unwrap(),
+        ])
+        .assert()
+        .code(2);
+}
+
+#[test]
+fn i2_protected_keys_unset_explicit_empty_and_alias_forms() {
+    let dir = setup_repo_with_base(BASE_CFG);
+    // Loosen two thresholds AND dead_code.enabled to verify whitelist filtering.
+    let loosened = BASE_CFG
+        .replace("min_line_coverage = 0.85", "min_line_coverage = 0.50")
+        .replace("max_function_lines = 100", "max_function_lines = 400")
+        .replace(
+            "dead_code = { enabled = true, rustflags = \"-W dead_code\" }",
+            "dead_code = { enabled = false, rustflags = \"-A dead_code\" }",
+        );
+
+    // 1. protected_keys unset -> protect ALL (brief default `[]` = protect all).
+    std::fs::write(
+        dir.path().join("rustmetrics.toml"),
+        format!("{loosened}\n[governance]\nverify_against = \"main\"\n"),
+    )
+    .unwrap();
+    let (code, json, _) = run_json(dir.path(), &[]);
+    assert_eq!(code, 1);
+    assert_eq!(gov_violations(&json).len(), 4);
+
+    // 2. Explicit protected_keys = [] -> ALSO protect ALL (brief: "empty = protect ALL").
+    std::fs::write(
+        dir.path().join("rustmetrics.toml"),
+        format!("{loosened}\n[governance]\nverify_against = \"main\"\nprotected_keys = []\n"),
+    )
+    .unwrap();
+    let (code, json, _) = run_json(dir.path(), &[]);
+    assert_eq!(code, 1);
+    assert_eq!(gov_violations(&json).len(), 4);
+
+    // 3. Group name "thresholds" protects all thresholds only (not providers).
+    std::fs::write(
+        dir.path().join("rustmetrics.toml"),
+        format!("{loosened}\n[governance]\nverify_against = \"main\"\nprotected_keys = [\"thresholds\"]\n"),
+    )
+    .unwrap();
+    let (code, json, _) = run_json(dir.path(), &[]);
+    assert_eq!(code, 1);
+    let v = gov_violations(&json);
+    assert_eq!(v.len(), 2);
+    assert!(v
+        .iter()
+        .all(|item| item["detail"].as_str().unwrap().contains("thresholds.")));
+
+    // 4. Bare "rustflags", short "dead_code.enabled", and full dotted aliases all valid.
+    for (entry, needle, count) in [
+        ("\"rustflags\"", "providers.dead_code.rustflags", 1),
+        ("\"dead_code.enabled\"", "providers.dead_code.enabled", 1),
+        (
+            "\"providers.dead_code.enabled\"",
+            "providers.dead_code.enabled",
+            1,
+        ),
+        ("\"providers\"", "providers.", 2),
+    ] {
+        std::fs::write(
+            dir.path().join("rustmetrics.toml"),
+            format!(
+                "{loosened}\n[governance]\nverify_against = \"main\"\nprotected_keys = [{entry}]\n"
+            ),
+        )
+        .unwrap();
+        let (code, json, stderr) = run_json(dir.path(), &[]);
+        assert_eq!(code, 1, "entry={entry} stderr={stderr}");
+        let v = gov_violations(&json);
+        assert_eq!(v.len(), count, "entry={entry}");
+        assert!(v
+            .iter()
+            .any(|item| item["detail"].as_str().unwrap().contains(needle)));
+    }
+}
+
+#[test]
+fn i3_deleted_custom_base_config_path_detected_and_unrelated_toml_ignored() {
+    // Case A: custom configs/gate.toml committed at base, deleted on PR.
+    let dir = tempfile::tempdir().unwrap();
+    git(dir.path(), &["init", "-q", "-b", "main"]);
+    std::fs::create_dir_all(dir.path().join("configs")).unwrap();
+    std::fs::write(dir.path().join("lib.rs"), "pub fn x() {}\n").unwrap();
+    let base_custom = BASE_CFG
+        .replace("max_function_lines = 100", "max_function_lines = 50")
+        .replace("min_line_coverage = 0.85", "min_line_coverage = 0.90");
+    std::fs::write(dir.path().join("configs/gate.toml"), base_custom).unwrap();
+    commit_all(dir.path(), "base with custom config path");
+
+    std::fs::remove_file(dir.path().join("configs/gate.toml")).unwrap();
+    let (code, json, stderr) = run_json(dir.path(), &["--verify-gates-against", "main"]);
+    assert_eq!(code, 1, "stderr={stderr}");
+    let v = gov_violations(&json);
+    assert!(v.iter().any(|item| item["detail"]
+        .as_str()
+        .unwrap()
+        .contains("thresholds.max_function_lines: 50 ->")));
+    assert!(stderr.contains("configs/gate.toml"), "{stderr}");
+    assert!(v.iter().all(|item| item["line"].is_number()));
+
+    // Case B: config moved to a different path on PR, base config at configs/gate.toml.
+    git(dir.path(), &["checkout", "--", "configs/gate.toml"]);
+    std::fs::create_dir_all(dir.path().join("custom")).unwrap();
+    std::fs::write(dir.path().join("custom/moved.toml"), base_custom_for_move()).unwrap();
+    let (code2, json2, stderr2) = run_json(
+        dir.path(),
+        &[
+            "--verify-gates-against",
+            "main",
+            "--config",
+            "custom/moved.toml",
+        ],
+    );
+    assert_eq!(code2, 1, "stderr={stderr2}");
+    let v2 = gov_violations(&json2);
+    assert_eq!(v2.len(), 1);
+    assert!(v2[0]["detail"]
+        .as_str()
+        .unwrap()
+        .contains("thresholds.min_line_coverage: 0.9 -> 0.5"));
+    assert_eq!(v2[0]["file"], "custom/moved.toml");
+
+    // Case C: unrelated TOML files in base tree must NOT be picked as config or error.
+    let clean_dir = tempfile::tempdir().unwrap();
+    git(clean_dir.path(), &["init", "-q", "-b", "main"]);
+    std::fs::write(
+        clean_dir.path().join("Cargo.toml"),
+        "[package]\nname = \"x\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        clean_dir.path().join("rustfmt.toml"),
+        "edition = \"2021\"\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(clean_dir.path().join("tests/fixtures")).unwrap();
+    std::fs::write(
+        clean_dir.path().join("tests/fixtures/broken.toml"),
+        "not = [valid = toml\n",
+    )
+    .unwrap();
+    commit_all(clean_dir.path(), "only unrelated toml files");
+    std::fs::write(
+        clean_dir.path().join("rustmetrics.toml"),
+        "[thresholds]\nmin_line_coverage = 0.90\n",
+    )
+    .unwrap();
+    let (code3, json3, stderr3) = run_json(clean_dir.path(), &["--verify-gates-against", "main"]);
+    assert_eq!(code3, 0, "stderr={stderr3}");
+    assert!(gov_violations(&json3).is_empty());
+    assert!(stderr3.contains("built-in Config::default()"), "{stderr3}");
+}
+
+fn base_custom_for_move() -> String {
+    BASE_CFG
+        .replace("max_function_lines = 100", "max_function_lines = 50")
+        .replace("min_line_coverage = 0.85", "min_line_coverage = 0.5")
+}
+
+#[test]
+fn m4_governance_ref_preflight_fails_before_spawning_providers() {
+    let dir = tempfile::tempdir().unwrap();
+    git(dir.path(), &["init", "-q", "-b", "main"]);
+    let marker = dir.path().join("cov-ran.marker");
+    let script = dir.path().join("fake-cov.sh");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\ntouch '{}'\nprintf '%s' '{{\"data\":[{{\"totals\":{{\"lines\":{{\"count\":100,\"covered\":95,\"percent\":95.0}},\"branches\":{{\"count\":0,\"covered\":0,\"percent\":0.0}},\"functions\":{{\"count\":10,\"covered\":10,\"percent\":100.0}}}}}}]}}'\n",
+            marker.display()
+        ),
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let base_cfg = format!(
+        "[providers]\ncoverage = {{ enabled = true, command = \"{}\", branch = false }}\n\n[thresholds]\nmin_line_coverage = 0.80\n",
+        script.display()
+    );
+    std::fs::write(dir.path().join("rustmetrics.toml"), &base_cfg).unwrap();
+    commit_all(dir.path(), "base");
+
+    // Missing base ref commit -> exit 3 BEFORE coverage provider runs.
+    let out = bin_in(dir.path())
+        .args([
+            "--verify-gates-against",
+            "no-such-branch-xyz",
+            "--no-dead-code",
+            "--no-function-size",
+            "--format",
+            "json",
+            dir.path().to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(3));
+    assert!(out.stdout.is_empty());
+    assert!(
+        !marker.exists(),
+        "providers must not run when base ref is missing"
+    );
+
+    // Invalid ref syntax from TOML config -> exit 2 BEFORE providers run.
+    std::fs::write(
+        dir.path().join("rustmetrics.toml"),
+        format!("{base_cfg}\n[governance]\nverify_against = \"bad ref\"\n"),
+    )
+    .unwrap();
+    let out2 = bin_in(dir.path())
+        .args([
+            "--no-dead-code",
+            "--no-function-size",
+            "--format",
+            "json",
+            dir.path().to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(out2.status.code(), Some(2));
+    assert!(
+        !marker.exists(),
+        "providers must not run on invalid ref syntax"
+    );
+
+    // Sanity check: valid ref DOES run the fake coverage script (marker exists).
+    let out3 = bin_in(dir.path())
+        .args([
+            "--verify-gates-against",
+            "main",
+            "--no-dead-code",
+            "--no-function-size",
+            "--format",
+            "json",
+            dir.path().to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out3.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out3.stderr)
+    );
+    assert!(
+        marker.exists(),
+        "fake coverage script must run on valid ref"
+    );
+}
+
+#[test]
+fn m7_measurement_weakening_branch_and_command_flagged_and_protectable() {
+    let dir = setup_repo_with_base(BASE_CFG);
+
+    // coverage.branch true -> false weakens measurement.
+    std::fs::write(
+        dir.path().join("rustmetrics.toml"),
+        BASE_CFG.replace("branch = true", "branch = false"),
+    )
+    .unwrap();
+    let (code, json, _) = run_json(dir.path(), &["--verify-gates-against", "main"]);
+    assert_eq!(code, 1);
+    assert!(gov_violations(&json)[0]["detail"]
+        .as_str()
+        .unwrap()
+        .contains("providers.coverage.branch: true -> false"));
+
+    // coverage.command change flagged; scoped protected_keys can opt out.
+    let cmd_changed = BASE_CFG.replace(
+        "command = \"cargo-llvm-cov\"",
+        "command = \"fake-cov-wrapper\"",
+    );
+    std::fs::write(dir.path().join("rustmetrics.toml"), &cmd_changed).unwrap();
+    let (code2, json2, _) = run_json(dir.path(), &["--verify-gates-against", "main"]);
+    assert_eq!(code2, 1);
+    assert!(gov_violations(&json2)[0]["detail"]
+        .as_str()
+        .unwrap()
+        .contains("providers.coverage.command"));
+
+    std::fs::write(
+        dir.path().join("rustmetrics.toml"),
+        format!("{cmd_changed}\n[governance]\nprotected_keys = [\"min_line_coverage\"]\n"),
+    )
+    .unwrap();
+    let (code3, json3, _) = run_json(dir.path(), &["--verify-gates-against", "main"]);
+    assert_eq!(code3, 0);
+    assert!(gov_violations(&json3).is_empty());
+}

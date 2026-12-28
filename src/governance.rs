@@ -149,6 +149,81 @@ fn candidate_rel_paths(
     out
 }
 
+/// Reads `<ref>:<rel>` from git; `Ok(None)` when that path does not exist at `ref`.
+fn git_show_text(
+    crate_root: &Path,
+    ref_name: &str,
+    rel: &str,
+    mode: ExitCodeMode,
+) -> Result<Option<String>> {
+    let spec = format!("{ref_name}:{rel}");
+    let out = run_git(crate_root, &["show", &spec])
+        .map_err(|e| tool_exit(format!("governance: failed to run git show: {e}"), mode))?;
+    if out.status.success() {
+        Ok(Some(String::from_utf8_lossy(&out.stdout).into_owned()))
+    } else {
+        Ok(None)
+    }
+}
+
+fn looks_like_rustmetrics_config(text: &str) -> Option<Config> {
+    let value: toml::Value = toml::from_str(text).ok()?;
+    let has_policy_table = ["thresholds", "providers", "governance"]
+        .iter()
+        .any(|k| value.get(k).is_some());
+    if !has_policy_table {
+        return None;
+    }
+    Config::from_toml_str(text).ok()
+}
+
+/// Fallback for a config deleted or moved from a non-default path: search tracked
+/// `*.toml` files at `<base_ref>` that parse as a valid rustmetrics `Config` with
+/// policy tables. Ordered deterministically (shallowest path first, then lexical).
+fn find_tracked_base_config(
+    crate_root: &Path,
+    base_ref: &str,
+    mode: ExitCodeMode,
+) -> Result<Option<(Config, String, String)>> {
+    let out = run_git(
+        crate_root,
+        &["ls-tree", "-r", "--name-only", "-z", base_ref, "--"],
+    )
+    .map_err(|e| tool_exit(format!("governance: failed to run git ls-tree: {e}"), mode))?;
+    if !out.status.success() {
+        return Ok(None);
+    }
+    let mut candidates: Vec<String> = out
+        .stdout
+        .split(|&b| b == 0)
+        .filter_map(|raw| std::str::from_utf8(raw).ok())
+        .filter(|p| is_candidate_toml_path(p))
+        .map(str::to_string)
+        .collect();
+    candidates.sort_by(|a, b| {
+        (a.matches('/').count(), a.as_str()).cmp(&(b.matches('/').count(), b.as_str()))
+    });
+    for rel in candidates {
+        if let Some(text) = git_show_text(crate_root, base_ref, &rel, mode)? {
+            if let Some(cfg) = looks_like_rustmetrics_config(&text) {
+                eprintln!(
+                    "governance: found base config at non-default path `{rel}` at base `{base_ref}` (candidate paths absent at base); comparing against it"
+                );
+                return Ok(Some((cfg, rel, text)));
+            }
+        }
+    }
+    Ok(None)
+}
+
+fn is_candidate_toml_path(p: &str) -> bool {
+    p.ends_with(".toml")
+        && !p.ends_with("Cargo.toml")
+        && !p
+            .split('/')
+            .any(|seg| seg == ".cargo" || seg == "target" || seg == ".git")
+}
+
 fn read_base_config(
     crate_root: &Path,
     ref_name: &str,
@@ -156,11 +231,7 @@ fn read_base_config(
     mode: ExitCodeMode,
 ) -> Result<(Config, Option<String>, Option<String>)> {
     for rel in rel_paths {
-        let spec = format!("{ref_name}:{rel}");
-        let out = run_git(crate_root, &["show", &spec])
-            .map_err(|e| tool_exit(format!("governance: failed to run git show: {e}"), mode))?;
-        if out.status.success() {
-            let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        if let Some(text) = git_show_text(crate_root, ref_name, rel, mode)? {
             let cfg = Config::from_toml_str(&text).map_err(|e| {
                 config_exit(
                     format!("governance: base config {rel} at `{ref_name}` is invalid: {e:#}"),
@@ -169,6 +240,9 @@ fn read_base_config(
             })?;
             return Ok((cfg, Some(rel.clone()), Some(text)));
         }
+    }
+    if let Some((cfg, rel, text)) = find_tracked_base_config(crate_root, ref_name, mode)? {
+        return Ok((cfg, Some(rel), Some(text)));
     }
     eprintln!(
         "governance: no config file found at base `{ref_name}`; comparing against built-in Config::default()"
@@ -180,15 +254,16 @@ fn key_protected(protected: &[String], full_key: &str) -> bool {
     if protected.is_empty() {
         return true;
     }
-    let short = full_key.strip_prefix("thresholds.").unwrap_or(full_key);
-    let prov_local = full_key.strip_prefix("providers.").unwrap_or(full_key);
+    let short = full_key.strip_prefix("thresholds.");
+    let prov_local = full_key.strip_prefix("providers.");
     protected.iter().any(|raw| {
         let p = raw.trim();
         p == full_key
-            || p == short
-            || p == prov_local
-            || (p == "thresholds" && full_key.starts_with("thresholds."))
-            || (p == "providers" && full_key.starts_with("providers."))
+            || short.is_some_and(|s| p == s)
+            || prov_local.is_some_and(|s| p == s)
+            || (full_key == "providers.dead_code.rustflags" && p == "rustflags")
+            || (p == "thresholds" && short.is_some())
+            || (p == "providers" && prov_local.is_some())
     })
 }
 
@@ -350,6 +425,22 @@ fn collect_provider_rules(
             ));
         }
     }
+    if base.providers.coverage.branch && !cur.providers.coverage.branch {
+        out.push((
+            "providers.coverage.branch".to_string(),
+            "true".to_string(),
+            "false".to_string(),
+            0.0,
+            1.0,
+        ));
+    }
+}
+
+fn collect_command_and_rustflags_rules(
+    base: &Config,
+    cur: &Config,
+    out: &mut Vec<(String, String, String, f64, f64)>,
+) {
     let br = &base.providers.dead_code.rustflags;
     let cr = &cur.providers.dead_code.rustflags;
     if br != cr && rustflags_weakened(br, cr) {
@@ -357,6 +448,28 @@ fn collect_provider_rules(
             "providers.dead_code.rustflags".to_string(),
             format!("\"{br}\""),
             format!("\"{cr}\""),
+            0.0,
+            1.0,
+        ));
+    }
+    let bc = &base.providers.coverage.command;
+    let cc = &cur.providers.coverage.command;
+    if bc != cc {
+        out.push((
+            "providers.coverage.command".to_string(),
+            format!("\"{bc}\""),
+            format!("\"{cc}\""),
+            0.0,
+            1.0,
+        ));
+    }
+    if (base.providers.unused_deps.enabled || cur.providers.unused_deps.enabled)
+        && base.providers.unused_deps.command != cur.providers.unused_deps.command
+    {
+        out.push((
+            "providers.unused_deps.command".to_string(),
+            format!("\"{}\"", base.providers.unused_deps.command),
+            format!("\"{}\"", cur.providers.unused_deps.command),
             0.0,
             1.0,
         ));
@@ -401,6 +514,7 @@ pub fn evaluate_loosenings(
         &mut raw,
     );
     collect_provider_rules(base, current, &mut raw);
+    collect_command_and_rustflags_rules(base, current, &mut raw);
     raw.into_iter()
         .filter(|(key, _, _, _, _)| key_protected(&gov.protected_keys, key))
         .map(|(key, base_text, current_text, actual, limit)| Loosening {
@@ -423,21 +537,20 @@ fn fallback_section(full_key: &str) -> &str {
     }
 }
 
-/// Runs gate-integrity governance and appends `gate_loosened` entries to `report`.
-pub fn apply_gate_governance(
-    report: &mut Report,
-    args: &Args,
-    config: &Config,
-    config_source: Option<&Path>,
-) -> Result<()> {
-    let mode = args.exit_code_mode.unwrap_or(config.exit_codes.mode);
-    let base_ref_opt = args
-        .verify_gates_against
+fn effective_base_ref<'a>(args: &'a Args, config: &'a Config) -> Option<&'a str> {
+    args.verify_gates_against
         .as_deref()
-        .or(config.governance.verify_against.as_deref());
-    let Some(base_ref) = base_ref_opt else {
+        .or(config.governance.verify_against.as_deref())
+}
+
+/// Fast pre-flight validation (ref syntax, git repo presence, base ref commit) run
+/// BEFORE providers execute so bad/missing refs fail with exit 2/3 immediately.
+/// Does nothing (zero git calls) when governance is disabled.
+pub fn preflight_gate_governance(args: &Args, config: &Config) -> Result<()> {
+    let Some(base_ref) = effective_base_ref(args, config) else {
         return Ok(());
     };
+    let mode = args.exit_code_mode.unwrap_or(config.exit_codes.mode);
     if !validate_ref(base_ref) {
         return Err(config_exit(
             format!(
@@ -446,8 +559,24 @@ pub fn apply_gate_governance(
             mode,
         ));
     }
-    let repo_root = repo_root_for(&args.crate_root, mode)?;
+    repo_root_for(&args.crate_root, mode)?;
     verify_ref_commit(&args.crate_root, base_ref, mode)?;
+    Ok(())
+}
+
+/// Runs gate-integrity governance and appends `gate_loosened` entries to `report`.
+pub fn apply_gate_governance(
+    report: &mut Report,
+    args: &Args,
+    config: &Config,
+    config_source: Option<&Path>,
+) -> Result<()> {
+    preflight_gate_governance(args, config)?;
+    let Some(base_ref) = effective_base_ref(args, config) else {
+        return Ok(());
+    };
+    let mode = args.exit_code_mode.unwrap_or(config.exit_codes.mode);
+    let repo_root = repo_root_for(&args.crate_root, mode)?;
     let rel_paths = candidate_rel_paths(&args.crate_root, config_source, &repo_root);
     let (base_config, base_rel_path, base_text) =
         read_base_config(&args.crate_root, base_ref, &rel_paths, mode)?;
@@ -487,7 +616,8 @@ pub fn apply_gate_governance(
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("rustmetrics.toml")),
     };
-    push_loosening_violations(report, &loosenings, base_ref, &file, cur_text.as_deref());
+    let line_source = cur_text.as_deref().or(base_text.as_deref());
+    push_loosening_violations(report, &loosenings, base_ref, &file, line_source);
     Ok(())
 }
 
@@ -569,5 +699,53 @@ mod tests {
         let filtered = evaluate_loosenings(&base, None, &cur, None, &only_line);
         assert_eq!(filtered.len(), 1);
         assert_eq!(filtered[0].key, "thresholds.min_line_coverage");
+    }
+
+    #[test]
+    fn every_accepted_protected_key_alias_protects_at_least_one_key() {
+        let mut base = Config::default();
+        base.thresholds.min_line_coverage = Some(0.9);
+        base.thresholds.min_branch_coverage = Some(0.9);
+        base.thresholds.min_function_coverage = Some(0.9);
+        base.thresholds.min_diff_coverage = Some(0.9);
+        base.thresholds.max_function_lines = Some(50);
+        base.thresholds.max_function_statements = Some(20);
+        base.thresholds.max_dead_code_items = Some(0);
+        base.thresholds.max_unused_deps = Some(0);
+        base.providers.coverage.branch = true;
+        base.providers.unused_deps.enabled = true;
+
+        let mut cur2 = base.clone();
+        cur2.thresholds.min_line_coverage = Some(0.5);
+        cur2.thresholds.min_branch_coverage = Some(0.5);
+        cur2.thresholds.min_function_coverage = Some(0.5);
+        cur2.thresholds.min_diff_coverage = Some(0.5);
+        cur2.thresholds.max_function_lines = Some(200);
+        cur2.thresholds.max_function_statements = Some(90);
+        cur2.thresholds.max_dead_code_items = Some(5);
+        cur2.thresholds.max_unused_deps = Some(5);
+        cur2.providers.coverage.enabled = false;
+        cur2.providers.dead_code.enabled = false;
+        cur2.providers.function_size.enabled = false;
+        cur2.providers.unused_deps.enabled = false;
+        cur2.providers.coverage.branch = false;
+        cur2.providers.coverage.command = "evil-wrapper".to_string();
+        cur2.providers.dead_code.rustflags = "-A dead_code".to_string();
+        cur2.providers.unused_deps.command = "evil-machete".to_string();
+
+        let all_keys: Vec<String> =
+            evaluate_loosenings(&base, None, &cur2, None, &GovernanceConfig::default())
+                .into_iter()
+                .map(|l| l.key)
+                .collect();
+        assert!(all_keys.len() >= 14, "all rule families fire: {all_keys:?}");
+
+        for entry in crate::config::valid_protected_key_names() {
+            let list = vec![entry.clone()];
+            assert!(
+                all_keys.iter().any(|k| key_protected(&list, k)),
+                "validated alias `{entry}` must protect at least one policy key"
+            );
+        }
     }
 }

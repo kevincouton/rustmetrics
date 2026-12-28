@@ -105,7 +105,7 @@ pub struct Args {
     #[arg(long, requires = "update_baseline")]
     pub allow_lower: bool,
 
-    /// Decimal places of the fraction (0..=6, default 2) floored by --update-baseline.
+    /// Decimal places of the fraction (2, 3, or 4; default 2) floored by --update-baseline.
     #[arg(long, value_name = "N", requires = "update_baseline")]
     pub precision: Option<u32>,
 }
