@@ -1,9 +1,91 @@
+use crate::cli::Args;
+use crate::config::{Config, Thresholds};
 use crate::model::Report;
 use crate::reporter::{relative_posix_path, Reporter};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-pub struct JUnitReporter;
+pub const UNCONFIGURED_SKIP_MSG: &str = "gate not configured or provider disabled";
+pub const UNEVAL_SKIP_MSG: &str = "unevaluated due to provider failure";
+
+/// Which of the 5 canonical gate groups are configured (threshold set) and have
+/// their underlying provider enabled, computed from resolved config + CLI flags.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GateFlags {
+    pub coverage: bool,
+    pub function_size: bool,
+    pub dead_code: bool,
+    pub unused_deps: bool,
+    pub diff_coverage: bool,
+}
+
+impl GateFlags {
+    pub fn from_config_args(config: &Config, args: &Args) -> Self {
+        let t = &config.thresholds;
+        let cov_provider = config.providers.coverage.enabled && !args.no_coverage;
+        let cov_threshold = t.min_line_coverage.is_some()
+            || t.min_branch_coverage.is_some()
+            || t.min_function_coverage.is_some();
+        Self {
+            coverage: cov_provider && cov_threshold,
+            function_size: config.providers.function_size.enabled
+                && !args.no_function_size
+                && (t.max_function_lines.is_some() || t.max_function_statements.is_some()),
+            dead_code: config.providers.dead_code.enabled
+                && !args.no_dead_code
+                && t.max_dead_code_items.is_some(),
+            unused_deps: (config.providers.unused_deps.enabled || args.unused_deps)
+                && !args.no_unused_deps
+                && t.max_unused_deps.is_some(),
+            // min_diff_coverage triggers its own diff collection pass even with --no-coverage.
+            diff_coverage: t.min_diff_coverage.is_some(),
+        }
+    }
+
+    fn enabled(self, group: &str) -> bool {
+        match group {
+            "coverage_gate" => self.coverage,
+            "function_size_gate" => self.function_size,
+            "dead_code_gate" => self.dead_code,
+            "unused_deps_gate" => self.unused_deps,
+            "diff_coverage_gate" => self.diff_coverage,
+            _ => false,
+        }
+    }
+}
+
+impl Default for GateFlags {
+    fn default() -> Self {
+        let t = Thresholds::default();
+        Self {
+            coverage: t.min_line_coverage.is_some(),
+            function_size: t.max_function_lines.is_some(),
+            dead_code: t.max_dead_code_items.is_some(),
+            unused_deps: false,
+            diff_coverage: false,
+        }
+    }
+}
+
+pub struct JUnitReporter {
+    pub gate_flags: GateFlags,
+}
+
+impl Default for JUnitReporter {
+    fn default() -> Self {
+        Self::with_gates(GateFlags::default())
+    }
+}
+
+impl JUnitReporter {
+    pub fn with_gates(gate_flags: GateFlags) -> Self {
+        Self { gate_flags }
+    }
+
+    pub fn for_config(config: &Config, args: &Args) -> Self {
+        Self::with_gates(GateFlags::from_config_args(config, args))
+    }
+}
 
 /// XML 1.0 valid characters: #x9 | #xA | #xD | [#x20-#xD7FF] | [#xE000-#xFFFD] | [#x10000-#x10FFFF].
 fn is_valid_xml_char(ch: char) -> bool {
@@ -155,25 +237,35 @@ impl Reporter for JUnitReporter {
         };
 
         for g in GATE_GROUPS {
-            if failed_groups.contains(g) || uneval_groups.contains(g) {
+            // Groups with measured violations already emit one <failure> testcase
+            // per violation above; no extra group pseudo-case is added for them.
+            if failed_groups.contains(g) {
                 continue;
             }
-            cases.push(format!(
-                "{} />",
-                tag_open_case(g, "rustmetrics", None, None)
-            ));
-            counts.tests += 1;
-        }
-        // Gates skipped only due to unevaluated provider failure (never fake pass).
-        for g in GATE_GROUPS {
-            if !failed_groups.contains(g) && uneval_groups.contains(g) {
-                cases.push(format!(
-                    "{}><skipped message=\"unevaluated due to provider failure\"/></testcase>",
+            let skip_msg = if uneval_groups.contains(g) {
+                Some(UNEVAL_SKIP_MSG)
+            } else if !self.gate_flags.enabled(g) {
+                Some(UNCONFIGURED_SKIP_MSG)
+            } else if g == "coverage_gate" && report.coverage.is_none() {
+                Some(UNEVAL_SKIP_MSG)
+            } else {
+                None
+            };
+            match skip_msg {
+                Some(msg) => {
+                    cases.push(format!(
+                        "{}><skipped message=\"{}\"/></testcase>",
+                        tag_open_case(g, "rustmetrics", None, None),
+                        escape_xml(msg, true),
+                    ));
+                    counts.skipped += 1;
+                }
+                None => cases.push(format!(
+                    "{} />",
                     tag_open_case(g, "rustmetrics", None, None)
-                ));
-                counts.tests += 1;
-                counts.skipped += 1;
+                )),
             }
+            counts.tests += 1;
         }
         let skipped = counts.skipped;
 
@@ -191,6 +283,29 @@ impl Reporter for JUnitReporter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::{CoverageSummary, ProviderErrorInfo, ThresholdViolation};
+    use clap::Parser;
+
+    fn flags_with(pairs: &[(&str, bool)]) -> GateFlags {
+        let mut f = GateFlags {
+            coverage: false,
+            function_size: false,
+            dead_code: false,
+            unused_deps: false,
+            diff_coverage: false,
+        };
+        for (name, val) in pairs {
+            match *name {
+                "coverage" => f.coverage = *val,
+                "function_size" => f.function_size = *val,
+                "dead_code" => f.dead_code = *val,
+                "unused_deps" => f.unused_deps = *val,
+                "diff_coverage" => f.diff_coverage = *val,
+                other => panic!("unknown flag {other}"),
+            }
+        }
+        f
+    }
 
     #[test]
     fn escape_xml_strips_control_chars_and_escapes_entities() {
@@ -209,13 +324,123 @@ mod tests {
     }
 
     #[test]
-    fn junit_clean_report_has_passing_cases_and_deterministic_time() {
-        let r = Report::new("demo".into());
-        let xml = JUnitReporter.render(&r);
+    fn junit_only_function_size_enabled_skips_other_four_gates() {
+        let mut r = Report::new("demo".into());
+        r.coverage = None;
+        let xml = JUnitReporter::with_gates(flags_with(&[("function_size", true)])).render(&r);
         assert!(xml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"));
-        assert!(xml.contains("tests=\"5\" failures=\"0\" errors=\"0\" skipped=\"0\""));
-        assert!(xml.contains("name=\"coverage_gate\""));
+        assert!(
+            xml.contains("tests=\"5\" failures=\"0\" errors=\"0\" skipped=\"4\""),
+            "{xml}"
+        );
+        assert!(
+            xml.contains("name=\"function_size_gate\" time=\"0\" />"),
+            "{xml}"
+        );
+        for g in [
+            "coverage_gate",
+            "dead_code_gate",
+            "unused_deps_gate",
+            "diff_coverage_gate",
+        ] {
+            let needle = format!(
+                "<testcase classname=\"rustmetrics\" name=\"{g}\" time=\"0\"><skipped message=\"{UNCONFIGURED_SKIP_MSG}\"/></testcase>"
+            );
+            assert!(xml.contains(&needle), "missing skip for {g}: {xml}");
+        }
         assert!(!xml.contains("timestamp="));
         assert!(!xml.contains('\u{1b}'));
+    }
+
+    #[test]
+    fn junit_all_gates_disabled_or_unconfigured_all_skipped() {
+        let r = Report::new("demo".into());
+        let xml = JUnitReporter::with_gates(flags_with(&[])).render(&r);
+        assert!(
+            xml.contains("tests=\"5\" failures=\"0\" errors=\"0\" skipped=\"5\""),
+            "{xml}"
+        );
+        assert_eq!(xml.matches("<skipped ").count(), 5);
+        assert_eq!(xml.matches("<testcase ").count(), 5);
+
+        // Threshold unset even when provider enabled -> gate unconfigured -> skipped.
+        let mut cfg = Config::default();
+        cfg.thresholds.min_line_coverage = None;
+        let args = Args::parse_from(["rustmetrics"]);
+        let flags = GateFlags::from_config_args(&cfg, &args);
+        assert!(!flags.coverage);
+    }
+
+    #[test]
+    fn junit_partial_failed_coverage_never_fakes_pass() {
+        let mut r = Report::new("demo".into());
+        r.errors.push(ProviderErrorInfo {
+            provider: "coverage".into(),
+            kind: "tool_not_found".into(),
+            tool: "cargo-llvm-cov".into(),
+            message: "missing".into(),
+            remediation: "install".into(),
+            affected_thresholds: vec!["min_line_coverage".into()],
+        });
+        let xml =
+            JUnitReporter::with_gates(flags_with(&[("coverage", true), ("function_size", true)]))
+                .render(&r);
+        assert!(
+            xml.contains("tests=\"6\" failures=\"0\" errors=\"1\" skipped=\"4\""),
+            "{xml}"
+        );
+        assert!(
+            xml.contains(&format!(
+                "name=\"coverage_gate\" time=\"0\"><skipped message=\"{UNEVAL_SKIP_MSG}\"/>"
+            )),
+            "{xml}"
+        );
+        assert!(xml.contains("provider_error: coverage"), "{xml}");
+        assert!(
+            !xml.contains("name=\"coverage_gate\" time=\"0\" />"),
+            "{xml}"
+        );
+        // function_size was configured and measured -> passes even alongside error.
+        assert!(
+            xml.contains("name=\"function_size_gate\" time=\"0\" />"),
+            "{xml}"
+        );
+    }
+
+    #[test]
+    fn junit_configured_coverage_pass_and_failed_overlap() {
+        let mut r = Report::new("demo".into());
+        r.coverage = Some(CoverageSummary {
+            line_rate: 0.95,
+            branch_rate: None,
+            function_rate: None,
+            lines_covered: 95,
+            lines_total: 100,
+        });
+        let xml = JUnitReporter::with_gates(flags_with(&[("coverage", true)])).render(&r);
+        assert!(
+            xml.contains("name=\"coverage_gate\" time=\"0\" />"),
+            "{xml}"
+        );
+        assert!(xml.contains("skipped=\"4\""), "{xml}");
+
+        // Overlap: failed group with a violation plus an unrelated unevaluated error.
+        r.threshold_violations.push(ThresholdViolation {
+            threshold: "max_function_lines".into(),
+            actual: 120.0,
+            limit: 100.0,
+            detail: "big".into(),
+            file: None,
+            line: None,
+        });
+        let xml2 =
+            JUnitReporter::with_gates(flags_with(&[("coverage", true), ("function_size", true)]))
+                .render(&r);
+        assert!(xml2.contains("failures=\"1\""), "{xml2}");
+        assert!(!xml2.contains("name=\"function_size_gate\""), "{xml2}");
+        assert!(
+            xml2.contains("name=\"coverage_gate\" time=\"0\" />"),
+            "{xml2}"
+        );
     }
 }

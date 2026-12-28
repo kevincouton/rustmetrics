@@ -189,6 +189,84 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 scripts/test_site.py
+      - name: Validate SARIF 2.1.0 against official schema (pinned venv)
+        shell: bash
+        run: |
+          set -euo pipefail
+          VENV="$RUNNER_TEMP/sarif-venv"
+          python3 -m venv "$VENV"
+          "$VENV/bin/pip" install --disable-pip-version-check --no-input "jsonschema==4.23.0"
+
+          cargo build --locked
+          FIX="$RUNNER_TEMP/rm-sarif-fixture"
+          mkdir -p "$FIX/src"
+          cat > "$FIX/Cargo.toml" <<'EOF'
+          [package]
+          name = "sarif_ci_fixture"
+          version = "0.1.0"
+          edition = "2021"
+          EOF
+          {
+            echo 'fn unused_helper() -> usize {'
+            echo '    42'
+            echo '}'
+            echo 'pub fn oversized() -> usize {'
+            for i in $(seq 1 20); do echo "    let x$i = $i;"; done
+            echo '    x20'
+            echo '}'
+          } > "$FIX/src/lib.rs"
+          cat > "$FIX/rustmetrics.toml" <<'EOF'
+          [providers.coverage]
+          enabled = false
+          [providers.dead_code]
+          enabled = true
+          [providers.function_size]
+          enabled = true
+          [providers.unused_deps]
+          enabled = true
+          command = "/nonexistent/cargo-machete-sarif-ci"
+          [thresholds]
+          max_function_lines = 5
+          max_dead_code_items = 0
+          max_unused_deps = 0
+          EOF
+
+          SARIF="$RUNNER_TEMP/ci-out.sarif"
+          rm -f "$SARIF"
+          RC=0
+          ./target/debug/rustmetrics "$FIX" --format sarif --partial-on-error --output "$SARIF" || RC=$?
+          echo "binary exit code: $RC"
+          if [ "$RC" -ne 1 ] && [ "$RC" -ne 3 ]; then
+            echo "::error::expected SARIF run to exit 1 or 3 on fixture, got $RC"
+            exit 1
+          fi
+          test -s "$SARIF"
+          "$VENV/bin/python" - "$SARIF" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as fh:
+              doc = json.load(fh)
+          results = doc["runs"][0]["results"]
+          rids = sorted({r["ruleId"] for r in results})
+          assert len(results) >= 2, f"expected non-empty SARIF results, got {len(results)}"
+          assert "provider_error" in rids, f"expected provider_error in {rids}"
+          print("SARIF fixture ruleIds:", rids)
+          PY
+          "$VENV/bin/python" scripts/validate_sarif.py --require-jsonschema "$SARIF"
+
+          BAD="$RUNNER_TEMP/ci-bad.sarif"
+          "$VENV/bin/python" - "$SARIF" "$BAD" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as fh:
+              doc = json.load(fh)
+          phys = doc["runs"][0]["results"][0]["locations"][0]["physicalLocation"]
+          phys["artifactLocation"]["uri"] = "../escape.rs"
+          with open(sys.argv[2], "w", encoding="utf-8") as out:
+              json.dump(doc, out)
+          PY
+          if "$VENV/bin/python" scripts/validate_sarif.py --require-jsonschema "$BAD"; then
+            echo "::error::validate_sarif.py accepted ../ traversal uri"
+            exit 1
+          fi
 
   deny:
     name: Supply-chain policy (cargo-deny)

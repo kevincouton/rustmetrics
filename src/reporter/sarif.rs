@@ -115,6 +115,7 @@ const RULE_DOCS: &[RuleDoc] = &[
 fn rule_json(id: &str, level: &str, short: &str, full: &str, tags: &[&str]) -> Value {
     json!({
         "id": id,
+        "name": id,
         "shortDescription": { "text": short },
         "fullDescription": { "text": full },
         "helpUri": RULES_HELP_URI,
@@ -175,16 +176,45 @@ fn file_location(uri: String, line: usize, column: usize) -> Value {
     })
 }
 
-fn violation_symbol<'a>(report: &'a Report, v: &ThresholdViolation) -> &'a str {
-    let (Some(file), Some(line)) = (v.file.as_deref(), v.line) else {
-        return "";
-    };
-    let rel = relative_posix_path(file, &report.crate_root);
-    report
-        .function_sizes
-        .iter()
-        .find(|f| f.line_start == line && relative_posix_path(&f.file, &report.crate_root) == rel)
-        .map_or("", |f| f.name.as_str())
+/// Extract a stable config-key prefix from details like
+/// `"min_line_coverage: base 0.8 -> current 0.5 ..."` (B2b `gate_loosened` format).
+fn config_key_prefix(v: &ThresholdViolation) -> Option<&str> {
+    let (head, tail) = v.detail.split_once(':')?;
+    let key = head.trim();
+    let valid_key = !key.is_empty()
+        && key.len() <= 80
+        && key
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'));
+    (valid_key && (v.threshold == "gate_loosened" || tail.contains("->"))).then_some(key)
+}
+
+/// Non-empty fallback identity when no `FunctionMetric` matches `(file, line)`:
+/// 1. config-key prefix (`gate_loosened` / `<key>: base -> current`) — line-shift stable;
+/// 2. `line-{line}` for other located findings (distinct lines never collide, at the
+///    cost of line-shift stability for non-function anchors);
+/// 3. deterministic hash of normalized whitespace detail for file-wide findings.
+fn fallback_violation_symbol(v: &ThresholdViolation) -> String {
+    if let Some(key) = config_key_prefix(v) {
+        return key.to_string();
+    }
+    if let Some(line) = v.line.filter(|l| *l >= 1) {
+        return format!("line-{line}");
+    }
+    let normalized = v.detail.split_whitespace().collect::<Vec<_>>().join(" ");
+    format!("detail-{}", fnv1a_64_hex(&normalized))
+}
+
+fn violation_symbol(report: &Report, v: &ThresholdViolation) -> String {
+    if let (Some(file), Some(line)) = (v.file.as_deref(), v.line) {
+        let rel = relative_posix_path(file, &report.crate_root);
+        if let Some(f) = report.function_sizes.iter().find(|f| {
+            f.line_start == line && relative_posix_path(&f.file, &report.crate_root) == rel
+        }) {
+            return f.name.clone();
+        }
+    }
+    fallback_violation_symbol(v)
 }
 
 fn dead_results(report: &Report) -> Vec<Value> {
@@ -237,7 +267,7 @@ fn violation_results(report: &Report) -> Vec<Value> {
                 |f| relative_posix_uri(f, &report.crate_root),
             );
             let symbol = violation_symbol(report, v);
-            let fp_input = format!("{}\n{}\n{}", v.threshold, uri, symbol);
+            let fp_input = format!("{}\n{}\n{symbol}", v.threshold, uri);
             json!({
                 "ruleId": v.threshold,
                 "level": "error",
@@ -327,4 +357,84 @@ impl Reporter for SarifReporter {
 /// Set of rule IDs declared by static metadata (exposed for site/test cross-checks).
 pub fn known_rule_ids() -> BTreeSet<&'static str> {
     RULE_DOCS.iter().map(|d| d.id).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn gate_loosened_violation(line: usize, detail: &str) -> ThresholdViolation {
+        ThresholdViolation {
+            threshold: "gate_loosened".into(),
+            actual: 0.5,
+            limit: 0.8,
+            detail: detail.to_string(),
+            file: Some(PathBuf::from("rustmetrics.toml")),
+            line: Some(line),
+        }
+    }
+
+    #[test]
+    fn gate_loosened_fingerprints_distinct_per_key_and_line_shift_stable() {
+        let mut r1 = Report::new(PathBuf::from("/repo"));
+        r1.threshold_violations.push(gate_loosened_violation(
+            5,
+            "min_line_coverage: base 0.8 -> current 0.5",
+        ));
+        r1.threshold_violations.push(gate_loosened_violation(
+            12,
+            "max_function_lines: base 100 -> current 200",
+        ));
+        let text1 = SarifReporter.render(&r1);
+        let v1: Value = serde_json::from_str(&text1).unwrap();
+        let res1 = v1["runs"][0]["results"].as_array().unwrap();
+        assert_ne!(
+            res1[0]["partialFingerprints"], res1[1]["partialFingerprints"],
+            "two loosened gates in rustmetrics.toml must not collide"
+        );
+
+        let mut r2 = r1.clone();
+        r2.threshold_violations[0].line = Some(50);
+        r2.threshold_violations[1].line = Some(75);
+        let v2: Value = serde_json::from_str(&SarifReporter.render(&r2)).unwrap();
+        assert_eq!(
+            res1[0]["partialFingerprints"], v2["runs"][0]["results"][0]["partialFingerprints"],
+            "key-based fingerprint must survive line shifts"
+        );
+        assert_eq!(
+            res1[1]["partialFingerprints"], v2["runs"][0]["results"][1]["partialFingerprints"],
+            "second key fingerprint must survive line shifts"
+        );
+    }
+
+    #[test]
+    fn non_key_fallback_uses_line_or_detail_hash_without_collisions() {
+        let mut r = Report::new(PathBuf::from("/repo"));
+        for (line, detail) in [
+            (Some(30), "first oversized fn"),
+            (Some(80), "second oversized fn"),
+            (None, "project finding alpha"),
+            (None, "project finding beta"),
+        ] {
+            r.threshold_violations.push(ThresholdViolation {
+                threshold: "max_function_lines".into(),
+                actual: 150.0,
+                limit: 100.0,
+                detail: detail.into(),
+                file: Some(PathBuf::from("src/missing.rs")),
+                line,
+            });
+        }
+        let v: Value = serde_json::from_str(&SarifReporter.render(&r)).unwrap();
+        let res = v["runs"][0]["results"].as_array().unwrap();
+        let fps: BTreeSet<&str> = res
+            .iter()
+            .map(|x| x["partialFingerprints"][FINGERPRINT_KEY].as_str().unwrap())
+            .collect();
+        assert_eq!(fps.len(), 4, "all 4 fallback violations must be distinct");
+        for rule in v["runs"][0]["tool"]["driver"]["rules"].as_array().unwrap() {
+            assert!(rule["name"].is_string() && !rule["name"].as_str().unwrap().is_empty());
+        }
+    }
 }

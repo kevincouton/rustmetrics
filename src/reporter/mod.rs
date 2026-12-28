@@ -22,7 +22,7 @@ pub fn is_supported_format(format: &str) -> bool {
 pub fn reporter_for(format: &str) -> Box<dyn Reporter> {
     match format {
         "json" => Box::new(json::JsonReporter),
-        "junit" => Box::new(junit::JUnitReporter),
+        "junit" => Box::new(junit::JUnitReporter::default()),
         "markdown" | "md" => Box::new(markdown::MarkdownReporter),
         "html" => Box::new(html::HtmlReporter),
         "sarif" => Box::new(sarif::SarifReporter),
@@ -68,11 +68,15 @@ pub fn relative_posix_path(path: &Path, crate_root: &Path) -> String {
     while let Some(rest) = s.strip_prefix("./") {
         s = rest.to_string();
     }
-    s = s.trim_start_matches('/').to_string();
-    if s.is_empty() {
+    // Drop `.` and `..` path segments so artifact URIs can never traverse upward.
+    let parts: Vec<&str> = s
+        .split('/')
+        .filter(|seg| !seg.is_empty() && *seg != "." && *seg != "..")
+        .collect();
+    if parts.is_empty() {
         "Cargo.toml".to_string()
     } else {
-        s
+        parts.join("/")
     }
 }
 
@@ -116,5 +120,14 @@ mod path_tests {
             relative_posix_uri(Path::new("src/<bad> name.rs"), &root),
             "src/%3Cbad%3E%20name.rs"
         );
+        assert_eq!(
+            relative_posix_path(Path::new("../outside/foo.rs"), &root),
+            "outside/foo.rs"
+        );
+        assert_eq!(
+            relative_posix_path(Path::new("src/./../a.rs"), &root),
+            "src/a.rs"
+        );
+        assert_eq!(relative_posix_path(Path::new("."), &root), "Cargo.toml");
     }
 }

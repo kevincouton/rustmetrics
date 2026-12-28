@@ -3,9 +3,9 @@
 
 Schema file is vendored at scripts/sarif-2.1.0.schema.json with a pinned SHA-256.
 Full validation uses Python `jsonschema` (Draft-04 per official SARIF 2.1.0 schema)
-when installed; `--require-jsonschema` fails closed if `jsonschema` is unavailable.
-Even without `jsonschema`, a stdlib structural conformance check always runs so the
-script never silently exits 0 on malformed SARIF.
+when installed; `--require-jsonschema` fails closed (exit 2) if `jsonschema` is
+unavailable. Even without `jsonschema`, a stdlib structural conformance check
+always runs so the script never silently exits 0 on malformed SARIF.
 """
 from __future__ import annotations
 
@@ -21,6 +21,27 @@ SCHEMA_SHA256 = "c3b4bb2d6093897483348925aaa73af03b3e3f4bd4ca38cef26dcb4212a2682
 FP_HEX = re.compile(r"^[0-9a-f]{16}$")
 
 
+def is_int_ge1(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 1
+
+
+def has_parent_segment(uri: str) -> bool:
+    return uri == ".." or uri.startswith("../") or "/../" in uri or uri.endswith("/..")
+
+
+def check_rule_index(res: dict, rules: list, rid: object, label: str) -> str | None:
+    if "ruleIndex" not in res:
+        return None
+    ri = res["ruleIndex"]
+    if not isinstance(ri, int) or isinstance(ri, bool):
+        return f"{label}: ruleIndex {ri!r} must be an integer"
+    if ri < 0 or ri >= len(rules):
+        return f"{label}: ruleIndex {ri} out of range for {len(rules)} rules"
+    if not isinstance(rules[ri], dict) or rules[ri].get("id") != rid:
+        return f"{label}: ruleIndex {ri} does not match ruleId {rid!r}"
+    return None
+
+
 def structural_check(doc: object, label: str) -> list[str]:
     errs: list[str] = []
     if not isinstance(doc, dict):
@@ -33,36 +54,69 @@ def structural_check(doc: object, label: str) -> list[str]:
     if not isinstance(runs, list) or not runs:
         return errs + [f"{label}: runs must be a non-empty array"]
     for r_idx, run in enumerate(runs):
+        if not isinstance(run, dict):
+            errs.append(f"{label}: run {r_idx} must be an object")
+            continue
         driver = (run.get("tool") or {}).get("driver") or {}
         rules = driver.get("rules")
         if not isinstance(driver.get("name"), str) or not isinstance(rules, list):
             errs.append(f"{label}: run {r_idx} missing tool.driver name/rules")
             continue
-        rule_ids = [r.get("id") for r in rules]
+        rule_ids = [r.get("id") if isinstance(r, dict) else None for r in rules]
         if len(rule_ids) != len(set(rule_ids)):
             errs.append(f"{label}: duplicate tool.driver.rules[].id")
         for r in rules:
-            if not str(r.get("helpUri", "")).startswith("https://kevincouton.github.io/rustmetrics/#"):
-                errs.append(f"{label}: rule {r.get('id')} missing valid helpUri")
-        for res in run.get("results", []):
+            if not isinstance(r, dict) or not str(r.get("helpUri", "")).startswith(
+                "https://kevincouton.github.io/rustmetrics/#"
+            ):
+                errs.append(f"{label}: rule {r.get('id') if isinstance(r, dict) else r!r} missing valid helpUri")
+        results = run.get("results", [])
+        if not isinstance(results, list):
+            errs.append(f"{label}: run {r_idx} results must be an array")
+            continue
+        for res in results:
+            if not isinstance(res, dict):
+                errs.append(f"{label}: result entry must be an object")
+                continue
             rid = res.get("ruleId")
             if rid not in rule_ids:
                 errs.append(f"{label}: result ruleId {rid!r} missing from driver.rules")
-            level = res.get("level")
-            if level not in ("error", "warning", "note"):
-                errs.append(f"{label}: invalid result level {level!r}")
+            ri_err = check_rule_index(res, rules, rid, label)
+            if ri_err:
+                errs.append(ri_err)
+            if res.get("level") not in ("error", "warning", "note"):
+                errs.append(f"{label}: invalid result level {res.get('level')!r}")
             fps = res.get("partialFingerprints", {})
-            for k, v in fps.items():
-                if not isinstance(v, str) or not FP_HEX.match(v):
-                    errs.append(f"{label}: bad partialFingerprints[{k!r}]={v!r}")
-            for loc in res.get("locations", []):
-                phys = loc.get("physicalLocation", {})
-                uri = phys.get("artifactLocation", {}).get("uri", "")
-                if not uri or uri.startswith(("/", "file:", "\\")) or "\\" in uri or "://" in uri:
+            if not isinstance(fps, dict):
+                errs.append(f"{label}: partialFingerprints must be an object")
+            else:
+                for k, v in fps.items():
+                    if not isinstance(v, str) or not FP_HEX.match(v):
+                        errs.append(f"{label}: bad partialFingerprints[{k!r}]={v!r}")
+            locs = res.get("locations", [])
+            if not isinstance(locs, list):
+                errs.append(f"{label}: locations must be an array")
+                continue
+            for loc in locs:
+                phys = (loc or {}).get("physicalLocation", {}) if isinstance(loc, dict) else {}
+                uri = phys.get("artifactLocation", {}).get("uri", "") if isinstance(phys, dict) else ""
+                if (
+                    not isinstance(uri, str)
+                    or not uri
+                    or uri.startswith(("/", "file:", "\\"))
+                    or "\\" in uri
+                    or "://" in uri
+                    or " " in uri
+                    or has_parent_segment(uri)
+                ):
                     errs.append(f"{label}: non-relative or non-POSIX uri {uri!r}")
-                reg = phys.get("region", {})
-                if reg.get("startLine", 0) < 1 or reg.get("startColumn", 0) < 1:
-                    errs.append(f"{label}: region startLine/startColumn must be >= 1")
+                    continue
+                reg = phys.get("region", {}) if isinstance(phys, dict) else {}
+                if not isinstance(reg, dict) or not (
+                    is_int_ge1(reg.get("startLine", 0))
+                    and is_int_ge1(reg.get("startColumn", 0))
+                ):
+                    errs.append(f"{label}: region startLine/startColumn must be integers >= 1")
     return errs
 
 
@@ -96,7 +150,12 @@ def main() -> int:
 
     failed = False
     for arg in args:
-        doc = json.loads(pathlib.Path(arg).read_text(encoding="utf-8"))
+        try:
+            doc = json.loads(pathlib.Path(arg).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            failed = True
+            print(f"{arg}: unreadable or invalid JSON: {exc}", file=sys.stderr)
+            continue
         errs = structural_check(doc, arg)
         if validator is not None:
             errs.extend(

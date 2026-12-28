@@ -18,7 +18,7 @@ pub use providers::{MetricError, MetricProvider, ProviderOutput};
 pub use runner::Runner;
 pub use version::{build_metadata, version_json};
 
-use crate::reporter::{human, is_supported_format, reporter_for};
+use crate::reporter::{human, is_supported_format, junit, reporter_for, Reporter as _};
 use anyhow::{Context, Result};
 use cli::ColorChoice;
 use config::ExitCodeMode;
@@ -34,6 +34,31 @@ fn config_failure(err: &anyhow::Error, mode: Option<ExitCodeMode>) -> anyhow::Er
     ExitError::config(format!("{err:#}"), errors::CONFIG_REMEDIATION)
         .with_mode(mode.unwrap_or_default())
         .into()
+}
+
+/// Render the report payload: ANSI only for `human` stdout when allowed, JUnit
+/// with resolved gate configuration flags, otherwise `reporter_for(format)`.
+fn render_report(
+    report: &Report,
+    format: &str,
+    color: ColorChoice,
+    to_file: bool,
+    junit_gates: junit::GateFlags,
+) -> String {
+    let use_color = human_color_enabled(
+        color,
+        format,
+        std::env::var("NO_COLOR").ok().as_deref(),
+        std::io::stdout().is_terminal(),
+        to_file,
+    );
+    if use_color {
+        human::render_with_color(report, true)
+    } else if format == "junit" {
+        junit::JUnitReporter::with_gates(junit_gates).render(report)
+    } else {
+        reporter_for(format).render(report)
+    }
 }
 
 pub fn run(args: Args) -> Result<RunStatus> {
@@ -94,22 +119,17 @@ pub fn run(args: Args) -> Result<RunStatus> {
     let output_path = args.output.clone();
     let annotate = args.annotate;
     let color = args.color;
+    let junit_gates = junit::GateFlags::from_config_args(&config, &args);
     let runner = Runner::new(config.clone(), args);
     let report = runner.run()?;
 
-    let fmt = runner.format();
-    let use_color = human_color_enabled(
+    let rendered = render_report(
+        &report,
+        runner.format(),
         color,
-        fmt,
-        std::env::var("NO_COLOR").ok().as_deref(),
-        std::io::stdout().is_terminal(),
         output_path.is_some(),
+        junit_gates,
     );
-    let rendered = if use_color {
-        human::render_with_color(&report, true)
-    } else {
-        reporter_for(fmt).render(&report)
-    };
     if let Some(path) = output_path {
         std::fs::write(&path, &rendered)
             .with_context(|| format!("failed to write report to {}", path.display()))
