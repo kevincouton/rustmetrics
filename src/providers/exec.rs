@@ -178,6 +178,26 @@ fn map_spawn_error(program: &str, label: &str, err: std::io::Error) -> MetricErr
     }
 }
 
+/// Retry transient `ETXTBSY` (`ExecutableFileBusy`) on script spawn: under parallel
+/// test processes or CI shells another process may briefly hold an inherited write fd.
+fn spawn_with_etxtbsy_retry(
+    cmd: &mut Command,
+    program: &str,
+    label: &str,
+) -> Result<std::process::Child, MetricError> {
+    let mut attempt = 0u32;
+    loop {
+        match cmd.spawn() {
+            Ok(child) => return Ok(child),
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && attempt < 10 => {
+                attempt += 1;
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Err(e) => return Err(map_spawn_error(program, label, e)),
+        }
+    }
+}
+
 fn configure_process_group(cmd: &mut Command) {
     #[cfg(unix)]
     {
@@ -388,9 +408,7 @@ pub fn run_command_with_timeout(
     configure_process_group(cmd);
 
     let program = cmd.get_program().to_string_lossy().into_owned();
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| map_spawn_error(&program, label, e))?;
+    let mut child = spawn_with_etxtbsy_retry(cmd, &program, label)?;
     let stdout_pipe = child.stdout.take().map(spawn_reader);
     let stderr_pipe = child.stderr.take().map(spawn_reader);
 
@@ -477,6 +495,25 @@ mod tests {
         std::fs::write(&path, body).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         path.to_string_lossy().into_owned()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn spawn_retries_transient_executable_file_busy() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = write_script(dir.path(), "busy.sh", "#!/bin/sh\nexit 0\n");
+        let writer = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&script)
+            .unwrap();
+        let handle = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(120));
+            drop(writer);
+        });
+        let out = run_command_with_timeout(&mut Command::new(&script), &script, "busy-test", 5)
+            .expect("spawn should retry ETXTBSY until writer closes");
+        handle.join().unwrap();
+        assert!(out.status.success());
     }
 
     #[cfg(unix)]
