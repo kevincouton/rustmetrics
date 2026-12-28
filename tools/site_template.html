@@ -120,13 +120,14 @@
 
     <div class="badges">
       <a href="report.html"><img src="https://img.shields.io/endpoint?url=https://kevincouton.github.io/rustmetrics/badge.json" alt="rustmetrics self-check badge"></a>
+      <a href="https://crates.io/crates/rustmetrics"><img src="https://img.shields.io/crates/v/rustmetrics.svg" alt="crates.io version"></a>
       <a href="https://github.com/kevincouton/rustmetrics/releases/tag/__TAG__"><img src="https://img.shields.io/badge/release-__TAG__-f4662b" alt="release __TAG__"></a>
       <a href="https://github.com/kevincouton/rustmetrics#license"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue" alt="license MIT OR Apache-2.0"></a>
       <a href="#report"><img src="https://img.shields.io/badge/actions-disabled%20(local%20CI)-8b949e" alt="Actions disabled — local CI used"></a>
     </div>
 
     <div class="actions">
-      <a class="btn" href="#quickstart">Install __TAG__</a>
+      <a class="btn" href="#quickstart">Install rustmetrics</a>
       <a class="btn secondary" href="report.html">Open live HTML report</a>
       <a class="btn secondary" href="https://github.com/kevincouton/rustmetrics">View source on GitHub</a>
     </div>
@@ -140,15 +141,20 @@
 
   <section id="quickstart">
     <h2>Install in one command</h2>
-    <p class="muted">Prebuilt Linux x86_64 binary is statically linked against musl (runs on Debian, Ubuntu, Alpine, Fedora). <strong>Not on crates.io yet</strong> — use a release binary, cargo git install, or the composite action.</p>
+    <p class="muted">Install <code>rustmetrics</code> from <a href="https://crates.io/crates/rustmetrics">crates.io</a> with cargo, grab the prebuilt static Linux x86_64 musl binary (runs on Debian, Ubuntu, Alpine, Fedora), or use the composite GitHub Action.</p>
     <div class="tabs" role="tablist" aria-label="Install methods">
-      <button class="tab-btn active" role="tab" data-tab="t-prebuilt" aria-selected="true">Prebuilt binary</button>
+      <button class="tab-btn active" role="tab" data-tab="t-crates" aria-selected="true">crates.io (recommended)</button>
+      <button class="tab-btn" role="tab" data-tab="t-prebuilt" aria-selected="false">Prebuilt binary</button>
       <button class="tab-btn" role="tab" data-tab="t-cargo" aria-selected="false">Cargo from git</button>
       <button class="tab-btn" role="tab" data-tab="t-action" aria-selected="false">GitHub Action</button>
       <button class="tab-btn" role="tab" data-tab="t-docker" aria-selected="false">Download with checksum</button>
     </div>
 
-    <div id="t-prebuilt" class="tab-panel active" role="tabpanel">
+    <div id="t-crates" class="tab-panel active" role="tabpanel">
+      <div class="code-wrap"><pre><code>cargo install rustmetrics</code></pre></div>
+      <p class="muted" style="margin-top:8px">For coverage checks also install <code>cargo-llvm-cov</code> — or run with <code>--no-coverage</code>. Prebuilt GitHub Release binaries work on any Linux distro without a Rust toolchain.</p>
+    </div>
+    <div id="t-prebuilt" class="tab-panel" role="tabpanel">
       <div class="code-wrap"><pre><code>curl -fsSLO __ASSET_URL__
 tar -xzf rustmetrics-__VERSION__-x86_64-unknown-linux-musl.tar.gz rustmetrics
 ./rustmetrics --help</code></pre></div>
@@ -331,7 +337,7 @@ max_function_statements = 50</code></pre></div>
       <li><strong>Public items &amp; dependencies:</strong> rustc's <code>dead_code</code> lint does not flag reachable <code>pub</code> items in a library crate and cannot detect unused Cargo dependencies. Pair with <code>cargo machete</code> or <code>cargo-udeps</code>.</li>
       <li><strong>Dead-code build cost:</strong> runs <code>cargo check --workspace --all-targets</code> in an isolated <code>target/rustmetrics-dead-code</code> target directory so your normal build fingerprint is never invalidated. First run compiles check metadata; subsequent runs are cached.</li>
       <li><strong>Coverage toolchain:</strong> coverage requires <code>cargo llvm-cov</code> installed on the runner. Use <code>--no-coverage</code> for size/dead-code-only checks.</li>
-      <li><strong>Distribution:</strong> prebuilt release binary is Linux x86_64 static musl. macOS and other architectures build from source with <code>cargo install --git</code>. Crate is not on crates.io yet.</li>
+      <li><strong>Distribution:</strong> prebuilt binary is Linux x86_64 static musl; crates.io and source installs build natively for Linux and macOS.</li>
     </ul>
   </section>
 

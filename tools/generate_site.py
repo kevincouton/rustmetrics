@@ -39,7 +39,7 @@ FAQS = [
     ),
     (
         "Is rustmetrics on crates.io, and which platforms are supported?",
-        "rustmetrics is not published on crates.io yet. Install a prebuilt static Linux x86_64 binary from GitHub Releases (works on both glibc and musl distributions) or build from source with cargo install --locked --git https://github.com/kevincouton/rustmetrics. Source builds work on Linux and macOS with a Rust toolchain; coverage additionally requires cargo-llvm-cov.",
+        "Yes — install it with cargo install rustmetrics from crates.io. Prebuilt static Linux x86_64 musl binaries are also attached to each GitHub Release (running on both glibc and musl distributions), and source builds via cargo install work on Linux and macOS. Coverage additionally requires cargo-llvm-cov.",
     ),
 ]
 

@@ -1,6 +1,7 @@
 # rustmetrics
 
 [![rustmetrics self-check](https://img.shields.io/endpoint?url=https://kevincouton.github.io/rustmetrics/badge.json)](https://kevincouton.github.io/rustmetrics/report.html)
+[![crates.io](https://img.shields.io/crates/v/rustmetrics.svg)](https://crates.io/crates/rustmetrics)
 [![Release](https://img.shields.io/badge/release-v0.1.0-f4662b)](https://github.com/kevincouton/rustmetrics/releases/tag/v0.1.0)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](https://github.com/kevincouton/rustmetrics)
 
@@ -12,9 +13,15 @@ On its own repository, rustmetrics currently measures **92.8% line coverage (111
 
 ## Quick install
 
-> **Not on crates.io yet.** Use the prebuilt static binary or install from a git tag.
+**From crates.io (recommended):**
 
-**Prebuilt static Linux x86_64 binary (musl — works on glibc and musl distros):**
+```bash
+cargo install rustmetrics
+```
+
+(Use `cargo install --locked rustmetrics` to pin the packaged `Cargo.lock`.)
+
+**Prebuilt static Linux x86_64 binary (musl — works on glibc and musl distros, no Rust toolchain needed):**
 
 ```bash
 curl -fsSLO https://github.com/kevincouton/rustmetrics/releases/download/v0.1.0/rustmetrics-0.1.0-x86_64-unknown-linux-musl.tar.gz
@@ -170,7 +177,7 @@ Not currently. It catches private items unused across `cargo check --workspace -
 Yes — run the static binary in any CI, locally, or use `scripts/ci/self-report.sh --publish` to publish reports and GitHub commit statuses without Actions.
 
 **Is rustmetrics on crates.io, and which platforms are supported?**
-Not yet. Prebuilt static binary targets Linux x86_64 (musl); source builds via `cargo install --git` work on Linux and macOS.
+Yes — install with `cargo install rustmetrics`. Prebuilt static binary targets Linux x86_64 (musl); crates.io and source builds work on Linux and macOS.
 
 ## Development
 
