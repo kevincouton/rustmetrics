@@ -109,9 +109,51 @@ class SiteTests(unittest.TestCase):
         self.assertIn("color", badge)
         report = json.loads((DOCS / "report.json").read_text())
         self.assertIn("threshold_violations", report)
+        self.assert_report_json_shape_and_paths(report)
         site_data = json.loads((DOCS / "site-data.json").read_text())
         self.assertIn("functions", site_data)
         self.assertGreater(site_data["line_rate"], 0.0)
+
+    def assert_report_json_shape_and_paths(self, report: dict) -> None:
+        allowed = {
+            "schema_version",
+            "crate_root",
+            "coverage",
+            "dead_code",
+            "function_sizes",
+            "threshold_violations",
+            "diff_coverage",
+            "unused_deps",
+            "errors",
+            "file_coverage",
+            "meta",
+        }
+        required = {
+            "crate_root",
+            "coverage",
+            "dead_code",
+            "function_sizes",
+            "threshold_violations",
+        }
+        self.assertTrue(required.issubset(report), f"missing keys: {required - set(report)}")
+        self.assertTrue(set(report).issubset(allowed), f"unknown keys: {set(report) - allowed}")
+        self.assertEqual(report.get("schema_version", 1), 1)
+        crate_root = report["crate_root"]
+        self.assertIsInstance(crate_root, str)
+        self.assertFalse(crate_root.startswith(("/", "~")))
+        self.assertNotIn("/Users/", crate_root)
+        paths: list[str] = []
+        for key in ("dead_code", "function_sizes", "file_coverage"):
+            for item in report.get(key) or []:
+                paths.append(item.get("file", ""))
+        for dep in report.get("unused_deps") or []:
+            paths.append(dep.get("manifest_path", ""))
+        for p in paths:
+            self.assertIsInstance(p, str)
+            self.assertTrue(p, "path field must be non-empty")
+            self.assertFalse(p.startswith(("/", "~")), f"absolute path leaked: {p}")
+            for bad in ("/Users/", "/var/", "/home/", ":\\", ".."):
+                self.assertNotIn(bad, p, f"non-relative path leaked ({bad}): {p}")
 
     def test_og_image_dimensions(self) -> None:
         # Read the PNG IHDR header directly with stdlib struct (no Pillow needed).

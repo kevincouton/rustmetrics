@@ -58,6 +58,8 @@ cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag v0
 rustmetrics [CRATE_ROOT] [OPTIONS]
 ```
 
+**Pure stdout contract:** without `-o`, the serialized report payload goes to **stdout** and progress lines, non-fatal warnings, annotations, and errors go to **stderr** — piping `rustmetrics --format json | jq .` or `$(rustmetrics --format agent)` always yields clean report bytes. With `-o FILE`, the report payload is written to `FILE`, confirmation/progress/errors go to **stderr**, and **stdout is completely empty**. Pass `-q` / `--quiet` to silence informational stderr progress and non-fatal warnings on a clean passing run (real `error:` and `remediation:` messages for config or tool failures still print). Use `--max-rows <N>` to cap repeated sections in `human`, `markdown`, and `html` with an explicit `showing X of Y` omission notice (`--max-findings` is the equivalent budget knob for `agent`/`llm`; `json`, `sarif`, and `junit` are never row-capped).
+
 Common flags:
 
 | Flag | Description |
@@ -79,9 +81,27 @@ Common flags:
 | `--check-config` | Load and validate config only (zero subprocesses), print the resolved source path, and exit. |
 | `--print-effective-config` | Print the fully resolved `Config` as canonical TOML (sorted keys) to stdout and exit. |
 | `--config-schema` | Print the JSON Schema for `rustmetrics.toml` to stdout and exit (for editor autocomplete). |
+| `--print-schema [TARGET]` | Print the JSON Schema for the report JSON output (bare `--print-schema` or `--print-schema report`) or for `rustmetrics.toml` (`--print-schema config`, identical to `--config-schema`) to stdout and exit `0`. Runs before config load and spawns zero subprocesses (no config read, `cargo`, or `git`). Invalid targets and conflicting flags exit `2` via clap. |
+| `--compact-json` | Minify `--format json` to a single compact JSON line instead of pretty JSON (default stays pretty for backward compatibility). Works to stdout and with `-o FILE`; does not change `agent` or other formats. |
+| `--strip-root` | Explicitly request crate-relative POSIX paths. Default `json` report path fields are already crate-relative and `crate_root` is always serialized as `"."`; the flag is accepted for explicitness and is idempotent with defaults. |
+| `--meta` | Add optional `meta` to `Report` (`rustmetrics_version`, compile-time `git_commit` if set at build time, and `truncated` — no wall-clock timestamps), deterministic and byte-identical across runs. |
+| `--timings` | Implies `--meta` and additionally records `meta.timings_ms` per stage. Timings are informational/environment-dependent and never used in gate decisions. |
+| `-q, --quiet` | Suppress informational stderr progress lines and non-fatal warnings. Real errors and remediation hints still go to stderr. |
+| `--max-rows <N>` | Cap repeated sections (dead code, functions, unused deps, lowest-coverage files) in `human`, `markdown`, and `html` only, appending an explicit `showing X of Y` omission notice. Default (flag omitted) keeps existing per-format defaults (e.g. Markdown 100 dead items / top 25 functions, full HTML lists). Never caps `json`, `sarif`, or `junit`. |
 | `--exit-code-mode <MODE>` | Exit-code taxonomy override: `standard` (default) or `legacy` (all non-zero run failures = `1`). Overrides `[exit_codes].mode`. |
 | `--version-json` | Print single-line JSON build metadata (`name`, `version`, `report_schema_version`, `rust_edition`, `target`, `features`) to stdout and exit `0`. |
 | `-V, --version` | Print `rustmetrics <version>` and exit `0` (also printed on clap `DisplayVersion`). |
+
+### Versioned JSON schema and deterministic output
+
+`--format json` always includes `"schema_version": 1` as its first key (matching `report_schema_version` in `--version-json`). Schema semver policy:
+
+- Additive optional fields (or fields with a serde default, omitted from JSON Schema `required`) keep `schema_version: 1` — consumers written for `1` must ignore unknown keys or tolerate additive fields.
+- Removing, renaming, or changing the type/meaning of an existing field bumps `schema_version`.
+
+`--print-schema` emits a Draft 2020-12 JSON Schema generated from `Report` via the existing `schemars` regular dependency (no new dependencies were added). Only `crate_root` is listed in `required`: every other field has a serde default so minimal JSON and older reports round-trip cleanly, and `diff_coverage`, `unused_deps`, `errors`, `file_coverage`, and `meta` are omitted from JSON when empty/`None`. `crate_root` is serialized as `"."` on the wire while the in-memory struct keeps the real `PathBuf` for crate-confined snippets.
+
+`meta.rustmetrics_version` comes from `env!("CARGO_PKG_VERSION")`. `meta.git_commit` is read only from the compile-time `RUSTMETRICS_GIT_COMMIT` environment variable (`option_env!`) — rustmetrics never spawns `git` to fill `meta`, so non-git directories and cross-checkouts never see host git state and `git_commit` is omitted when unset at build time. Without `--timings`, `meta` contains no timings or timestamps and repeated runs from different parent directories (and `-o` files) are byte-identical. `meta.truncated` reports whether the rendered format omitted items: `--max-rows` / section caps for `human`/`markdown`/`html`, `--max-findings` / `--top-functions` budgets for `agent`/`llm`, and always `false` for `json`/`sarif`/`junit` (which are never row-capped). `meta.timings_ms` is populated in fixed field order (`coverage`, `dead_code`, `function_size`, `unused_deps`, `diff_coverage`) only with `--timings` and is strictly informational — thresholds, violations, and exit codes never read timings.
 
 ## Exit codes
 

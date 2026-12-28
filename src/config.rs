@@ -240,8 +240,17 @@ impl Config {
         crate_root: &Path,
         strict_override: Option<bool>,
     ) -> Result<LoadedConfig> {
+        Self::load_for_root_with_strict_quiet(path, crate_root, strict_override, false)
+    }
+
+    pub fn load_for_root_with_strict_quiet(
+        path: Option<&Path>,
+        crate_root: &Path,
+        strict_override: Option<bool>,
+        quiet: bool,
+    ) -> Result<LoadedConfig> {
         if let Some(path) = path {
-            return Self::from_file(path, strict_override)
+            return Self::from_file(path, strict_override, quiet)
                 .map(|(config, source)| LoadedConfig {
                     config,
                     source: Some(source),
@@ -251,7 +260,7 @@ impl Config {
 
         for candidate in default_config_candidates(crate_root) {
             if candidate.is_file() {
-                return Self::from_file(&candidate, strict_override)
+                return Self::from_file(&candidate, strict_override, quiet)
                     .map(|(config, source)| LoadedConfig {
                         config,
                         source: Some(source),
@@ -271,7 +280,7 @@ impl Config {
     }
 
     pub fn from_toml_str_with_strict(text: &str, strict_override: Option<bool>) -> Result<Self> {
-        parse_str(text, "<inline config>", strict_override).map_err(anyhow::Error::new)
+        parse_str(text, "<inline config>", strict_override, false).map_err(anyhow::Error::new)
     }
 
     pub fn validate(&self) -> std::result::Result<(), ConfigError> {
@@ -313,6 +322,7 @@ impl Config {
     fn from_file(
         path: &Path,
         strict_override: Option<bool>,
+        quiet: bool,
     ) -> std::result::Result<(Self, PathBuf), ConfigError> {
         let content = std::fs::read_to_string(path).map_err(|e| {
             ConfigError(format!(
@@ -320,7 +330,12 @@ impl Config {
                 path.display()
             ))
         })?;
-        let config = parse_str(&content, &path.display().to_string(), strict_override)?;
+        let config = parse_str(
+            &content,
+            &path.display().to_string(),
+            strict_override,
+            quiet,
+        )?;
         let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         Ok((config, resolved))
     }
@@ -330,6 +345,7 @@ fn parse_str(
     text: &str,
     label: &str,
     strict_override: Option<bool>,
+    quiet: bool,
 ) -> std::result::Result<Config, ConfigError> {
     let value: toml::Value = toml::from_str(text)
         .map_err(|e| ConfigError(format!("failed to parse config from {label}: {e}")))?;
@@ -350,7 +366,7 @@ fn parse_str(
     config
         .validate()
         .map_err(|e| ConfigError(format!("config validation failed for {label}: {}", e.0)))?;
-    if !config.strict_config {
+    if !config.strict_config && !quiet {
         eprintln!(
             "warning: strict_config = false is deprecated (supported for one minor cycle); remove it to enable strict unknown-key validation"
         );

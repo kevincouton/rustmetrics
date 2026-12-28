@@ -10,6 +10,7 @@ pub struct CoverageProvider {
     branch: bool,
     per_file: bool,
     uncovered_lines: bool,
+    quiet: bool,
 }
 
 impl CoverageProvider {
@@ -23,7 +24,13 @@ impl CoverageProvider {
             branch,
             per_file: false,
             uncovered_lines: false,
+            quiet: false,
         }
+    }
+
+    pub fn with_quiet(mut self, quiet: bool) -> Self {
+        self.quiet = quiet;
+        self
     }
 
     /// Enable per-file coverage from the single llvm-cov JSON run. When
@@ -349,9 +356,11 @@ impl MetricProvider for CoverageProvider {
             && !output.status.success()
             && branch_needs_nightly(&output.stderr)
         {
-            eprintln!(
-                "warning: branch instrumentation requires a nightly Rust toolchain; re-running coverage without --branch and reporting branch_rate as unmeasured (n/a)"
-            );
+            if !self.quiet {
+                eprintln!(
+                    "warning: branch instrumentation requires a nightly Rust toolchain; re-running coverage without --branch and reporting branch_rate as unmeasured (n/a)"
+                );
+            }
             output = self.run_summary(crate_root, false)?;
         }
 
@@ -371,23 +380,27 @@ impl MetricProvider for CoverageProvider {
                     file.uncovered_lines.clear();
                 }
             }
-            eprintln!(
-                "coverage: {:.1}% lines covered ({} / {} lines; {} files)",
-                summary.line_rate * 100.0,
-                summary.lines_covered,
-                summary.lines_total,
-                files.len()
-            );
+            if !self.quiet {
+                eprintln!(
+                    "coverage: {:.1}% lines covered ({} / {} lines; {} files)",
+                    summary.line_rate * 100.0,
+                    summary.lines_covered,
+                    summary.lines_total,
+                    files.len()
+                );
+            }
             return Ok(ProviderOutput::CoverageWithFiles(summary, files));
         }
 
         let summary = self.parse_json(&stdout)?;
-        eprintln!(
-            "coverage: {:.1}% lines covered ({} / {})",
-            summary.line_rate * 100.0,
-            summary.lines_covered,
-            summary.lines_total
-        );
+        if !self.quiet {
+            eprintln!(
+                "coverage: {:.1}% lines covered ({} / {})",
+                summary.line_rate * 100.0,
+                summary.lines_covered,
+                summary.lines_total
+            );
+        }
         Ok(ProviderOutput::Coverage(summary))
     }
 }

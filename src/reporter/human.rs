@@ -1,17 +1,25 @@
 use crate::model::{
     format_line_ranges, lowest_coverage_files, Report, DEFAULT_MIN_LINES_FOR_LOWEST,
 };
-use crate::reporter::Reporter;
+use crate::reporter::{cap_notice, Reporter};
 
-fn file_coverage_lines(report: &Report, min_lines: usize) -> Vec<String> {
+fn file_coverage_lines(report: &Report, min_lines: usize, max_rows: Option<usize>) -> Vec<String> {
     if report.file_coverage.is_empty() {
         return Vec::new();
     }
+    let limit = max_rows.unwrap_or(25);
     let mut out = vec![
         String::new(),
-        format!("File coverage (lowest 25, min {min_lines} executable lines)"),
+        format!("File coverage (lowest {limit}, min {min_lines} executable lines)"),
     ];
-    for fc in lowest_coverage_files(&report.file_coverage, min_lines as u64, 25) {
+    let total_eligible = report
+        .file_coverage
+        .iter()
+        .filter(|f| f.lines_total >= min_lines as u64)
+        .count();
+    let files = lowest_coverage_files(&report.file_coverage, min_lines as u64, limit);
+    let shown = files.len();
+    for fc in files {
         let ranges = if fc.uncovered_lines.is_empty() {
             if fc.lines_covered < fc.lines_total {
                 "ranges unavailable".to_string()
@@ -30,6 +38,9 @@ fn file_coverage_lines(report: &Report, min_lines: usize) -> Vec<String> {
             ranges
         ));
     }
+    if max_rows.is_some() && shown < total_eligible {
+        out.push(format!("  {}", cap_notice(shown, total_eligible)));
+    }
     out
 }
 
@@ -38,6 +49,15 @@ pub struct HumanReporter;
 impl HumanReporter {
     pub fn render_with_min_lines(&self, report: &Report, min_lines: usize) -> String {
         render_human(report, min_lines, false)
+    }
+
+    pub fn render_with_options(
+        &self,
+        report: &Report,
+        min_lines: usize,
+        max_rows: Option<usize>,
+    ) -> String {
+        render_human_rows(report, min_lines, false, max_rows)
     }
 }
 
@@ -111,16 +131,18 @@ fn coverage_lines(report: &Report, color: bool) -> Vec<String> {
     lines
 }
 
-fn dead_lines(report: &Report, color: bool) -> Vec<String> {
+fn dead_lines(report: &Report, color: bool, max_rows: Option<usize>) -> Vec<String> {
     let mut lines = vec![paint("Dead code", "1", color)];
-    if report.dead_code.is_empty() {
+    let total = report.dead_code.len();
+    let shown = total.min(max_rows.unwrap_or(usize::MAX));
+    if total == 0 {
         if crate::partial::provider_failed(report, "dead_code") {
             lines.push("  (unevaluated — dead_code provider failed)".to_string());
         } else {
             lines.push("  None".to_string());
         }
     } else {
-        for item in &report.dead_code {
+        for item in report.dead_code.iter().take(shown) {
             lines.push(format!(
                 "  {}:{}:{} unused {} `{}`",
                 item.file.display(),
@@ -130,21 +152,26 @@ fn dead_lines(report: &Report, color: bool) -> Vec<String> {
                 item.name
             ));
         }
+        if max_rows.is_some() && shown < total {
+            lines.push(format!("  {}", cap_notice(shown, total)));
+        }
     }
     lines.push(String::new());
     lines
 }
 
-fn function_size_lines(report: &Report, color: bool) -> Vec<String> {
+fn function_size_lines(report: &Report, color: bool, max_rows: Option<usize>) -> Vec<String> {
     let mut lines = vec![paint("Function size", "1", color)];
-    if report.function_sizes.is_empty() {
+    let total = report.function_sizes.len();
+    let shown = total.min(max_rows.unwrap_or(usize::MAX));
+    if total == 0 {
         if crate::partial::provider_failed(report, "function_size") {
             lines.push("  (unevaluated — function_size provider failed)".to_string());
         } else {
             lines.push("  None".to_string());
         }
     } else {
-        for func in &report.function_sizes {
+        for func in report.function_sizes.iter().take(shown) {
             lines.push(format!(
                 "  {}:{}  {}  {} lines  {} statements",
                 func.file.display(),
@@ -154,19 +181,24 @@ fn function_size_lines(report: &Report, color: bool) -> Vec<String> {
                 func.statement_count
             ));
         }
+        if max_rows.is_some() && shown < total {
+            lines.push(format!("  {}", cap_notice(shown, total)));
+        }
     }
     lines
 }
 
-fn unused_dep_lines(report: &Report, color: bool) -> Vec<String> {
+fn unused_dep_lines(report: &Report, color: bool, max_rows: Option<usize>) -> Vec<String> {
     if report.unused_deps.is_empty() && !crate::partial::provider_failed(report, "unused_deps") {
         return Vec::new();
     }
+    let total = report.unused_deps.len();
+    let shown = total.min(max_rows.unwrap_or(usize::MAX));
     let mut lines = vec![String::new(), paint("Unused dependencies", "1", color)];
-    if report.unused_deps.is_empty() {
+    if total == 0 {
         lines.push("  (unevaluated — unused_deps provider failed)".to_string());
     } else {
-        for dep in &report.unused_deps {
+        for dep in report.unused_deps.iter().take(shown) {
             lines.push(format!(
                 "  {}: {} (package {})",
                 dep.manifest_path.display(),
@@ -174,11 +206,23 @@ fn unused_dep_lines(report: &Report, color: bool) -> Vec<String> {
                 dep.package_name
             ));
         }
+        if max_rows.is_some() && shown < total {
+            lines.push(format!("  {}", cap_notice(shown, total)));
+        }
     }
     lines
 }
 
 pub(crate) fn render_human(report: &Report, min_lines: usize, color: bool) -> String {
+    render_human_rows(report, min_lines, color, None)
+}
+
+pub(crate) fn render_human_rows(
+    report: &Report,
+    min_lines: usize,
+    color: bool,
+    max_rows: Option<usize>,
+) -> String {
     let mut lines = vec![format!("Crate: {}", report.crate_root.display())];
     if !report.errors.is_empty() {
         lines.push(paint(
@@ -192,9 +236,9 @@ pub(crate) fn render_human(report: &Report, min_lines: usize, color: bool) -> St
     }
     lines.push(String::new());
     lines.extend(coverage_lines(report, color));
-    lines.extend(dead_lines(report, color));
-    lines.extend(function_size_lines(report, color));
-    lines.extend(unused_dep_lines(report, color));
+    lines.extend(dead_lines(report, color, max_rows));
+    lines.extend(function_size_lines(report, color, max_rows));
+    lines.extend(unused_dep_lines(report, color, max_rows));
 
     if !report.threshold_violations.is_empty() {
         lines.push(String::new());
@@ -205,7 +249,7 @@ pub(crate) fn render_human(report: &Report, min_lines: usize, color: bool) -> St
     }
 
     lines.extend(errors_block(report, color));
-    lines.extend(file_coverage_lines(report, min_lines));
+    lines.extend(file_coverage_lines(report, min_lines, max_rows));
     lines.join("\n")
 }
 

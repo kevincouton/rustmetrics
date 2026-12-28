@@ -10,7 +10,8 @@ fn test_json_reporter_outputs_valid_json() {
     let reporter = reporter_for("json");
     let output = reporter.render(&report);
     let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
-    assert_eq!(parsed["crate_root"], "/tmp/crate");
+    assert_eq!(parsed["crate_root"], ".");
+    assert_eq!(parsed["schema_version"], 1);
 }
 
 #[test]

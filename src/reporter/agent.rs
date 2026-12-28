@@ -126,6 +126,20 @@ impl AgentReporter {
         (ordered, total)
     }
 
+    /// Whether `--max-findings` / `--top-functions` caps actually omitted items.
+    pub fn is_truncated(&self, report: &Report) -> bool {
+        let (selected, total_selected) = self.selected_functions(report);
+        let dead_omitted = report
+            .threshold_violations
+            .iter()
+            .any(|v| group_tag(&v.threshold) == "dead_code")
+            && report.dead_code.len() > self.options.max_findings;
+        report.unused_deps.len() > self.options.max_findings
+            || dead_omitted
+            || total_selected > selected.len()
+            || sorted_offending_files(report).len() > self.offending_files_cap()
+    }
+
     fn offending_files_cap(&self) -> usize {
         if self.options.max_findings_explicit {
             self.options.max_findings
@@ -959,4 +973,59 @@ fn reverify_section(options: &AgentOptions, report: &Report) -> Vec<String> {
 
 fn clean_inline(text: &str) -> String {
     text.replace(['\r', '\n'], " ")
+}
+
+#[cfg(test)]
+mod title_decision_tests {
+    use super::*;
+    use crate::model::ProviderErrorInfo;
+    use crate::partial;
+
+    fn error_report() -> Report {
+        let mut report = Report::new(std::path::PathBuf::from("."));
+        report.errors.push(ProviderErrorInfo {
+            provider: "coverage".into(),
+            kind: "execution_failed".into(),
+            tool: "cargo-llvm-cov".into(),
+            message: "llvm-cov failed".into(),
+            remediation: "retry".into(),
+            affected_thresholds: vec!["min_line_coverage".into()],
+        });
+        report
+    }
+
+    #[test]
+    fn fail_open_exit_zero_title_says_pass_not_fail_or_exit_3() {
+        let report = error_report();
+        let code = partial::report_exit_code(&report, true, crate::config::ExitCodeMode::Standard);
+        assert_eq!(code, 0);
+        let out = AgentReporter::new(AgentOptions::default())
+            .with_decided_exit_code(code)
+            .render(&report);
+        let first = out.lines().next().unwrap_or("");
+        assert!(first.starts_with("# RUSTMETRICS RESULT: PASS"), "{first}");
+        assert!(
+            !first.contains("FAIL") && !first.contains("exit 3"),
+            "{first}"
+        );
+    }
+
+    #[test]
+    fn non_fail_open_error_only_title_matches_exit_3_and_legacy_exit_1() {
+        let report = error_report();
+        let code = partial::report_exit_code(&report, false, crate::config::ExitCodeMode::Standard);
+        assert_eq!(code, 3);
+        let out = AgentReporter::new(AgentOptions::default())
+            .with_decided_exit_code(code)
+            .render(&report);
+        let first = out.lines().next().unwrap_or("");
+        assert!(
+            first.contains("FAIL") && first.contains("exit 3"),
+            "{first}"
+        );
+        assert!(
+            !first.contains("exit 1 = threshold violations only"),
+            "{first}"
+        );
+    }
 }

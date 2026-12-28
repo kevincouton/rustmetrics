@@ -133,7 +133,8 @@ pub enum Severity {
     Note,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct CoverageSummary {
     pub line_rate: f64,
     pub branch_rate: Option<f64>,
@@ -142,7 +143,8 @@ pub struct CoverageSummary {
     pub lines_total: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct FunctionMetric {
     pub file: PathBuf,
     pub name: String,
@@ -152,7 +154,8 @@ pub struct FunctionMetric {
     pub statement_count: usize,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct DeadCodeItem {
     pub file: PathBuf,
     pub name: String,
@@ -161,7 +164,8 @@ pub struct DeadCodeItem {
     pub column: usize,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct ThresholdViolation {
     pub threshold: String,
     pub actual: f64,
@@ -184,7 +188,8 @@ pub struct ProviderErrorInfo {
     pub affected_thresholds: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct DiffCoverage {
     pub base_ref: String,
     pub lines_changed: u64,
@@ -192,19 +197,74 @@ pub struct DiffCoverage {
     pub line_rate: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct UnusedDependency {
     pub manifest_path: PathBuf,
     pub package_name: String,
     pub name: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Per-stage wall-clock durations in milliseconds.
+///
+/// Informational ONLY (environment-dependent): never read by threshold or
+/// gate decisions, and never emitted unless `--timings` is explicitly passed.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
+pub struct TimingsMs {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coverage: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dead_code: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub function_size: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unused_deps: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diff_coverage: Option<u64>,
+}
+
+/// Optional build/run metadata attached only when `--meta` or `--timings` is set.
+/// Never contains wall-clock timestamps so `--meta` without `--timings` is deterministic.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
+pub struct ReportMeta {
+    pub rustmetrics_version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git_commit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timings_ms: Option<TimingsMs>,
+    pub truncated: bool,
+}
+
+fn default_report_schema_version() -> u32 {
+    crate::version::REPORT_SCHEMA_VERSION
+}
+
+/// Serialize `crate_root` as `"."` on the wire while keeping the real `PathBuf`
+/// in memory for snippet confinement and path relativization.
+fn serialize_crate_root_dot<S: serde::Serializer>(
+    _: &PathBuf,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(".")
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(deny_unknown_fields)]
 pub struct Report {
+    #[serde(default = "default_report_schema_version")]
+    pub schema_version: u32,
+    #[serde(serialize_with = "serialize_crate_root_dot")]
+    #[schemars(with = "String")]
     pub crate_root: PathBuf,
+    #[serde(default)]
     pub coverage: Option<CoverageSummary>,
+    #[serde(default)]
     pub dead_code: Vec<DeadCodeItem>,
+    #[serde(default)]
     pub function_sizes: Vec<FunctionMetric>,
+    #[serde(default)]
     pub threshold_violations: Vec<ThresholdViolation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diff_coverage: Option<DiffCoverage>,
@@ -214,11 +274,19 @@ pub struct Report {
     pub errors: Vec<ProviderErrorInfo>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub file_coverage: Vec<FileCoverage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<ReportMeta>,
+}
+
+/// Pretty JSON Schema (Draft 2020-12) for the versioned `Report` JSON payload.
+pub fn report_schema_json() -> Result<String, serde_json::Error> {
+    serde_json::to_string_pretty(&schemars::schema_for!(Report))
 }
 
 impl Report {
     pub fn new(crate_root: PathBuf) -> Self {
         Self {
+            schema_version: default_report_schema_version(),
             crate_root,
             coverage: None,
             dead_code: Vec::new(),
@@ -228,6 +296,7 @@ impl Report {
             unused_deps: Vec::new(),
             errors: Vec::new(),
             file_coverage: Vec::new(),
+            meta: None,
         }
     }
 }

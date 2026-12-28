@@ -46,12 +46,18 @@ struct RenderContext {
     junit_gates: junit::GateFlags,
     fail_open: bool,
     mode: ExitCodeMode,
+    max_rows: Option<usize>,
+    compact_json: bool,
 }
 
 fn config_failure(err: &anyhow::Error, mode: Option<ExitCodeMode>) -> anyhow::Error {
     ExitError::config(format!("{err:#}"), errors::CONFIG_REMEDIATION)
         .with_mode(mode.unwrap_or_default())
         .into()
+}
+
+fn render_human_format(report: &Report, ctx: &RenderContext, use_color: bool) -> String {
+    human::render_human_rows(report, ctx.min_lines_for_lowest, use_color, ctx.max_rows)
 }
 
 /// Render the report payload through the unified format dispatcher.
@@ -69,21 +75,22 @@ fn render_report(report: &Report, ctx: &RenderContext) -> String {
             .with_decided_exit_code(partial::report_exit_code(report, ctx.fail_open, ctx.mode))
             .render(report),
         "junit" => junit::JUnitReporter::with_gates(ctx.junit_gates).render(report),
+        "json" if ctx.compact_json => crate::reporter::json::render_compact(report),
         "markdown" | "md" => {
-            MarkdownReporter.render_with_min_lines(report, ctx.min_lines_for_lowest)
+            MarkdownReporter.render_with_options(report, ctx.min_lines_for_lowest, ctx.max_rows)
         }
-        "html" => HtmlReporter.render_with_min_lines(report, ctx.min_lines_for_lowest),
-        "human" if use_color => human::render_human(report, ctx.min_lines_for_lowest, true),
-        "human" => human::HumanReporter.render_with_min_lines(report, ctx.min_lines_for_lowest),
+        "html" => HtmlReporter.render_with_options(report, ctx.min_lines_for_lowest, ctx.max_rows),
+        "human" => render_human_format(report, ctx, use_color),
         _ => reporter_for(format).render(report),
     }
 }
 
 fn load_config_for_run(args: &Args, cli_mode: Option<ExitCodeMode>) -> Result<Option<Config>> {
-    let loaded = Config::load_for_root_with_strict(
+    let loaded = Config::load_for_root_with_strict_quiet(
         args.config.as_deref(),
         &args.crate_root,
         args.strict_config,
+        args.quiet,
     )
     .map_err(|err| {
         let mode = cli_mode
@@ -134,10 +141,17 @@ fn build_render_context(config: &Config, args: &Args) -> RenderContext {
         junit_gates: junit::GateFlags::from_config_args(config, args),
         fail_open: config.runner.partial_on_error_fail_open,
         mode: args.exit_code_mode.unwrap_or(config.exit_codes.mode),
+        max_rows: args.max_rows,
+        compact_json: args.compact_json,
     }
 }
 
-fn emit_payload(rendered: &str, output_path: Option<&Path>, mode: ExitCodeMode) -> Result<()> {
+fn emit_payload(
+    rendered: &str,
+    output_path: Option<&Path>,
+    mode: ExitCodeMode,
+    quiet: bool,
+) -> Result<()> {
     let Some(path) = output_path else {
         println!("{rendered}");
         return Ok(());
@@ -151,20 +165,51 @@ fn emit_payload(rendered: &str, output_path: Option<&Path>, mode: ExitCodeMode) 
             )
             .with_mode(mode)
         })?;
-    eprintln!("report written to {}", path.display());
+    if !quiet {
+        eprintln!("report written to {}", path.display());
+    }
     Ok(())
+}
+
+fn run_early_exit(args: &Args) -> Result<Option<RunStatus>> {
+    if args.version_json {
+        println!("{}", version::version_json()?);
+        return Ok(Some(RunStatus::Ok));
+    }
+    if args.config_schema {
+        println!("{}", config_schema_json()?);
+        return Ok(Some(RunStatus::Ok));
+    }
+    if let Some(target) = args.print_schema.as_deref() {
+        let text = if target == "config" {
+            config_schema_json()?
+        } else {
+            model::report_schema_json()?
+        };
+        println!("{text}");
+        return Ok(Some(RunStatus::Ok));
+    }
+    Ok(None)
+}
+
+fn update_meta_truncation(report: &mut Report, ctx: &RenderContext) {
+    let truncated = match ctx.format.as_str() {
+        "agent" | "llm" => AgentReporter::new(ctx.agent_opts.clone()).is_truncated(report),
+        "human" | "markdown" | "md" | "html" => {
+            crate::reporter::max_rows_truncated(report, ctx.min_lines_for_lowest, ctx.max_rows)
+        }
+        _ => false,
+    };
+    if let Some(meta) = report.meta.as_mut() {
+        meta.truncated = truncated;
+    }
 }
 
 pub fn run(args: Args) -> Result<RunStatus> {
     let mut args = args;
     args.format = args.format.trim().to_ascii_lowercase();
-    if args.version_json {
-        println!("{}", version::version_json()?);
-        return Ok(RunStatus::Ok);
-    }
-    if args.config_schema {
-        println!("{}", config_schema_json()?);
-        return Ok(RunStatus::Ok);
+    if let Some(status) = run_early_exit(&args)? {
+        return Ok(status);
     }
 
     let cli_mode = args.exit_code_mode;
@@ -177,11 +222,13 @@ pub fn run(args: Args) -> Result<RunStatus> {
     let ctx = build_render_context(&config, &args);
     let annotate = args.annotate;
     let output_path = args.output.clone();
+    let quiet = args.quiet;
     let runner = Runner::new(config.clone(), args);
-    let report = runner.run()?;
+    let mut report = runner.run()?;
+    update_meta_truncation(&mut report, &ctx);
 
     let rendered = render_report(&report, &ctx);
-    emit_payload(&rendered, output_path.as_deref(), mode)?;
+    emit_payload(&rendered, output_path.as_deref(), mode, quiet)?;
     if annotate {
         annotate::emit_report_annotations(&report);
     }

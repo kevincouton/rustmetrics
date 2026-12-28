@@ -13,6 +13,34 @@ pub trait Reporter {
     fn render(&self, report: &Report) -> String;
 }
 
+/// Shared `--max-rows` omission notice used by human, Markdown, and HTML.
+pub fn cap_notice(shown: usize, total: usize) -> String {
+    let omitted = total.saturating_sub(shown);
+    format!(
+        "showing {shown} of {total} ({omitted} more items omitted — raise --max-rows or use --format json)"
+    )
+}
+
+/// Whether `--max-rows` omitted any rows in human/markdown/html sections.
+pub(crate) fn max_rows_truncated(
+    report: &Report,
+    min_lines: usize,
+    max_rows: Option<usize>,
+) -> bool {
+    let Some(n) = max_rows else {
+        return false;
+    };
+    let lowest_total = report
+        .file_coverage
+        .iter()
+        .filter(|fc| fc.lines_total >= min_lines as u64)
+        .count();
+    report.dead_code.len() > n
+        || report.function_sizes.len() > n
+        || report.unused_deps.len() > n
+        || lowest_total > n
+}
+
 pub fn is_supported_format(format: &str) -> bool {
     matches!(
         format.trim().to_ascii_lowercase().as_str(),

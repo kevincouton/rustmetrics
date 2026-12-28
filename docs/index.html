@@ -426,7 +426,7 @@ tar -xzf rustmetrics-0.2.1-x86_64-unknown-linux-musl.tar.gz</code></pre></div>
 
   <section id="cli">
     <h2>Interactive CLI builder</h2>
-    <p class="muted">Build a command and copy it into your terminal or CI script. Formats <code>markdown</code>/<code>md</code>, <code>html</code>, <code>sarif</code>, <code>junit</code>, and token-budgeted <code>agent</code> (alias <code>llm</code>) are supported alongside <code>human</code> and <code>json</code>. Unknown formats exit with an error instead of silently falling back.</p>
+    <p class="muted">Build a command and copy it into your terminal or CI script. Formats <code>markdown</code>/<code>md</code>, <code>html</code>, <code>sarif</code>, <code>junit</code>, and token-budgeted <code>agent</code> (alias <code>llm</code>) are supported alongside <code>human</code> and <code>json</code>. Unknown formats exit with an error instead of silently falling back. Without <code>-o</code>, stdout carries only the report payload (progress and errors go to stderr); with <code>-o FILE</code>, stdout is completely empty.</p>
     <div class="card">
       <div class="form-grid">
         <label>Crate path<br><input type="text" id="c-root" value="."></label>
@@ -462,7 +462,7 @@ tar -xzf rustmetrics-0.2.1-x86_64-unknown-linux-musl.tar.gz</code></pre></div>
         <thead><tr><th>Flag</th><th>Best used for</th><th>Notes</th></tr></thead>
         <tbody>
           <tr><td><code>--format human</code></td><td>Local terminal runs (default)</td><td>Plain text summary; prints to stdout or <code>--output</code>.</td></tr>
-          <tr><td><code>--format json</code></td><td>Tooling, dashboards, custom gates</td><td>Full report object: coverage, dead_code, function_sizes, threshold_violations.</td></tr>
+          <tr><td><code>--format json</code></td><td>Tooling, dashboards, custom gates</td><td>Versioned report object (<code>schema_version: 1</code>, <code>crate_root: "."</code>, relative POSIX file paths, coverage, dead_code, function_sizes, threshold_violations, and optional <code>meta</code> with <code>--meta</code>/<code>--timings</code>). Pretty by default; <code>--compact-json</code> minifies to one line.</td></tr>
           <tr><td><code>--format markdown</code> / <code>md</code></td><td>GitHub Job Summaries, PR comments</td><td>GFM tables, status badge line, top 25 largest functions.</td></tr>
           <tr><td><code>--format html</code></td><td>Hosted report pages, artifacts</td><td>Single self-contained HTML file, inline CSS + filter boxes, HTML-escaped strings.</td></tr>
           <tr><td><code>--format sarif</code></td><td>GitHub Code Scanning</td><td>SARIF 2.1.0 with rich rule metadata, <code>helpUri</code> to <a href="#rules">#rules</a>, relative file/line locations, and line-independent <code>partialFingerprints</code>.</td></tr>
@@ -477,6 +477,10 @@ tar -xzf rustmetrics-0.2.1-x86_64-unknown-linux-musl.tar.gz</code></pre></div>
       <li><code>--check-config [--config path]</code> validates config with zero subprocesses, prints the resolved config source path, and exits <code>0</code> (or <code>2</code> on config errors).</li>
       <li><code>--print-effective-config</code> prints the fully resolved config as canonical TOML with sorted keys and exits <code>0</code>; output round-trips through TOML parsing.</li>
       <li><code>--config-schema</code> prints the JSON Schema for <code>rustmetrics.toml</code> to stdout for editor autocomplete and inline key validation.</li>
+      <li><code>--print-schema</code> (or <code>--print-schema report</code>) prints the Draft 2020-12 JSON Schema for <code>--format json</code> (<code>schema_version: 1</code>) to stdout; <code>--print-schema config</code> is equivalent to <code>--config-schema</code>. All variants exit <code>0</code> before config load or any subprocess (<code>cargo</code>/<code>git</code>) spawn.</li>
+      <li><code>--compact-json</code> emits minified single-line JSON for <code>--format json</code> (stdout or <code>-o</code>); <code>--strip-root</code> makes crate-relative paths explicit (already the JSON default).</li>
+      <li><code>--meta</code> adds deterministic <code>meta</code> (<code>rustmetrics_version</code>, compile-time <code>git_commit</code> when set at build, <code>truncated</code>); <code>--timings</code> adds informational-only <code>timings_ms</code> (never used in gates).</li>
+      <li><code>-q</code> / <code>--quiet</code> silences informational stderr progress and non-fatal warnings while keeping real <code>error:</code>/<code>remediation:</code> messages; <code>--max-rows N</code> caps repeated sections in <code>human</code>, <code>markdown</code>, and <code>html</code> with an explicit <code>showing X of Y</code> notice (never caps JSON/SARIF/JUnit).</li>
       <li><code>--strict-config</code> is on by default: unknown keys fail with closest-key suggestions, and top-level keys such as <code>diff_base</code> nested inside a table fail with a hint to move them above the table. <code>strict_config = false</code> (or <code>--strict-config=false</code>) temporarily opts out with a stderr deprecation warning.</li>
     </ul>
   </section>

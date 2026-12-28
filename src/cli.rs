@@ -116,16 +116,51 @@ pub struct Args {
     pub partial_on_error: bool,
 
     /// Validate and load config only, print its source path, and exit (exit 2 on error).
-    #[arg(long, conflicts_with_all = ["print_effective_config", "config_schema"])]
+    #[arg(long, conflicts_with_all = ["print_effective_config", "config_schema", "print_schema"])]
     pub check_config: bool,
 
     /// Print the fully resolved config as canonical sorted TOML and exit.
-    #[arg(long, conflicts_with = "config_schema")]
+    #[arg(long, conflicts_with_all = ["config_schema", "print_schema"])]
     pub print_effective_config: bool,
 
     /// Print the JSON Schema for rustmetrics.toml to stdout and exit.
     #[arg(long)]
     pub config_schema: bool,
+
+    /// Print JSON Schema for the report ("report", default) or config ("config") to stdout and exit 0.
+    #[arg(
+        long,
+        value_name = "TARGET",
+        num_args = 0..=1,
+        default_missing_value = "report",
+        value_parser = ["report", "config"],
+        conflicts_with_all = ["check_config", "print_effective_config", "config_schema", "version_json"]
+    )]
+    pub print_schema: Option<String>,
+
+    /// Minify --format json output to a single line (json format only; does not affect agent/sarif).
+    #[arg(long)]
+    pub compact_json: bool,
+
+    /// Emit paths crate-relative without host prefixes (already the default for JSON path fields).
+    #[arg(long)]
+    pub strip_root: bool,
+
+    /// Include report.meta (rustmetrics_version, optional git_commit, truncated); deterministic without --timings.
+    #[arg(long)]
+    pub meta: bool,
+
+    /// Include report.meta plus informational per-provider timings_ms (implies --meta; never gates).
+    #[arg(long)]
+    pub timings: bool,
+
+    /// Suppress informational stderr progress lines and non-fatal warnings (real errors still print).
+    #[arg(short = 'q', long)]
+    pub quiet: bool,
+
+    /// Maximum rows per repeated section in human/markdown/html formats only (never caps json/sarif/junit/agent).
+    #[arg(long, value_name = "N")]
+    pub max_rows: Option<usize>,
 
     /// Exit-code taxonomy: standard (0/1/2/3/4) or legacy (all non-zero failures = 1).
     #[arg(long, value_enum, value_name = "MODE")]
@@ -134,7 +169,7 @@ pub struct Args {
     /// Print single-line JSON build metadata to stdout and exit.
     #[arg(
         long,
-        conflicts_with_all = ["config_schema", "check_config", "print_effective_config"]
+        conflicts_with_all = ["config_schema", "check_config", "print_effective_config", "print_schema"]
     )]
     pub version_json: bool,
 }
@@ -150,6 +185,20 @@ impl Args {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn print_schema_optional_value_and_conflicts() {
+        let bare = Args::try_parse_from(["rustmetrics", "--print-schema"]).unwrap();
+        assert_eq!(bare.print_schema.as_deref(), Some("report"));
+        let spaced = Args::try_parse_from(["rustmetrics", "--print-schema", "config"]).unwrap();
+        assert_eq!(spaced.print_schema.as_deref(), Some("config"));
+        assert!(Args::try_parse_from(["rustmetrics", "--print-schema", "bogus"]).is_err());
+        assert!(Args::try_parse_from(["rustmetrics", "--print-schema", "--check-config"]).is_err());
+        assert!(Args::try_parse_from(["rustmetrics", "--print-schema", "--version-json"]).is_err());
+        let q = Args::try_parse_from(["rustmetrics", "-q", "--max-rows", "2"]).unwrap();
+        assert!(q.quiet);
+        assert_eq!(q.max_rows, Some(2));
+    }
 
     #[test]
     fn bare_rerun_command_does_not_swallow_positional_crate_root() {

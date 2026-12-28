@@ -1,7 +1,7 @@
 use crate::model::{
     format_line_ranges, lowest_coverage_files, Report, DEFAULT_MIN_LINES_FOR_LOWEST,
 };
-use crate::reporter::Reporter;
+use crate::reporter::{cap_notice, Reporter};
 
 pub struct MarkdownReporter;
 
@@ -9,41 +9,58 @@ pub const LOWEST_FILES_LIMIT: usize = 10;
 
 impl MarkdownReporter {
     pub fn render_with_min_lines(&self, report: &Report, min_lines: usize) -> String {
+        self.render_with_options(report, min_lines, None)
+    }
+
+    pub fn render_with_options(
+        &self,
+        report: &Report,
+        min_lines: usize,
+        max_rows: Option<usize>,
+    ) -> String {
         let mut lines = summary_section(report);
         lines.extend(errors_section(report));
         lines.extend(violations_section(report));
-        lines.extend(lowest_files_section(report, min_lines));
-        lines.extend(dead_code_section(report));
-        lines.extend(unused_deps_section(report));
-        lines.extend(functions_section(report));
+        lines.extend(lowest_files_section(report, min_lines, max_rows));
+        lines.extend(dead_code_section(report, max_rows));
+        lines.extend(unused_deps_section(report, max_rows));
+        lines.extend(functions_section(report, max_rows));
         lines.push(String::new());
         lines.join("\n")
     }
 }
 
-fn lowest_files_section(report: &Report, min_lines: usize) -> Vec<String> {
+fn lowest_files_section(report: &Report, min_lines: usize, max_rows: Option<usize>) -> Vec<String> {
     if report.file_coverage.is_empty() {
         return Vec::new();
     }
+    let limit = max_rows.unwrap_or(LOWEST_FILES_LIMIT);
     let mut out = vec![
         String::new(),
         format!(
-            "### Lowest coverage files (bottom {LOWEST_FILES_LIMIT} by line coverage, min {min_lines} executable lines)"
+            "### Lowest coverage files (bottom {limit} by line coverage, min {min_lines} executable lines)"
         ),
         String::new(),
     ];
-    let lowest = lowest_coverage_files(&report.file_coverage, min_lines as u64, LOWEST_FILES_LIMIT);
-    if lowest.is_empty() {
+    let total_eligible = report
+        .file_coverage
+        .iter()
+        .filter(|f| f.lines_total >= min_lines as u64)
+        .count();
+    let lowest = lowest_coverage_files(&report.file_coverage, min_lines as u64, limit);
+    if lowest.is_empty() && total_eligible == 0 {
         out.push(format!(
             "No files with at least {min_lines} executable lines."
         ));
         return out;
     }
-    out.extend([
-        "| File | Line coverage | Covered lines | Uncovered lines |".to_string(),
-        "| --- | ---: | ---: | --- |".to_string(),
-    ]);
-    for fc in lowest {
+    if !lowest.is_empty() {
+        out.extend([
+            "| File | Line coverage | Covered lines | Uncovered lines |".to_string(),
+            "| --- | ---: | ---: | --- |".to_string(),
+        ]);
+    }
+    for fc in &lowest {
         let ranges = if fc.uncovered_lines.is_empty() {
             if fc.lines_covered < fc.lines_total {
                 "ranges unavailable".to_string()
@@ -61,6 +78,9 @@ fn lowest_files_section(report: &Report, min_lines: usize) -> Vec<String> {
             fc.lines_total,
             md_cell(&ranges)
         ));
+    }
+    if max_rows.is_some() && lowest.len() < total_eligible {
+        out.push(format!("\n_{}_", cap_notice(lowest.len(), total_eligible)));
     }
     out
 }
@@ -192,10 +212,13 @@ fn errors_section(report: &Report) -> Vec<String> {
     out
 }
 
-fn unused_deps_section(report: &Report) -> Vec<String> {
+fn unused_deps_section(report: &Report, max_rows: Option<usize>) -> Vec<String> {
     if report.unused_deps.is_empty() {
         return Vec::new();
     }
+    let limit = max_rows.unwrap_or(usize::MAX);
+    let total = report.unused_deps.len();
+    let shown = total.min(limit);
     let mut out = vec![
         String::new(),
         "### Unused dependencies".to_string(),
@@ -203,13 +226,16 @@ fn unused_deps_section(report: &Report) -> Vec<String> {
         "| Manifest | Package | Dependency |".to_string(),
         "| --- | --- | --- |".to_string(),
     ];
-    for dep in &report.unused_deps {
+    for dep in report.unused_deps.iter().take(shown) {
         out.push(format!(
             "| `{}` | `{}` | `{}` |",
             md_cell(&dep.manifest_path.display().to_string()),
             md_cell(&dep.package_name),
             md_cell(&dep.name)
         ));
+    }
+    if max_rows.is_some() && shown < total {
+        out.push(format!("\n_{}_", cap_notice(shown, total)));
     }
     out
 }
@@ -240,7 +266,10 @@ fn violations_section(report: &Report) -> Vec<String> {
     out
 }
 
-fn dead_code_section(report: &Report) -> Vec<String> {
+fn dead_code_section(report: &Report, max_rows: Option<usize>) -> Vec<String> {
+    let limit = max_rows.unwrap_or(100);
+    let total = report.dead_code.len();
+    let shown = total.min(limit);
     let mut out = vec![String::new(), "### Dead code".to_string(), String::new()];
     if report.dead_code.is_empty() {
         out.push("None.".to_string());
@@ -250,7 +279,7 @@ fn dead_code_section(report: &Report) -> Vec<String> {
         "| Location | Kind | Name |".to_string(),
         "| --- | --- | --- |".to_string(),
     ]);
-    for item in report.dead_code.iter().take(100) {
+    for item in report.dead_code.iter().take(shown) {
         out.push(format!(
             "| `{}:{}` | {} | `{}` |",
             md_cell(&item.file.display().to_string()),
@@ -259,22 +288,24 @@ fn dead_code_section(report: &Report) -> Vec<String> {
             md_cell(&item.name)
         ));
     }
-    if report.dead_code.len() > 100 {
-        out.push(format!(
-            "\n_Showing first 100 of {} dead-code items._",
-            report.dead_code.len()
-        ));
+    if max_rows.is_some() && shown < total {
+        out.push(format!("\n_{}_", cap_notice(shown, total)));
+    } else if max_rows.is_none() && total > 100 {
+        out.push(format!("\n_Showing first 100 of {total} dead-code items._"));
     }
     out
 }
 
-fn functions_section(report: &Report) -> Vec<String> {
+fn functions_section(report: &Report, max_rows: Option<usize>) -> Vec<String> {
+    let limit = max_rows.unwrap_or(25);
     let mut funcs: Vec<_> = report.function_sizes.iter().collect();
     funcs.sort_by(|a, b| b.line_count.cmp(&a.line_count).then(a.name.cmp(&b.name)));
+    let total = funcs.len();
+    let shown = total.min(limit);
 
     let mut out = vec![
         String::new(),
-        "### Largest functions (top 25)".to_string(),
+        format!("### Largest functions (top {limit})"),
         String::new(),
     ];
     if funcs.is_empty() {
@@ -285,7 +316,7 @@ fn functions_section(report: &Report) -> Vec<String> {
         "| Function | Location | Lines | Statements |".to_string(),
         "| --- | --- | ---: | ---: |".to_string(),
     ]);
-    for f in funcs.into_iter().take(25) {
+    for f in funcs.into_iter().take(shown) {
         out.push(format!(
             "| `{}` | `{}:{}` | {} | {} |",
             md_cell(&f.name),
@@ -294,6 +325,9 @@ fn functions_section(report: &Report) -> Vec<String> {
             f.line_count,
             f.statement_count
         ));
+    }
+    if max_rows.is_some() && shown < total {
+        out.push(format!("\n_{}_", cap_notice(shown, total)));
     }
     out
 }
