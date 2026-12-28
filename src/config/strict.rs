@@ -8,6 +8,7 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "providers",
     "thresholds",
     "exit_codes",
+    "governance",
 ];
 const PROVIDER_KEYS: &[&str] = &["coverage", "dead_code", "function_size", "unused_deps"];
 const COVERAGE_KEYS: &[&str] = &["enabled", "command", "branch"];
@@ -15,6 +16,7 @@ const DEAD_CODE_KEYS: &[&str] = &["enabled", "rustflags"];
 const FUNCTION_SIZE_KEYS: &[&str] = &["enabled"];
 const UNUSED_DEPS_KEYS: &[&str] = &["enabled", "command"];
 const EXIT_CODES_KEYS: &[&str] = &["mode"];
+const GOVERNANCE_KEYS: &[&str] = &["verify_against", "allow_relax", "protected_keys"];
 const THRESHOLD_KEYS: &[&str] = &[
     "min_line_coverage",
     "max_function_lines",
@@ -35,6 +37,7 @@ const KNOWN_TABLES: &[&str] = &[
     "providers.unused_deps",
     "thresholds",
     "exit_codes",
+    "governance",
 ];
 
 fn keys_for_table(table: &str) -> &'static [&'static str] {
@@ -46,6 +49,7 @@ fn keys_for_table(table: &str) -> &'static [&'static str] {
         "providers.function_size" => FUNCTION_SIZE_KEYS,
         "providers.unused_deps" => UNUSED_DEPS_KEYS,
         "exit_codes" => EXIT_CODES_KEYS,
+        "governance" => GOVERNANCE_KEYS,
         "thresholds" => THRESHOLD_KEYS,
         _ => &[],
     }
@@ -219,6 +223,7 @@ mod tests {
             ),
             ("thresholds", schema_property_keys::<Thresholds>()),
             ("exit_codes", schema_property_keys::<ExitCodesConfig>()),
+            ("governance", schema_property_keys::<GovernanceConfig>()),
         ];
         for (table, schema_keys) in cases {
             let strict_keys: BTreeSet<String> = keys_for_table(table)

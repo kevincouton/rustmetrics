@@ -167,6 +167,20 @@ impl Default for Thresholds {
     }
 }
 
+/// Gate-integrity governance settings (`[governance]`): opt-in comparison of
+/// effective thresholds/providers against a base git ref's config.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+#[schemars(deny_unknown_fields)]
+pub struct GovernanceConfig {
+    /// Base git ref whose config is used to detect gate loosening (None = off).
+    pub verify_against: Option<String>,
+    /// Allow loosening gates without emitting `gate_loosened` violations.
+    pub allow_relax: bool,
+    /// Dotted or short threshold/provider keys to protect; empty = protect all.
+    pub protected_keys: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 #[schemars(deny_unknown_fields)]
@@ -178,6 +192,7 @@ pub struct Config {
     pub providers: ProvidersConfig,
     pub thresholds: Thresholds,
     pub exit_codes: ExitCodesConfig,
+    pub governance: GovernanceConfig,
 }
 
 impl Default for Config {
@@ -188,6 +203,7 @@ impl Default for Config {
             providers: ProvidersConfig::default(),
             thresholds: Thresholds::default(),
             exit_codes: ExitCodesConfig::default(),
+            governance: GovernanceConfig::default(),
         }
     }
 }

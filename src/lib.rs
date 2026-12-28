@@ -1,7 +1,10 @@
+pub mod baseline;
 pub mod cli;
 pub mod config;
+pub mod config_lines;
 pub mod diff;
 pub mod errors;
+pub mod governance;
 pub mod model;
 pub mod providers;
 pub mod reporter;
@@ -83,9 +86,21 @@ pub fn run(args: Args) -> Result<RunStatus> {
     }
 
     let config = loaded.config;
+    let config_source = loaded.source;
     let output_path = args.output.clone();
-    let runner = Runner::new(config, args);
-    let report = runner.run()?;
+
+    if args.update_baseline {
+        let opts = baseline::BaselineOptions::from_args(&args, mode).map_err(anyhow::Error::new)?;
+        let target = baseline::resolve_baseline_target(&args, mode).map_err(anyhow::Error::new)?;
+        let runner = Runner::new(config.clone(), args.clone());
+        let report = runner.run()?;
+        baseline::run_update(&config, &report, mode, &target, &opts)?;
+        return Ok(RunStatus::Ok);
+    }
+
+    let runner = Runner::new(config.clone(), args.clone());
+    let mut report = runner.run()?;
+    governance::apply_gate_governance(&mut report, &args, &config, config_source.as_deref())?;
 
     let rendered = reporter_for(runner.format()).render(&report);
     if let Some(path) = output_path {

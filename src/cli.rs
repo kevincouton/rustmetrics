@@ -2,7 +2,7 @@ use crate::config::ExitCodeMode;
 use clap::Parser;
 use std::path::PathBuf;
 
-#[derive(Debug, Parser)]
+#[derive(Debug, Clone, Parser)]
 #[command(name = "rustmetrics", version)]
 #[command(
     about = "Aggregate test coverage, dead code, and function-size metrics for Rust projects"
@@ -74,6 +74,40 @@ pub struct Args {
         conflicts_with_all = ["config_schema", "check_config", "print_effective_config"]
     )]
     pub version_json: bool,
+
+    /// Compare effective gates against this base git ref and flag loosening.
+    #[arg(long, value_name = "REF")]
+    pub verify_gates_against: Option<String>,
+
+    /// Mutating: pin measured coverage baseline(s) into the active config file and exit.
+    #[arg(
+        long,
+        conflicts_with_all = [
+            "check_config",
+            "print_effective_config",
+            "config_schema",
+            "version_json",
+            "verify_gates_against"
+        ]
+    )]
+    pub update_baseline: bool,
+
+    /// Comma-separated coverage threshold keys to update (default: min_line_coverage).
+    #[arg(
+        long,
+        value_name = "LIST",
+        value_delimiter = ',',
+        requires = "update_baseline"
+    )]
+    pub baseline_keys: Option<Vec<String>>,
+
+    /// Allow --update-baseline to lower an existing coverage gate.
+    #[arg(long, requires = "update_baseline")]
+    pub allow_lower: bool,
+
+    /// Decimal places of the fraction (0..=6, default 2) floored by --update-baseline.
+    #[arg(long, value_name = "N", requires = "update_baseline")]
+    pub precision: Option<u32>,
 }
 
 impl Args {
