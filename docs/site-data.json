@@ -2,8 +2,8 @@
   "branch_rate": 0.0,
   "dead_count": 0,
   "dead_items": [],
-  "function_count": 112,
-  "function_rate": 0.91195,
+  "function_count": 117,
+  "function_rate": 0.914634,
   "functions": [
     {
       "file": "src/reporter/human.rs",
@@ -55,11 +55,25 @@
       "stmts": 16
     },
     {
+      "file": "src/runner.rs",
+      "line": 267,
+      "lines": 39,
+      "name": "collect_diff_violation",
+      "stmts": 7
+    },
+    {
       "file": "src/diff.rs",
       "line": 8,
       "lines": 39,
       "name": "parse_added_lines",
       "stmts": 39
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 149,
+      "lines": 35,
+      "name": "collect_min_rate",
+      "stmts": 7
     },
     {
       "file": "src/runner.rs",
@@ -84,7 +98,7 @@
     },
     {
       "file": "src/runner.rs",
-      "line": 200,
+      "line": 216,
       "lines": 32,
       "name": "collect_function_violations",
       "stmts": 14
@@ -126,7 +140,7 @@
     },
     {
       "file": "src/runner.rs",
-      "line": 169,
+      "line": 185,
       "lines": 30,
       "name": "collect_coverage_violations",
       "stmts": 6
@@ -165,13 +179,6 @@
       "lines": 25,
       "name": "violations_section",
       "stmts": 10
-    },
-    {
-      "file": "src/runner.rs",
-      "line": 251,
-      "lines": 23,
-      "name": "collect_diff_violation",
-      "stmts": 5
     },
     {
       "file": "src/providers/unused_deps.rs",
@@ -230,6 +237,13 @@
       "stmts": 9
     },
     {
+      "file": "src/runner.rs",
+      "line": 360,
+      "lines": 20,
+      "name": "measured_rate_above_and_below_min_behave",
+      "stmts": 6
+    },
+    {
       "file": "src/providers/mod.rs",
       "line": 110,
       "lines": 20,
@@ -242,13 +256,6 @@
       "lines": 20,
       "name": "rustflags_env",
       "stmts": 7
-    },
-    {
-      "file": "src/runner.rs",
-      "line": 149,
-      "lines": 19,
-      "name": "collect_min_rate",
-      "stmts": 5
     },
     {
       "file": "src/reporter/html.rs",
@@ -293,6 +300,13 @@
       "stmts": 8
     },
     {
+      "file": "src/runner.rs",
+      "line": 393,
+      "lines": 18,
+      "name": "measured_diff_coverage_branches",
+      "stmts": 7
+    },
+    {
       "file": "src/providers/mod.rs",
       "line": 189,
       "lines": 18,
@@ -308,14 +322,14 @@
     },
     {
       "file": "src/runner.rs",
-      "line": 233,
+      "line": 249,
       "lines": 17,
       "name": "collect_dead_code_violation",
       "stmts": 5
     },
     {
       "file": "src/runner.rs",
-      "line": 275,
+      "line": 307,
       "lines": 17,
       "name": "collect_unused_deps_violation",
       "stmts": 5
@@ -385,6 +399,13 @@
     },
     {
       "file": "src/runner.rs",
+      "line": 330,
+      "lines": 15,
+      "name": "missing_rate_with_configured_min_fails_closed",
+      "stmts": 7
+    },
+    {
+      "file": "src/runner.rs",
       "line": 134,
       "lines": 14,
       "name": "push_violation",
@@ -431,6 +452,13 @@
       "lines": 11,
       "name": "find_lcov_lines",
       "stmts": 0
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 347,
+      "lines": 11,
+      "name": "missing_rate_without_min_is_ignored",
+      "stmts": 3
     },
     {
       "file": "src/model.rs",
@@ -494,6 +522,13 @@
       "lines": 9,
       "name": "llvm_cov_sanitize_predicate_detects_nested_wrapper",
       "stmts": 4
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 382,
+      "lines": 9,
+      "name": "missing_diff_coverage_with_min_fails_closed",
+      "stmts": 7
     },
     {
       "file": "src/providers/mod.rs",
@@ -790,9 +825,9 @@
       "stmts": 0
     }
   ],
-  "line_rate": 0.935265,
-  "lines_covered": 1517,
-  "lines_total": 1622,
+  "line_rate": 0.939977,
+  "lines_covered": 1613,
+  "lines_total": 1716,
   "max_lines": 84,
   "version": "0.2.1",
   "violations": []
