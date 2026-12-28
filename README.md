@@ -5,7 +5,7 @@
 [![CI](https://github.com/kevincouton/rustmetrics/actions/workflows/rustmetrics.yml/badge.svg)](https://github.com/kevincouton/rustmetrics/actions/workflows/rustmetrics.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](https://github.com/kevincouton/rustmetrics)
 
-**One CI quality gate for Rust** — line and changed-line (diff) coverage, dead code, function size, and unused Cargo dependencies behind a single pass/fail command, with human, JSON, Markdown, self-contained HTML, and SARIF 2.1.0 reports.
+**One CI quality gate for Rust** — line and changed-line (diff) coverage, dead code, function size, and unused Cargo dependencies behind a single pass/fail command, with human, JSON, Markdown, self-contained HTML, SARIF 2.1.0, and compact `agent`/`llm` reports.
 
 It combines `cargo llvm-cov`, `rustc` dead-code checks, tree-sitter function metrics, and (optionally) `cargo-machete` into one threshold policy so a PR fails once with a consolidated Job Summary instead of across four separate CI scripts.
 
@@ -58,12 +58,14 @@ cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag v0
 rustmetrics [CRATE_ROOT] [OPTIONS]
 ```
 
+**Pure stdout contract:** without `-o`, the serialized report payload goes to **stdout** and progress lines, non-fatal warnings, annotations, and errors go to **stderr** — piping `rustmetrics --format json | jq .` or `$(rustmetrics --format agent)` always yields clean report bytes. With `-o FILE`, the report payload is written to `FILE`, confirmation/progress/errors go to **stderr**, and **stdout is completely empty**. Pass `-q` / `--quiet` to silence informational stderr progress and non-fatal warnings on a clean passing run (real `error:` and `remediation:` messages for config or tool failures still print). Use `--max-rows <N>` to cap repeated sections in `human`, `markdown`, and `html` with an explicit `showing X of Y` omission notice (`--max-findings` is the equivalent budget knob for `agent`/`llm`; `json`, `sarif`, and `junit` are never row-capped).
+
 Common flags:
 
 | Flag | Description |
 | --- | --- |
 | `CRATE_ROOT` | Path to analyze (default: `.`). |
-| `-f, --format <FORMAT>` | `human` (default), `json`, `markdown` (`md`), `html`, or `sarif`. Unknown values fail with an error. |
+| `-f, --format <FORMAT>` | `human` (default), `json`, `junit`, `markdown` (`md`), `html`, `sarif`, or `agent` (alias `llm`, case-insensitive). Unknown values fail with an error (exit `2` in `standard` mode). |
 | `-o, --output <FILE>` | Write report to a file instead of stdout. |
 | `-c, --config <FILE>` | Explicit TOML config path. |
 | `--diff-base <REF>` | Also compute line coverage on changed executable lines vs `<REF>` (see below). |
@@ -73,9 +75,19 @@ Common flags:
 | `--no-dead-code` | Skip the dead-code provider. |
 | `--no-function-size` | Skip the function-size provider. |
 | `--strict-config[=<BOOL>]` | Reject unknown TOML keys (default: `true`; `--strict-config=false` temporarily ignores them with a deprecation warning). |
+| `--partial-on-error` | Keep running other providers when one fails and emit partial results plus `errors[]` (default: off / fail-fast exit `3`). Enables `[runner].partial_on_error` (CLI flag wins over `partial_on_error = false` in file). |
+| `--annotate` | Also emit GitHub Actions workflow commands (`::error`, `::warning`, `::notice`) to **stderr only** after the report is written (stdout and `-o FILE` stay pure). Off by default. |
+| `--color <WHEN>` | Colorize `human` output: `auto` (default: TTY stdout and `NO_COLOR` unset or empty), `always`, or `never`. Machine formats (`json`, `sarif`, `junit`, `markdown`, `html`, `agent`/`llm`) and `-o FILE` never receive ANSI codes. |
 | `--check-config` | Load and validate config only (zero subprocesses), print the resolved source path, and exit. |
 | `--print-effective-config` | Print the fully resolved `Config` as canonical TOML (sorted keys) to stdout and exit. |
 | `--config-schema` | Print the JSON Schema for `rustmetrics.toml` to stdout and exit (for editor autocomplete). |
+| `--print-schema [TARGET]` | Print the JSON Schema for the report JSON output (bare `--print-schema` or `--print-schema report`) or for `rustmetrics.toml` (`--print-schema config`, identical to `--config-schema`) to stdout and exit `0`. Runs before config load and spawns zero subprocesses (no config read, `cargo`, or `git`). Invalid targets and conflicting flags exit `2` via clap. |
+| `--compact-json` | Minify `--format json` to a single compact JSON line instead of pretty JSON (default stays pretty for backward compatibility). Works to stdout and with `-o FILE`; does not change `agent` or other formats. |
+| `--strip-root` | Explicitly request crate-relative POSIX paths. Default `json` report path fields are already crate-relative and `crate_root` is always serialized as `"."`; the flag is accepted for explicitness and is idempotent with defaults. |
+| `--meta` | Add optional `meta` to `Report` (`rustmetrics_version`, compile-time `git_commit` if set at build time, and `truncated` — no wall-clock timestamps), deterministic and byte-identical across runs. |
+| `--timings` | Implies `--meta` and additionally records `meta.timings_ms` per stage. Timings are informational/environment-dependent and never used in gate decisions. |
+| `-q, --quiet` | Suppress informational stderr progress lines and non-fatal warnings. Real errors and remediation hints still go to stderr. |
+| `--max-rows <N>` | Cap repeated sections (dead code, functions, unused deps, lowest-coverage files) in `human`, `markdown`, and `html` only, appending an explicit `showing X of Y` omission notice. Default (flag omitted) keeps existing per-format defaults (e.g. Markdown 100 dead items / top 25 functions, full HTML lists). Never caps `json`, `sarif`, or `junit`. |
 | `--exit-code-mode <MODE>` | Exit-code taxonomy override: `standard` (default) or `legacy` (all non-zero run failures = `1`). Overrides `[exit_codes].mode`. |
 | `--verify-gates-against <REF>` | Compare effective gates against `<REF>`'s config via `git show` and fail (exit `1`) on gate loosening (`gate_loosened` violations). Overrides `governance.verify_against`. |
 | `--update-baseline` | **Mutating:** measure coverage, pin coverage baselines into the active config file, print a before → after summary to stdout, and exit `0`. |
@@ -85,21 +97,69 @@ Common flags:
 | `--version-json` | Print single-line JSON build metadata (`name`, `version`, `report_schema_version`, `rust_edition`, `target`, `features`) to stdout and exit `0`. |
 | `-V, --version` | Print `rustmetrics <version>` and exit `0` (also printed on clap `DisplayVersion`). |
 
+### Versioned JSON schema and deterministic output
+
+`--format json` always includes `"schema_version": 1` as its first key (matching `report_schema_version` in `--version-json`). Schema semver policy:
+
+- Additive optional fields (or fields with a serde default, omitted from JSON Schema `required`) keep `schema_version: 1` — consumers written for `1` must ignore unknown keys or tolerate additive fields.
+- Removing, renaming, or changing the type/meaning of an existing field bumps `schema_version`.
+
+`--print-schema` emits a Draft 2020-12 JSON Schema generated from `Report` via the existing `schemars` regular dependency (no new dependencies were added). Only `crate_root` is listed in `required`: every other field has a serde default so minimal JSON and older reports round-trip cleanly, and `diff_coverage`, `unused_deps`, `errors`, `file_coverage`, and `meta` are omitted from JSON when empty/`None`. `crate_root` is serialized as `"."` on the wire while the in-memory struct keeps the real `PathBuf` for crate-confined snippets.
+
+`meta.rustmetrics_version` comes from `env!("CARGO_PKG_VERSION")`. `meta.git_commit` is read only from the compile-time `RUSTMETRICS_GIT_COMMIT` environment variable (`option_env!`) — rustmetrics never spawns `git` to fill `meta`, so non-git directories and cross-checkouts never see host git state and `git_commit` is omitted when unset at build time. Without `--timings`, `meta` contains no timings or timestamps and repeated runs from different parent directories (and `-o` files) are byte-identical. `meta.truncated` reports whether the rendered format omitted items: `--max-rows` / section caps for `human`/`markdown`/`html`, `--max-findings` / `--top-functions` budgets for `agent`/`llm`, and always `false` for `json`/`sarif`/`junit` (which are never row-capped). `meta.timings_ms` is populated in fixed field order (`coverage`, `dead_code`, `function_size`, `unused_deps`, `diff_coverage`) only with `--timings` and is strictly informational — thresholds, violations, and exit codes never read timings.
+
 ## Exit codes
 
-In the default `standard` mode (`v0.3.0` and later), rustmetrics uses distinct exit codes so humans and LLM agents can tell code failures apart from config or environment failures. Errors and remediation hints go to **stderr**, never stdout.
+In the default `standard` mode (`v0.3.0` and later), rustmetrics uses distinct exit codes so humans and LLM agents can tell code failures apart from config or environment failures. Config/CLI/tool-fatal errors and their remediation hints go to **stderr** (with nothing on stdout); reports for exit `0` and `1` go to **stdout** (or `--output <FILE>`).
 
 | Exit code | Meaning | Agent next action |
 | --- | --- | --- |
 | `0` | All enabled thresholds passed | Stop; report success. |
-| `1` | Threshold violation(s) only — report was produced | Read report, edit source/tests, re-run. Never edit thresholds. |
-| `2` | CLI argument or TOML config error | Inspect error on stderr (or `--format agent` stderr block once #40 lands), fix invocation/config only after asking human if policy changes. |
+| `1` | Threshold violation(s) only — report was produced (stdout or `-o` is non-empty and structured) | Read report, edit source/tests, re-run. Never edit thresholds. |
+| `2` | CLI argument, unsupported `--format`, or TOML config error | Inspect error on stderr, fix invocation/config only after asking human if policy changes. |
 | `3` | Provider / external tool failure or missing tool (e.g. `cargo-machete` absent, `cargo llvm-cov` missing, `git diff` bad ref) | Follow the structured remediation hint (install tool or enable explicit skip flag) — do not edit project source. |
 | `4` | Timeout exceeded (`timeout_secs` from provider timeout issue) | Re-run with higher timeout or fewer jobs, or report infra bottleneck. |
 
 Clap's own argument parser rejects unknown flags and invalid `--exit-code-mode` values with exit code `2` before config loads. Unsupported `--format` values (for example `--format xml`) are validated in code and also exit `2` in standard mode. Config errors include TOML syntax errors, unknown or misplaced keys, invalid threshold ranges (`*_coverage` outside `0.0..=1.0`), `min_branch_coverage` with `branch = false`, and `diff_base` set while `providers.coverage.enabled = false`. Tool failures (`3`) include missing or non-zero provider binaries, failing `cargo check` / `cargo llvm-cov`, and `git diff` against a nonexistent ref. Fail-closed gates from #27 (for example `min_branch_coverage` set when `branch_rate` is `None`/`n/a`) are threshold violations and exit `1`, because the report was produced.
 
-Precedence rule (also used with `--partial-on-error` when added in Wave B): if any configured threshold failed → exit `1`; otherwise if any provider failed (leaving a configured gate unevaluated) → exit `3` (or `4` for timeout). Rustmetrics never returns `0` when a configured gate could not be evaluated.
+Precedence rule for provider failures: if any configured threshold failed (including fail-closed gates on metrics that **were** measured, such as `branch_rate: None`) → exit `1`; otherwise if any provider failed (leaving a configured gate unevaluated) → exit `3` (or `4` for timeout). Rustmetrics never returns `0` when a configured gate could not be evaluated, unless the loud opt-in `partial_on_error_fail_open = true` is explicitly configured (see below).
+
+### Partial results on provider failure (`--partial-on-error`)
+
+By default (`partial_on_error = false`), rustmetrics is **fail-fast**: the first failing provider (or failing diff-coverage `git` / `cargo llvm-cov` command) aborts the run with exit `3` and actionable `remediation:` text on stderr, with no report emitted.
+
+With `--partial-on-error` (or `[runner] partial_on_error = true` in TOML), a failing provider does not block the remaining providers. Rustmetrics:
+
+- records a structured `ProviderErrorInfo` object in `Report.errors` (JSON key `errors`, omitted entirely from JSON when empty), with fields `provider` (`coverage`, `dead_code`, `function_size`, `unused_deps`), `kind`, `tool`, `message`, `remediation`, and `affected_thresholds`;
+- `kind` vocabulary: `"tool_not_found"` (binary missing on PATH / nonexistent command), `"execution_failed"` (non-zero exit / spawn error / diff git failure), `"parse_failed"` (unparseable tool output), and `"timeout"` (reserved for provider timeouts; exits `4`). `CommandExit` messages include the **last 20 lines of stderr** bounded to **≤ 2000 characters** so huge compiler logs never flood LLM context;
+- `affected_thresholds` lists **only the thresholds configured in `[thresholds]`** that depend on the failed provider (for example `max_unused_deps` for a failed `unused_deps` run, or `min_line_coverage` / `min_branch_coverage` / `min_function_coverage` for a failed `coverage` run). Diff-coverage collection failures list `min_diff_coverage`;
+- **never evaluates affected gates on missing/empty data**: an affected gate is left *unevaluated* (listed under `errors[].affected_thresholds`), not counted as passing and not emitted as a fake measured violation. Unaffected providers' thresholds — including `None` fail-closed checks like `min_branch_coverage` when branch data was not reported by a succeeded coverage run — still evaluate normally;
+- surfaces the errors section prominently in `human`, `markdown`, `html`, and as `ruleId: "provider_error"` (`level: "error"`) results in `sarif` (declared in `driver.rules`); Markdown/HTML also show `n/a` / `unevaluated` instead of `0` or `skipped` for failed provider metrics, and `branch_rate: None` still renders as `n/a`;
+- prints plain `provider error (<name>): ...` lines plus remediation and unevaluated thresholds to **stderr only** — **stdout stays pure and parses cleanly** as JSON / SARIF / Markdown / HTML (`-o FILE` writes the partial report to `FILE` with stdout empty), then exits according to the exact precedence table below.
+
+Exact exit-code precedence in partial mode (standard mode; `--exit-code-mode legacy` then maps any non-zero result to `1`):
+
+| Priority | Condition | Exit code |
+| --- | --- | --- |
+| 1 | Config / CLI error (bad TOML, unknown `[runner]` key, invalid `--format`) — checked **before** providers run; `--partial-on-error` never swallows config errors | `2` |
+| 2 | No config error; partial run produced ≥1 measured threshold violation (including fail-closed `None` metric gates on succeeded providers), even if a provider also failed | `1` |
+| 3 | No threshold violation; at least one provider/diff failure is a timeout (`kind == "timeout"`) | `4` (never swallowed by fail-open) |
+| 4 | No threshold violation and no timeout; ≥1 provider failed — **default** (`partial_on_error_fail_open = false`) | `3` (never silently `0`) |
+| 5 | Same as 4, but explicit `[runner] partial_on_error_fail_open = true` opt-in | `0` **with a loud `WARNING` on stderr** naming the unevaluated gates (never default) |
+| — | Partial run with `errors` empty and no violations | `0` |
+
+`[runner]` is a TOML **table**, so place it alongside `[thresholds]` / `[providers]` — never put bare `partial_on_error = true` at top level *after* a `[table]` header (TOML would attach it to that preceding table, where strict validation rejects it). Precedence is CLI > file > default `false`: passing `--partial-on-error` forces partial mode on even when the config file leaves `partial_on_error = false`, and `[runner] partial_on_error = true` enables partial mode without a CLI flag.
+
+```toml
+# Example partial-on-error configuration (note: [runner] is a table header):
+[runner]
+partial_on_error = true
+# Loud opt-in ONLY — exits 0 on non-timeout tool failure with no violations even
+# though listed gates were left unevaluated. Defaults to false; keep it false in CI.
+partial_on_error_fail_open = false
+```
+
+**Composition with `action.yml`:** with `--partial-on-error` configured (via TOML or args), a partial run with unevaluated gates and no measured violation exits `3` (or `4` on timeout). In the composite action this **fails the job by default** (`continue-on-tool-error: "false"`), which is the safe fail-closed behavior. `fail-on-violation: "false"` swallows **only** exit `1` (measured violations); `continue-on-tool-error: "true"` explicitly tolerates `2`/`3`/`4` and must only be set deliberately. Setting `partial_on_error_fail_open = true` is the only way a failed-gate partial run exits `0`.
 
 ```bash
 rustmetrics . --format agent --output report.llm.md
@@ -113,7 +173,82 @@ case "$rc" in
 esac
 ```
 
-Note: `--format agent` is implemented in issue #40 and is not supported in this build — running the snippet verbatim today exits `2` (unsupported format). It works as written once #40 lands; today use `rustmetrics . --format markdown --output report.llm.md` (or `--format json`) with the exact same `case "$rc"` block.
+### LLM / AI agent loop (`--format agent`, alias `llm`)
+
+`--format agent` (alias `llm`, case-insensitive, identical output) renders a deterministic, token-budgeted plain-text/Markdown report designed to be pasted straight into an LLM context window:
+
+```bash
+# Print compact agent report to stdout (exit 0 on pass, exit 1 on threshold violations)
+rustmetrics . --format agent
+
+# Alias — byte-for-byte identical output
+rustmetrics . --format llm
+
+# Save to a file instead of stdout
+rustmetrics . --format agent --output report.llm.md
+
+# Include bounded source snippets around findings (OFF by default)
+rustmetrics . --format agent --include-snippets
+```
+
+Report layout:
+
+1. **Title line**: `# RUSTMETRICS RESULT: PASS (exit 0 = all gates passed)` or `# RUSTMETRICS RESULT: FAIL (exit 1 = threshold violations only)` (or a tool/provider error title when `report.errors` is non-empty).
+2. **`## ENVIRONMENT / TOOL ERRORS (fix before code)`**: emitted whenever `report.errors` is non-empty, before any code findings — lists `provider` / `kind` / `tool`, message, remediation hint, install commands (`cargo install --locked cargo-llvm-cov ...`, `cargo-machete`), and affected thresholds, telling the agent to fix the toolchain instead of editing source. (Populating `report.errors` from non-fatal provider failures with `--partial-on-error` is tracked separately in Wave B #42; today fatal tool errors exit `3`/`4` with remediation on stderr.)
+3. **Summary**: scope (`Scope: .`, never absolute machine paths), line / branch (`n/a` when unmeasured) / diff coverage with covered/total counts, function-size, dead-code, and unused-dependency totals.
+4. **`## Violations to fix (N group(s); fix code/tests, NEVER edit rustmetrics.toml thresholds)`**: ONE numbered entry per violation group (`1. [tag] ...`, `2. [tag] ...`, numbered `1..=N` so the header group count and numbering always agree; `group` singular vs `groups` plural). The numbered line carries the group summary (`actual`/`limit`/count or function size limit summary), followed by ONE capped sub-bullet list per group (never duplicating items as both numbered lines and bullets): offending files with compact uncovered line ranges (`112-113, 118-120`), dead-code items, violating functions (`file:line_start name -> N lines`), unused dependencies, or extra policy violations. `diff_coverage` groups never show whole-crate ranges as diff lines and always carry their own dedicated `Fix:` remediation. Every truncated list prints an explicit `... and N more ...` notice naming the flag or cap that actually bound that list (e.g. `--top-functions` vs `--max-findings` vs default 15-file cap). A `Fix:` remediation line is emitted for every group (even when a list cap is 0) unless `--no-remediation` is set. When uncovered files exist and were not already listed inside the `coverage` group, a separate `## Top uncovered files (compact line ranges)` section is emitted once (even on PASS). Title line never says `exit 1 = threshold violations only` when `report.errors` is non-empty: it mentions tool/provider errors alone or alongside threshold violations.
+5. **Optional `## Snippets (opt-in, ±3 lines, crate-local only)`**: only with `--include-snippets`; at most 5 rendered items, ±3 context lines, ≤160 chars per line, restricted to files inside `CRATE_ROOT` (raw relative paths used for lookup; absolute outside-crate and `..` paths rejected). Locations are seeded from top `file_coverage` uncovered lines (first 2 per top file) as well as dead-code, selected functions, and file/line violations, so pure coverage failures also produce snippets.
+6. **`## Re-verify loop`**: exact command to run next (`2. Run: <cmd>`) and the anti-gaming rule. Custom `--rerun-command="<cmd>"` is printed verbatim; bare `--rerun-command` (or default) auto-derives `rustmetrics <CRATE_ROOT> --format agent` (uses the actual positional `CRATE_ROOT` argument — `.` only when it is `.` — and shell-quotes paths/refs with spaces or quotes) plus `--config`, `--diff-base` (CLI `--diff-base` takes precedence over TOML `diff_base`, matching `Runner`; appended from `report.diff_coverage.base_ref` only when not already present in the command), `--unused-deps`, and `--exit-code-mode` when set. The footer always includes the verbatim anti-gaming line:
+   `Never to make this pass: lowering thresholds in rustmetrics.toml, adding #[allow(dead_code)], deleting tests, or marking tested code #[ignore].`
+
+**Determinism:** the agent output contains no timestamps, random IDs, or absolute crate machine paths — running the same command twice on an unchanged tree produces byte-identical output (only coverage/provider results themselves vary if tests are flaky).
+
+Companion flags for `agent` (and formatting budgets):
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `--max-findings <N>` | `25` | Caps group sub-lists (`dead_code`, `unused_deps`, policy bullets) and, unless `--top-functions` is set, the function sub-list. When explicitly passed on the CLI it also governs the uncovered-files list cap (otherwise the default `top_offending_files = 15` cap applies, further bounded by `max_findings`). |
+| `--top-functions <N>` | `--max-findings` | Maximum functions listed in the `function_size` sub-list; when explicitly set it governs on its own without being clamped to `--max-findings` (even `0` still keeps the group `Fix:` line). |
+| `--include-nonviolating` | off | Also append largest passing functions after violating functions, still subject to the same function sub-list cap (`--top-functions` if set, else `--max-findings`). |
+| `--with-remediation` / `--no-remediation` | remediation on | Include/omit `Fix:` remediation lines (mutually exclusive; `--no-remediation` saves tokens). |
+| `--rerun-command[=<CMD>]` | auto-derived | Requires `=` for a value (`require_equals`): use `--rerun-command="<cmd>"` to override verbatim, or bare `--rerun-command` to auto-derive. A space-separated value (`--rerun-command foo`) is never swallowed as the command — `foo` is treated as the positional crate root. |
+| `--include-snippets` | off | Include bounded snippets (±3 lines, ≤5 rendered blocks, inside `CRATE_ROOT` only), seeded from uncovered lines too. |
+| `--per-file-coverage` | on for `agent`/`llm`, off otherwise | Populate `report.file_coverage` from the single `llvm-cov` JSON run. |
+| `--uncovered-lines` | on for `agent`/`llm`, off otherwise | Include `uncovered_lines` arrays (auto-enables per-file coverage). |
+| `--file-filter <GLOB>` | none | Filter `report.file_coverage` display/report entries only (supports `**`); never narrows the coverage gate. |
+
+CI usage (call the CLI directly so you control the format; the composite action writes a Markdown Job Summary). The `run:` block is safe under GitHub Actions' default `bash -eo pipefail` shell — `|| rc=$?` prevents `-e` from aborting before the report is copied to `$GITHUB_STEP_SUMMARY`, and the step still exits with `rustmetrics`'s exit code:
+
+```yaml
+- name: Agent quality report
+  run: |
+    rc=0
+    rustmetrics . --format agent --output report.llm.md || rc=$?
+    if [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ]; then
+      cat report.llm.md >> "$GITHUB_STEP_SUMMARY"
+    fi
+    exit "$rc"
+```
+
+### Per-file coverage and lowest-coverage sections (#50)
+
+- Per-file rows live in `report.file_coverage` as `FileCoverage { file, lines_covered, lines_total, line_rate, uncovered_lines }`. `file` is a sorted, repo-relative POSIX path (files outside `CRATE_ROOT` are skipped); `uncovered_lines` is sorted, deduplicated 0-hit lines (omitted from serialized JSON when empty).
+- **How `uncovered_lines` is computed (exact LLVM file-level line table):** `uncovered_lines` comes from a pure-Rust in-process port of LLVM's `LineCoverageIterator` + `LineCoverageStats` (the exact algorithm `llvm-cov export` / `report --lcov` uses for LCOV `DA:` records) over the `segments` arrays from the **single** `cargo llvm-cov --json` pass — no second test execution and no extra subprocess. It expands multi-line regions across interior lines with no segments, carries wrapped region counts forward, respects `has_count` / `is_gap_region` / skipped-region starts, and treats a line as covered when its line count is non-zero even if a sub-expression on that line (e.g. an uncalled `unwrap_or_else` closure) has count 0. Consequently `uncovered_lines` matches LCOV `DA:line,0` ground truth (0 lines with `DA>0` listed, all `DA==0` lines included).
+- **Why `uncovered_lines.len()` can differ from `lines_total - lines_covered`:** per-file `lines_total`/`lines_covered`/`line_rate` (and whole-crate gate totals) still come from llvm-cov's `summary.lines` object. LLVM's `summary.lines` sums per-function line counts, which double-counts lines shared by multiple function records and counts zero-count *sub-expressions* on lines whose whole-line count is > 0 — so `summary.lines.count - summary.lines.covered` can exceed the number of 0-hit whole-file lines (and on lines-only files rarely be lower for skipped/non-code accounting). When `lines_covered < lines_total` but no whole-line uncovered ranges exist (`uncovered_lines` empty), `markdown`, `html`, `human`, and `agent` show an explicit `ranges unavailable` label instead of `—`.
+- **`json` default is unchanged:** `file_coverage` is omitted unless `--per-file-coverage` or `--uncovered-lines` (or config `per_file`/`uncovered_lines`) is enabled, or `--format agent`/`llm` is used. Per-file mode runs **one** `cargo llvm-cov --json` invocation (drops `--summary-only`) and computes the whole-crate summary from the same `totals` object — verified equal to `--summary-only` `line_rate`/`lines_covered`/`lines_total`.
+- `--file-filter <GLOB>` filters only the reported `file_coverage` list — `coverage` totals and `min_line_coverage` gating are untouched. `uncovered_lines` compact ranges render via `format_line_ranges` (e.g. `112-113, 118-120`).
+- Markdown (`markdown`/`md`) and HTML (`html`) reports render a `Lowest coverage files (bottom 10 by line coverage, min N executable lines)` table (files with `lines_total < min_lines_for_lowest` are excluded so tiny 1-line modules don't dominate). `human` prints `Branch coverage: n/a` when branch is unmeasured and a `File coverage (lowest 25)` list filtered by the same configured `min_lines_for_lowest` (via `render_with_min_lines` from `lib.rs`).
+
+Configure in `rustmetrics.toml` (note `enabled = true` is required if `[providers.coverage]` is written explicitly as a table):
+
+```toml
+[providers.coverage]
+enabled = true
+branch = true
+per_file = true
+uncovered_lines = false
+min_lines_for_lowest = 10
+```
 
 ### Legacy exit-code mode (`legacy`)
 
@@ -324,6 +459,45 @@ steps:
 
 With a `rustmetrics.toml` that sets `min_diff_coverage = 0.80` and `max_unused_deps = 0` (and `[providers.unused_deps] enabled = true`), this gate runs automatically on every PR.
 
+### JUnit XML (`--format junit`) and inline annotations (`--annotate`)
+
+`--format junit` emits deterministic JUnit XML (`<testsuites name="rustmetrics">` wrapping a single `<testsuite name="rustmetrics">`, `time="0"`, no timestamps) compatible with GitLab CI `artifacts:reports:junit` and other JUnit readers:
+
+- `<failure message="..." type="...">` for each measured threshold violation (`failures` equals the number of `threshold_violations`), and `<error message="..." type="...">` for each provider error in `errors[]` (`errors` equals `errors.len()`);
+- passing `<testcase>` pseudo-cases (`coverage_gate`, `function_size_gate`, `dead_code_gate`, `unused_deps_gate`, `diff_coverage_gate`) **only for gate groups that are actually configured (threshold set + provider enabled) and measured passing** — groups with measured violations emit their individual `<failure>` testcases instead of a group pseudo-case;
+- `<skipped/>` pseudo-cases for groups that cannot truthfully report a pass: `<skipped message="gate not configured or provider disabled"/>` for unconfigured/unset or disabled gates (e.g. `diff_coverage_gate` when `min_diff_coverage` is unset), and `<skipped message="unevaluated due to provider failure"/>` for gate groups left unevaluated by a failed provider (`--partial-on-error`); the `tests`/`failures`/`errors`/`skipped` attributes always equal the actual `<testcase>` / child element counts;
+- all five XML entities are escaped, XML-1.0-invalid characters (including ANSI `ESC`) are replaced with a space, and line breaks in attributes use character references.
+
+GitLab CI example (use `when: always` so partial/failing reports still upload):
+
+```yaml
+rustmetrics:
+  stage: test
+  script:
+    - rustmetrics . --format junit --output rustmetrics-junit.xml
+  artifacts:
+    when: always
+    reports:
+      junit: rustmetrics-junit.xml
+```
+
+On **free-plan private repositories without GitHub Advanced Security / Code Scanning**, SARIF upload is unavailable, so pass `--annotate` to surface findings as inline workflow commands in the job log and on the PR diff:
+
+```bash
+rustmetrics . --format markdown --annotate --output summary.md >> "$GITHUB_STEP_SUMMARY"
+```
+
+- Annotations are written to **stderr only** after the report payload is written, so `--output` files, `$GITHUB_STEP_SUMMARY` appends, and stdout JSON/SARIF/JUnit stay byte-for-byte pure. Exit codes are unchanged (including exit `3` on partial runs with `--partial-on-error`, which still annotates provider errors).
+- Escaping follows GitHub workflow-command rules: in message data `%` → `%25`, `\r` → `%0D`, `\n` → `%0A`; in property values (`file=`, `title=`) additionally `,` → `%2C` and `:` → `%3A`.
+- Levels: `::error` for threshold violations and provider errors, `::warning` for informational `dead_code` / `unused_deps` items, and `file=...,line=...` properties when the finding has a source location (violations without a file use `title=rustmetrics::<threshold>`).
+- Output is capped at **10 annotations**; when more findings exist, one trailing `::notice::…and N more findings; see Job Summary / report.html` line reports how many were omitted.
+
+> Composite `action.yml` wiring: an `annotate` input on the composite action is intentionally deferred to **#51 / B2b-2** and is **not** wired on this branch. B2b-2 should pass `--annotate` in the `run-metrics` `ARGS` array (recommended default `"true"`) — because annotations go to stderr, the Markdown `$GITHUB_STEP_SUMMARY` written via `--format markdown --output` is unaffected.
+
+### SARIF for GitHub Code Scanning (`--format sarif`)
+
+SARIF 2.1.0 output includes stable `partialFingerprints["rustmetrics/v1"]` (16-hex FNV-1a 64-bit) so GitHub Code Scanning deduplicates alerts across line shifts: code findings hash `ruleId` + relative POSIX `artifactLocation.uri` + function name (excluding line numbers), while `provider_error` results hash `provider_error` + provider + kind + tool + message. When a violation has no matching function entry, the symbol fallback uses a leading config-key prefix from `detail` (for `gate_loosened` like `min_line_coverage: base 0.8 -> current 0.5`, keeping distinct loosened gates in the same `rustmetrics.toml` distinct and line-shift stable), then `line-<line>` for other located findings, then a hash of normalized `detail` for file-wide findings. Every result carries a `locations` region (`startLine >= 1`, `startColumn >= 1`), falling back to `Cargo.toml` line 1 for project-wide violations and provider errors. Threshold/informational severities are `error` for threshold violations and `provider_error`, and `warning` for informational `dead_code` / `unused_deps`. Every rule in `tool.driver.rules` (including dynamically inserted unknown rules such as `gate_loosened`) has a `helpUri` of `https://kevincouton.github.io/rustmetrics/#rules` (the Rules reference table on GitHub Pages has matching `#rule-<id>` anchors). In JSON output, function-size `threshold_violations` now also carry `file` and `line`.
+
 ### CI on `kevincouton/rustmetrics` itself
 
 This repository uses both:
@@ -336,7 +510,7 @@ This repository uses both:
 - Runs `cargo check --workspace --all-targets --message-format=json` with `rustflags` (`-W dead_code` by default) and deduplicates warnings by `(file, line, column, name)`.
 - Uses an isolated target directory `target/rustmetrics-dead-code` so changing `RUSTFLAGS` never invalidates your normal `cargo build` / `cargo test` cache.
 - Strips inherited `cargo llvm-cov` wrapper variables (`RUSTC_WRAPPER`, `CARGO_LLVM_COV`, `LLVM_PROFILE_FILE`, etc.) when nested inside an outer coverage run — both for dead-code `cargo check`, `cargo-machete`, and diff-coverage `cargo llvm-cov` invocations. Without this, spawning cargo inside an llvm-cov test run can recursively re-invoke the wrapper.
-- Uses `cargo llvm-cov --json --summary-only --branch` for whole-crate coverage (when `coverage.branch` is true, the default) so reports stay small while branch counters are measured.
+- Uses `cargo llvm-cov --json --summary-only --branch` for whole-crate coverage (when `coverage.branch` is true, the default) so reports stay small while branch counters are measured. When per-file coverage is enabled (`agent`/`llm` default, `--per-file-coverage`, `--uncovered-lines`, or `per_file`/`uncovered_lines` in TOML), rustmetrics drops `--summary-only` and makes a single full `cargo llvm-cov --json` call to get both the summary and `file_coverage`.
 
 ## Honest limitations
 

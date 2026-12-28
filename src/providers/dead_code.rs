@@ -7,11 +7,20 @@ use std::process::Command;
 
 pub struct DeadCodeProvider {
     rustflags: String,
+    quiet: bool,
 }
 
 impl DeadCodeProvider {
     pub fn new(rustflags: String) -> Self {
-        Self { rustflags }
+        Self {
+            rustflags,
+            quiet: false,
+        }
+    }
+
+    pub fn with_quiet(mut self, quiet: bool) -> Self {
+        self.quiet = quiet;
+        self
     }
 
     pub fn parse_messages(&self, jsonl: &str, crate_root: PathBuf) -> Vec<DeadCodeItem> {
@@ -175,9 +184,17 @@ impl MetricProvider for DeadCodeProvider {
         .env("RUSTFLAGS", self.rustflags_env())
         .env("CARGO_TARGET_DIR", dead_code_target_dir(crate_root));
         crate::providers::sanitize_nested_coverage_env(&mut cmd);
-        let output = cmd.output().map_err(|e| MetricError::CommandFailed {
-            command: "cargo check".to_string(),
-            source: e,
+        let output = cmd.output().map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                MetricError::ToolNotFound {
+                    tool: "cargo".to_string(),
+                }
+            } else {
+                MetricError::CommandFailed {
+                    command: "cargo check".to_string(),
+                    source: e,
+                }
+            }
         })?;
 
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -192,7 +209,9 @@ impl MetricProvider for DeadCodeProvider {
             });
         }
 
-        eprintln!("dead_code: found {} dead-code item(s)", items.len());
+        if !self.quiet {
+            eprintln!("dead_code: found {} dead-code item(s)", items.len());
+        }
         Ok(ProviderOutput::DeadCode(items))
     }
 }

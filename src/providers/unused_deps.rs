@@ -6,11 +6,20 @@ use std::process::Command;
 
 pub struct UnusedDepsProvider {
     command: String,
+    quiet: bool,
 }
 
 impl UnusedDepsProvider {
     pub fn new(command: String) -> Self {
-        Self { command }
+        Self {
+            command,
+            quiet: false,
+        }
+    }
+
+    pub fn with_quiet(mut self, quiet: bool) -> Self {
+        self.quiet = quiet;
+        self
     }
 
     pub fn parse_json(&self, text: &str) -> Result<Vec<UnusedDependency>, MetricError> {
@@ -76,9 +85,17 @@ impl MetricProvider for UnusedDepsProvider {
 
         let stdout = String::from_utf8_lossy(&output.stdout);
         // cargo-machete exits with 1 when unused deps are found and prints JSON.
-        if let Ok(items) = self.parse_json(&stdout) {
-            eprintln!("unused_deps: found {} unused dependency(ies)", items.len());
-            return Ok(ProviderOutput::UnusedDeps(items));
+        match self.parse_json(&stdout) {
+            Ok(items) => {
+                if !self.quiet {
+                    eprintln!("unused_deps: found {} unused dependency(ies)", items.len());
+                }
+                return Ok(ProviderOutput::UnusedDeps(items));
+            }
+            Err(parse_err) if output.status.success() => {
+                return Err(parse_err);
+            }
+            Err(_) => {}
         }
 
         Err(MetricError::CommandExit {

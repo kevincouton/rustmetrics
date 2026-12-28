@@ -1,117 +1,325 @@
 {
   "crate_root": ".",
   "coverage": {
-    "line_rate": 0.9399766899766899,
-    "branch_rate": 0.0,
-    "function_rate": 0.9146341463414636,
-    "lines_covered": 1613,
-    "lines_total": 1716
+    "line_rate": 0.9520069808027923,
+    "branch_rate": null,
+    "function_rate": 0.9487179487179486,
+    "lines_covered": 2182,
+    "lines_total": 2292
   },
   "dead_code": [],
   "function_sizes": [
     {
+      "file": "build.rs",
+      "name": "main",
+      "line_start": 1,
+      "line_end": 6,
+      "line_count": 6,
+      "statement_count": 4
+    },
+    {
       "file": "src/cli.rs",
       "name": "crate_root",
-      "line_start": 53,
-      "line_end": 55,
+      "line_start": 81,
+      "line_end": 83,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/config/strict.rs",
+      "name": "keys_for_table",
+      "line_start": 40,
+      "line_end": 52,
+      "line_count": 13,
+      "statement_count": 2
+    },
+    {
+      "file": "src/config/strict.rs",
+      "name": "check_tables",
+      "line_start": 54,
+      "line_end": 71,
+      "line_count": 18,
+      "statement_count": 15
+    },
+    {
+      "file": "src/config/strict.rs",
+      "name": "table_at_path",
+      "line_start": 73,
+      "line_end": 82,
+      "line_count": 10,
+      "statement_count": 8
+    },
+    {
+      "file": "src/config/strict.rs",
+      "name": "check_misplaced_top_level",
+      "line_start": 84,
+      "line_end": 98,
+      "line_count": 15,
+      "statement_count": 12
+    },
+    {
+      "file": "src/config/strict.rs",
+      "name": "check_unknown_keys",
+      "line_start": 100,
+      "line_end": 116,
+      "line_count": 17,
+      "statement_count": 9
+    },
+    {
+      "file": "src/config/strict.rs",
+      "name": "suggestion_suffix",
+      "line_start": 118,
+      "line_end": 124,
+      "line_count": 7,
+      "statement_count": 2
+    },
+    {
+      "file": "src/config/strict.rs",
+      "name": "closest_key",
+      "line_start": 126,
+      "line_end": 134,
+      "line_count": 9,
+      "statement_count": 1
+    },
+    {
+      "file": "src/config/strict.rs",
+      "name": "levenshtein",
+      "line_start": 136,
+      "line_end": 149,
+      "line_count": 14,
+      "statement_count": 11
+    },
+    {
+      "file": "src/config/strict.rs",
+      "name": "levenshtein_counts_insertions_and_transpositions",
+      "line_start": 156,
+      "line_end": 160,
+      "line_count": 5,
+      "statement_count": 3
+    },
+    {
+      "file": "src/config/strict.rs",
+      "name": "closest_key_suggests_nearby_keys_only",
+      "line_start": 163,
+      "line_end": 169,
+      "line_count": 7,
+      "statement_count": 2
+    },
+    {
+      "file": "src/config/strict.rs",
+      "name": "schema_property_keys",
+      "line_start": 171,
+      "line_end": 194,
+      "line_count": 24,
+      "statement_count": 8
+    },
+    {
+      "file": "src/config/strict.rs",
+      "name": "strict_allowlists_exactly_match_schemars_properties",
+      "line_start": 197,
+      "line_end": 237,
+      "line_count": 41,
+      "statement_count": 6
+    },
+    {
+      "file": "src/config.rs",
+      "name": "is_config_error",
+      "line_start": 13,
+      "line_end": 15,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "default_coverage_command",
-      "line_start": 43,
-      "line_end": 45,
+      "line_start": 84,
+      "line_end": 86,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/config.rs",
+      "name": "default_branch",
+      "line_start": 88,
+      "line_end": 90,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/config.rs",
+      "name": "default_strict_config",
+      "line_start": 92,
+      "line_end": 94,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "default_dead_code_rustflags",
-      "line_start": 47,
-      "line_end": 49,
+      "line_start": 96,
+      "line_end": 98,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "default_coverage",
-      "line_start": 51,
-      "line_end": 56,
-      "line_count": 6,
+      "line_start": 100,
+      "line_end": 106,
+      "line_count": 7,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "default_dead_code",
-      "line_start": 58,
-      "line_end": 63,
+      "line_start": 108,
+      "line_end": 113,
       "line_count": 6,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "default_machete_command",
-      "line_start": 65,
-      "line_end": 67,
+      "line_start": 115,
+      "line_end": 117,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "default_unused_deps",
-      "line_start": 69,
-      "line_end": 74,
+      "line_start": 119,
+      "line_end": 124,
       "line_count": 6,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "default_function_size",
-      "line_start": 76,
-      "line_end": 78,
+      "line_start": 126,
+      "line_end": 128,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "default",
-      "line_start": 81,
-      "line_end": 88,
+      "line_start": 131,
+      "line_end": 138,
       "line_count": 8,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "default",
-      "line_start": 105,
-      "line_end": 116,
+      "line_start": 156,
+      "line_end": 167,
       "line_count": 12,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
+      "name": "default",
+      "line_start": 184,
+      "line_end": 192,
+      "line_count": 9,
+      "statement_count": 0
+    },
+    {
+      "file": "src/config.rs",
       "name": "load",
-      "line_start": 130,
-      "line_end": 132,
+      "line_start": 202,
+      "line_end": 204,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "load_for_root",
-      "line_start": 134,
-      "line_end": 152,
-      "line_count": 19,
-      "statement_count": 11
+      "line_start": 206,
+      "line_end": 208,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/config.rs",
+      "name": "load_for_root_with_strict",
+      "line_start": 210,
+      "line_end": 239,
+      "line_count": 30,
+      "statement_count": 10
+    },
+    {
+      "file": "src/config.rs",
+      "name": "from_toml_str",
+      "line_start": 241,
+      "line_end": 243,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/config.rs",
+      "name": "from_toml_str_with_strict",
+      "line_start": 245,
+      "line_end": 247,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/config.rs",
+      "name": "validate",
+      "line_start": 249,
+      "line_end": 278,
+      "line_count": 30,
+      "statement_count": 16
+    },
+    {
+      "file": "src/config.rs",
+      "name": "to_canonical_toml",
+      "line_start": 280,
+      "line_end": 283,
+      "line_count": 4,
+      "statement_count": 1
     },
     {
       "file": "src/config.rs",
       "name": "from_file",
-      "line_start": 154,
-      "line_end": 159,
-      "line_count": 6,
-      "statement_count": 1
+      "line_start": 285,
+      "line_end": 298,
+      "line_count": 14,
+      "statement_count": 3
+    },
+    {
+      "file": "src/config.rs",
+      "name": "parse_str",
+      "line_start": 301,
+      "line_end": 331,
+      "line_count": 31,
+      "statement_count": 12
+    },
+    {
+      "file": "src/config.rs",
+      "name": "default_config_candidates",
+      "line_start": 333,
+      "line_end": 340,
+      "line_count": 8,
+      "statement_count": 0
+    },
+    {
+      "file": "src/config.rs",
+      "name": "preparse_exit_code_mode",
+      "line_start": 345,
+      "line_end": 362,
+      "line_count": 18,
+      "statement_count": 6
+    },
+    {
+      "file": "src/config.rs",
+      "name": "config_schema_json",
+      "line_start": 364,
+      "line_end": 366,
+      "line_count": 3,
+      "statement_count": 0
     },
     {
       "file": "src/diff.rs",
@@ -178,116 +386,300 @@
       "statement_count": 21
     },
     {
-      "file": "src/lib.rs",
-      "name": "run",
-      "line_start": 24,
-      "line_end": 51,
-      "line_count": 28,
-      "statement_count": 15
-    },
-    {
-      "file": "src/main.rs",
-      "name": "main",
-      "line_start": 4,
-      "line_end": 10,
+      "file": "src/errors.rs",
+      "name": "base_exit_code",
+      "line_start": 16,
+      "line_end": 22,
       "line_count": 7,
-      "statement_count": 3
+      "statement_count": 2
     },
     {
-      "file": "src/model.rs",
+      "file": "src/errors.rs",
+      "name": "apply_exit_mode",
+      "line_start": 27,
+      "line_end": 35,
+      "line_count": 9,
+      "statement_count": 6
+    },
+    {
+      "file": "src/errors.rs",
       "name": "new",
-      "line_start": 77,
-      "line_end": 87,
-      "line_count": 11,
+      "line_start": 50,
+      "line_end": 57,
+      "line_count": 8,
       "statement_count": 0
     },
     {
-      "file": "src/model.rs",
-      "name": "severity_serializes_to_lowercase",
-      "line_start": 95,
-      "line_end": 105,
-      "line_count": 11,
-      "statement_count": 3
-    },
-    {
-      "file": "src/model.rs",
-      "name": "severity_deserializes_from_lowercase",
-      "line_start": 108,
-      "line_end": 121,
-      "line_count": 14,
-      "statement_count": 3
-    },
-    {
-      "file": "src/model.rs",
-      "name": "report_new_initializes_empty",
-      "line_start": 124,
-      "line_end": 133,
-      "line_count": 10,
-      "statement_count": 7
-    },
-    {
-      "file": "src/model.rs",
-      "name": "coverage_summary_round_trips_json",
-      "line_start": 136,
-      "line_end": 153,
-      "line_count": 18,
-      "statement_count": 8
-    },
-    {
-      "file": "src/model.rs",
-      "name": "function_metric_round_trips_json",
-      "line_start": 156,
-      "line_end": 175,
-      "line_count": 20,
-      "statement_count": 9
-    },
-    {
-      "file": "src/model.rs",
-      "name": "dead_code_item_round_trips_json",
-      "line_start": 178,
-      "line_end": 195,
-      "line_count": 18,
-      "statement_count": 8
-    },
-    {
-      "file": "src/model.rs",
-      "name": "threshold_violation_round_trips_json",
-      "line_start": 198,
-      "line_end": 213,
-      "line_count": 16,
-      "statement_count": 7
-    },
-    {
-      "file": "src/providers/coverage.rs",
-      "name": "new",
-      "line_start": 12,
-      "line_end": 14,
+      "file": "src/errors.rs",
+      "name": "config",
+      "line_start": 59,
+      "line_end": 61,
       "line_count": 3,
       "statement_count": 0
     },
     {
-      "file": "src/providers/coverage.rs",
-      "name": "parse_json",
-      "line_start": 16,
-      "line_end": 46,
-      "line_count": 31,
-      "statement_count": 5
+      "file": "src/errors.rs",
+      "name": "tool",
+      "line_start": 63,
+      "line_end": 65,
+      "line_count": 3,
+      "statement_count": 0
     },
     {
-      "file": "src/providers/coverage.rs",
-      "name": "name",
+      "file": "src/errors.rs",
+      "name": "timeout",
+      "line_start": 67,
+      "line_end": 69,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/errors.rs",
+      "name": "with_mode",
+      "line_start": 71,
+      "line_end": 74,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/errors.rs",
+      "name": "exit_code",
       "line_start": 76,
       "line_end": 78,
       "line_count": 3,
       "statement_count": 0
     },
     {
+      "file": "src/errors.rs",
+      "name": "exit_code_of_error",
+      "line_start": 87,
+      "line_end": 96,
+      "line_count": 10,
+      "statement_count": 6
+    },
+    {
+      "file": "src/errors.rs",
+      "name": "resolve_run_exit_code",
+      "line_start": 105,
+      "line_end": 117,
+      "line_count": 13,
+      "statement_count": 6
+    },
+    {
+      "file": "src/errors.rs",
+      "name": "remediation_for_provider",
+      "line_start": 119,
+      "line_end": 132,
+      "line_count": 14,
+      "statement_count": 2
+    },
+    {
+      "file": "src/errors.rs",
+      "name": "exit_code_and_resolve_run_exit_code_never_disagree",
+      "line_start": 141,
+      "line_end": 159,
+      "line_count": 19,
+      "statement_count": 7
+    },
+    {
+      "file": "src/errors.rs",
+      "name": "timeout_variant_maps_to_4_standard_and_1_legacy",
+      "line_start": 162,
+      "line_end": 169,
+      "line_count": 8,
+      "statement_count": 6
+    },
+    {
+      "file": "src/errors.rs",
+      "name": "apply_exit_mode_remaps_only_non_zero_in_legacy",
+      "line_start": 172,
+      "line_end": 178,
+      "line_count": 7,
+      "statement_count": 5
+    },
+    {
+      "file": "src/errors.rs",
+      "name": "precedence_threshold_violations_beat_provider_errors_and_legacy_maps_all",
+      "line_start": 181,
+      "line_end": 206,
+      "line_count": 26,
+      "statement_count": 9
+    },
+    {
+      "file": "src/errors.rs",
+      "name": "fallback_classification_distinguishes_config_tool_and_unknown",
+      "line_start": 209,
+      "line_end": 226,
+      "line_count": 18,
+      "statement_count": 7
+    },
+    {
+      "file": "src/lib.rs",
+      "name": "config_failure",
+      "line_start": 29,
+      "line_end": 33,
+      "line_count": 5,
+      "statement_count": 0
+    },
+    {
+      "file": "src/lib.rs",
+      "name": "run",
+      "line_start": 35,
+      "line_end": 111,
+      "line_count": 77,
+      "statement_count": 42
+    },
+    {
+      "file": "src/main.rs",
+      "name": "main",
+      "line_start": 4,
+      "line_end": 19,
+      "line_count": 16,
+      "statement_count": 10
+    },
+    {
+      "file": "src/model.rs",
+      "name": "new",
+      "line_start": 93,
+      "line_end": 104,
+      "line_count": 12,
+      "statement_count": 0
+    },
+    {
+      "file": "src/model.rs",
+      "name": "severity_serializes_to_lowercase",
+      "line_start": 112,
+      "line_end": 122,
+      "line_count": 11,
+      "statement_count": 3
+    },
+    {
+      "file": "src/model.rs",
+      "name": "severity_deserializes_from_lowercase",
+      "line_start": 125,
+      "line_end": 138,
+      "line_count": 14,
+      "statement_count": 3
+    },
+    {
+      "file": "src/model.rs",
+      "name": "report_new_initializes_empty",
+      "line_start": 141,
+      "line_end": 150,
+      "line_count": 10,
+      "statement_count": 7
+    },
+    {
+      "file": "src/model.rs",
+      "name": "coverage_summary_round_trips_json",
+      "line_start": 153,
+      "line_end": 170,
+      "line_count": 18,
+      "statement_count": 8
+    },
+    {
+      "file": "src/model.rs",
+      "name": "function_metric_round_trips_json",
+      "line_start": 173,
+      "line_end": 192,
+      "line_count": 20,
+      "statement_count": 9
+    },
+    {
+      "file": "src/model.rs",
+      "name": "dead_code_item_round_trips_json",
+      "line_start": 195,
+      "line_end": 212,
+      "line_count": 18,
+      "statement_count": 8
+    },
+    {
+      "file": "src/model.rs",
+      "name": "threshold_violation_round_trips_json",
+      "line_start": 215,
+      "line_end": 232,
+      "line_count": 18,
+      "statement_count": 7
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "new",
+      "line_start": 13,
+      "line_end": 15,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "with_branch",
+      "line_start": 17,
+      "line_end": 19,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "summary_args",
+      "line_start": 21,
+      "line_end": 27,
+      "line_count": 7,
+      "statement_count": 4
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "run_summary",
+      "line_start": 29,
+      "line_end": 55,
+      "line_count": 27,
+      "statement_count": 6
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "parse_json",
+      "line_start": 57,
+      "line_end": 93,
+      "line_count": 37,
+      "statement_count": 5
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "name",
+      "line_start": 123,
+      "line_end": 125,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
       "file": "src/providers/coverage.rs",
       "name": "collect",
-      "line_start": 80,
-      "line_end": 120,
-      "line_count": 41,
-      "statement_count": 14
+      "line_start": 127,
+      "line_end": 157,
+      "line_count": 31,
+      "statement_count": 12
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "branch_needs_nightly",
+      "line_start": 160,
+      "line_end": 164,
+      "line_count": 5,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "summary_args_pass_branch_once_when_enabled",
+      "line_start": 171,
+      "line_end": 179,
+      "line_count": 9,
+      "statement_count": 4
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "branch_nightly_detector_matches_only_branch_gate_errors",
+      "line_start": 182,
+      "line_end": 189,
+      "line_count": 8,
+      "statement_count": 4
     },
     {
       "file": "src/providers/dead_code.rs",
@@ -359,7 +751,7 @@
       "line_start": 166,
       "line_end": 197,
       "line_count": 32,
-      "statement_count": 9
+      "statement_count": 12
     },
     {
       "file": "src/providers/function_size.rs",
@@ -812,138 +1204,170 @@
     {
       "file": "src/runner.rs",
       "name": "new",
-      "line_start": 20,
-      "line_end": 52,
-      "line_count": 33,
-      "statement_count": 13
+      "line_start": 22,
+      "line_end": 57,
+      "line_count": 36,
+      "statement_count": 14
     },
     {
       "file": "src/runner.rs",
       "name": "format",
-      "line_start": 54,
-      "line_end": 56,
+      "line_start": 59,
+      "line_end": 61,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/runner.rs",
       "name": "run",
-      "line_start": 58,
-      "line_end": 89,
-      "line_count": 32,
-      "statement_count": 11
+      "line_start": 63,
+      "line_end": 100,
+      "line_count": 38,
+      "statement_count": 13
     },
     {
       "file": "src/runner.rs",
       "name": "attach_diff_coverage",
-      "line_start": 91,
-      "line_end": 105,
-      "line_count": 15,
+      "line_start": 102,
+      "line_end": 120,
+      "line_count": 19,
       "statement_count": 7
     },
     {
       "file": "src/runner.rs",
       "name": "apply_thresholds",
-      "line_start": 108,
-      "line_end": 132,
+      "line_start": 123,
+      "line_end": 147,
       "line_count": 25,
       "statement_count": 7
     },
     {
       "file": "src/runner.rs",
       "name": "push_violation",
-      "line_start": 134,
-      "line_end": 147,
-      "line_count": 14,
+      "line_start": 149,
+      "line_end": 164,
+      "line_count": 16,
       "statement_count": 1
     },
     {
       "file": "src/runner.rs",
       "name": "collect_min_rate",
-      "line_start": 149,
-      "line_end": 183,
+      "line_start": 166,
+      "line_end": 200,
       "line_count": 35,
       "statement_count": 7
     },
     {
       "file": "src/runner.rs",
       "name": "collect_coverage_violations",
-      "line_start": 185,
-      "line_end": 214,
+      "line_start": 202,
+      "line_end": 231,
       "line_count": 30,
       "statement_count": 6
     },
     {
       "file": "src/runner.rs",
       "name": "collect_function_violations",
-      "line_start": 216,
-      "line_end": 247,
+      "line_start": 233,
+      "line_end": 264,
       "line_count": 32,
       "statement_count": 14
     },
     {
       "file": "src/runner.rs",
       "name": "collect_dead_code_violation",
-      "line_start": 249,
-      "line_end": 265,
+      "line_start": 266,
+      "line_end": 282,
       "line_count": 17,
       "statement_count": 5
     },
     {
       "file": "src/runner.rs",
       "name": "collect_diff_violation",
-      "line_start": 267,
-      "line_end": 305,
+      "line_start": 284,
+      "line_end": 322,
       "line_count": 39,
       "statement_count": 7
     },
     {
       "file": "src/runner.rs",
       "name": "collect_unused_deps_violation",
-      "line_start": 307,
-      "line_end": 323,
+      "line_start": 324,
+      "line_end": 340,
       "line_count": 17,
       "statement_count": 5
     },
     {
       "file": "src/runner.rs",
       "name": "missing_rate_with_configured_min_fails_closed",
-      "line_start": 330,
-      "line_end": 344,
+      "line_start": 347,
+      "line_end": 361,
       "line_count": 15,
       "statement_count": 7
     },
     {
       "file": "src/runner.rs",
       "name": "missing_rate_without_min_is_ignored",
-      "line_start": 347,
-      "line_end": 357,
+      "line_start": 364,
+      "line_end": 374,
       "line_count": 11,
       "statement_count": 3
     },
     {
       "file": "src/runner.rs",
       "name": "measured_rate_above_and_below_min_behave",
-      "line_start": 360,
-      "line_end": 379,
+      "line_start": 377,
+      "line_end": 396,
       "line_count": 20,
       "statement_count": 6
     },
     {
       "file": "src/runner.rs",
       "name": "missing_diff_coverage_with_min_fails_closed",
-      "line_start": 382,
-      "line_end": 390,
+      "line_start": 399,
+      "line_end": 407,
       "line_count": 9,
       "statement_count": 7
     },
     {
       "file": "src/runner.rs",
       "name": "measured_diff_coverage_branches",
-      "line_start": 393,
-      "line_end": 410,
+      "line_start": 410,
+      "line_end": 427,
       "line_count": 18,
       "statement_count": 7
+    },
+    {
+      "file": "src/version.rs",
+      "name": "enabled_features",
+      "line_start": 21,
+      "line_end": 23,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/version.rs",
+      "name": "build_metadata",
+      "line_start": 25,
+      "line_end": 34,
+      "line_count": 10,
+      "statement_count": 0
+    },
+    {
+      "file": "src/version.rs",
+      "name": "version_json",
+      "line_start": 37,
+      "line_end": 39,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/version.rs",
+      "name": "metadata_uses_pkg_version_and_non_empty_target",
+      "line_start": 46,
+      "line_end": 57,
+      "line_count": 12,
+      "statement_count": 10
     }
   ],
   "threshold_violations": []

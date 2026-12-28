@@ -198,6 +198,7 @@
       <a href="#quickstart">Install</a>
       <a href="#report">Self-report</a>
       <a href="#cli">CLI builder</a>
+      <a href="#rules">Rules</a>
       <a href="#ci">CI &amp; Action</a>
       <a href="#compare">Compare</a>
       <a href="#limits">Limits</a>
@@ -228,9 +229,9 @@
     </div>
 
     <div class="grid-3" aria-label="Latest self-check metrics">
-      <div class="card stat"><div class="lbl">Self line coverage</div><div class="num">94.0%</div><div class="muted">1613 / 1716 lines covered</div></div>
+      <div class="card stat"><div class="lbl">Self line coverage</div><div class="num">95.2%</div><div class="muted">2182 / 2292 lines covered</div></div>
       <div class="card stat"><div class="lbl">Dead-code items</div><div class="num">0</div><div class="muted">cargo check --workspace --all-targets</div></div>
-      <div class="card stat"><div class="lbl">Largest function</div><div class="num">84 lines</div><div class="muted">across 117 measured functions</div></div>
+      <div class="card stat"><div class="lbl">Largest function</div><div class="num">84 lines</div><div class="muted">across 170 measured functions</div></div>
     </div>
   </section>
 
@@ -276,11 +277,11 @@ tar -xzf rustmetrics-0.2.1-x86_64-unknown-linux-musl.tar.gz</code></pre></div>
     <h2>Live self-report explorer</h2>
     <p class="muted">Real measurements of <code>rustmetrics</code> run on its own repository. Numbers below are server-rendered from the latest report and stay live when you move the threshold sliders.</p>
 
-    <div class="status-box pass" id="sim-status">Repo config status: PASS · measured line coverage 94.0% · dead items 0</div>
+    <div class="status-box pass" id="sim-status">Repo config status: PASS · measured line coverage 95.2% · dead items 0</div>
 
     <div class="grid-3">
-      <div class="card stat"><div class="lbl">Line coverage</div><div class="num">94.0%</div><div class="muted">Branch: 0.0% · Function: 91.5%</div></div>
-      <div class="card stat"><div class="lbl">Branch / function cov</div><div class="num" style="font-size:24px">0.0% / 91.5%</div><div class="muted">from llvm-cov --summary-only</div></div>
+      <div class="card stat"><div class="lbl">Line coverage</div><div class="num">95.2%</div><div class="muted">Branch: n/a · Function: 94.9%</div></div>
+      <div class="card stat"><div class="lbl">Branch / function cov</div><div class="num" style="font-size:24px">n/a / 94.9%</div><div class="muted">from llvm-cov --summary-only</div></div>
       <div class="card stat"><div class="lbl">Threshold simulator</div><div class="num" id="sim-count" style="font-size:24px">—</div><div class="muted" id="sim-detail">adjust sliders below</div></div>
     </div>
 
@@ -305,30 +306,37 @@ tar -xzf rustmetrics-0.2.1-x86_64-unknown-linux-musl.tar.gz</code></pre></div>
           <table id="fn-table">
             <thead><tr><th>Function</th><th>File:line</th><th>Lines</th><th>Statements</th></tr></thead>
             <tbody id="fn-tbody"><tr><td><code>render</code></td><td><code>src/reporter/human.rs:7</code></td><td>84</td><td>40</td></tr>
+<tr><td><code>run</code></td><td><code>src/lib.rs:35</code></td><td>77</td><td>42</td></tr>
 <tr><td><code>analyze_source</code></td><td><code>src/providers/function_size.rs:19</code></td><td>72</td><td>39</td></tr>
 <tr><td><code>summary_section</code></td><td><code>src/reporter/markdown.rs:14</code></td><td>61</td><td>19</td></tr>
 <tr><td><code>parse_output</code></td><td><code>src/providers/dead_code.rs:21</code></td><td>59</td><td>40</td></tr>
 <tr><td><code>collect</code></td><td><code>src/diff.rs:155</code></td><td>57</td><td>21</td></tr>
-<tr><td><code>collect</code></td><td><code>src/providers/coverage.rs:80</code></td><td>41</td><td>14</td></tr>
 <tr><td><code>coverage_cards</code></td><td><code>src/reporter/html.rs:22</code></td><td>41</td><td>16</td></tr>
-<tr><td><code>collect_diff_violation</code></td><td><code>src/runner.rs:267</code></td><td>39</td><td>7</td></tr>
+<tr><td><code>strict_allowlists_exactly_match_schemars_properties</code></td><td><code>src/config/strict.rs:197</code></td><td>41</td><td>6</td></tr>
+<tr><td><code>collect_diff_violation</code></td><td><code>src/runner.rs:284</code></td><td>39</td><td>7</td></tr>
 <tr><td><code>parse_added_lines</code></td><td><code>src/diff.rs:8</code></td><td>39</td><td>39</td></tr>
-<tr><td><code>collect_min_rate</code></td><td><code>src/runner.rs:149</code></td><td>35</td><td>7</td></tr>
-<tr><td><code>new</code></td><td><code>src/runner.rs:20</code></td><td>33</td><td>13</td></tr>
-<tr><td><code>collect</code></td><td><code>src/providers/dead_code.rs:166</code></td><td>32</td><td>9</td></tr>
+<tr><td><code>run</code></td><td><code>src/runner.rs:63</code></td><td>38</td><td>13</td></tr>
+<tr><td><code>parse_json</code></td><td><code>src/providers/coverage.rs:57</code></td><td>37</td><td>5</td></tr>
+<tr><td><code>new</code></td><td><code>src/runner.rs:22</code></td><td>36</td><td>14</td></tr>
+<tr><td><code>collect_min_rate</code></td><td><code>src/runner.rs:166</code></td><td>35</td><td>7</td></tr>
+<tr><td><code>collect</code></td><td><code>src/providers/dead_code.rs:166</code></td><td>32</td><td>12</td></tr>
 <tr><td><code>collect</code></td><td><code>src/providers/function_size.rs:145</code></td><td>32</td><td>22</td></tr>
-<tr><td><code>collect_function_violations</code></td><td><code>src/runner.rs:216</code></td><td>32</td><td>14</td></tr>
+<tr><td><code>collect_function_violations</code></td><td><code>src/runner.rs:233</code></td><td>32</td><td>14</td></tr>
 <tr><td><code>compute_from_texts</code></td><td><code>src/diff.rs:91</code></td><td>32</td><td>19</td></tr>
-<tr><td><code>run</code></td><td><code>src/runner.rs:58</code></td><td>32</td><td>11</td></tr>
-<tr><td><code>parse_json</code></td><td><code>src/providers/coverage.rs:16</code></td><td>31</td><td>5</td></tr>
+<tr><td><code>collect</code></td><td><code>src/providers/coverage.rs:127</code></td><td>31</td><td>12</td></tr>
+<tr><td><code>parse_str</code></td><td><code>src/config.rs:301</code></td><td>31</td><td>12</td></tr>
 <tr><td><code>render</code></td><td><code>src/reporter/html.rs:152</code></td><td>31</td><td>3</td></tr>
 <tr><td><code>collect</code></td><td><code>src/providers/unused_deps.rs:60</code></td><td>30</td><td>10</td></tr>
-<tr><td><code>collect_coverage_violations</code></td><td><code>src/runner.rs:185</code></td><td>30</td><td>6</td></tr>
+<tr><td><code>collect_coverage_violations</code></td><td><code>src/runner.rs:202</code></td><td>30</td><td>6</td></tr>
+<tr><td><code>load_for_root_with_strict</code></td><td><code>src/config.rs:210</code></td><td>30</td><td>10</td></tr>
+<tr><td><code>validate</code></td><td><code>src/config.rs:249</code></td><td>30</td><td>16</td></tr>
 <tr><td><code>functions_section</code></td><td><code>src/reporter/markdown.rs:152</code></td><td>29</td><td>12</td></tr>
-<tr><td><code>run</code></td><td><code>src/lib.rs:24</code></td><td>28</td><td>15</td></tr>
 <tr><td><code>dead_code_section</code></td><td><code>src/reporter/markdown.rs:124</code></td><td>27</td><td>13</td></tr>
-<tr><td><code>apply_thresholds</code></td><td><code>src/runner.rs:108</code></td><td>25</td><td>7</td></tr>
+<tr><td><code>run_summary</code></td><td><code>src/providers/coverage.rs:29</code></td><td>27</td><td>6</td></tr>
+<tr><td><code>precedence_threshold_violations_beat_provider_errors_and_legacy_maps_all</code></td><td><code>src/errors.rs:181</code></td><td>26</td><td>9</td></tr>
+<tr><td><code>apply_thresholds</code></td><td><code>src/runner.rs:123</code></td><td>25</td><td>7</td></tr>
 <tr><td><code>violations_section</code></td><td><code>src/reporter/markdown.rs:98</code></td><td>25</td><td>10</td></tr>
+<tr><td><code>schema_property_keys</code></td><td><code>src/config/strict.rs:171</code></td><td>24</td><td>8</td></tr>
 <tr><td><code>parse_json</code></td><td><code>src/providers/unused_deps.rs:16</code></td><td>22</td><td>8</td></tr>
 <tr><td><code>render</code></td><td><code>src/reporter/sarif.rs:118</code></td><td>22</td><td>4</td></tr>
 <tr><td><code>violations_block</code></td><td><code>src/reporter/html.rs:64</code></td><td>22</td><td>5</td></tr>
@@ -336,74 +344,67 @@ tar -xzf rustmetrics-0.2.1-x86_64-unknown-linux-musl.tar.gz</code></pre></div>
 <tr><td><code>resolve_base_ref</code></td><td><code>src/diff.rs:133</code></td><td>21</td><td>19</td></tr>
 <tr><td><code>unused_deps_section</code></td><td><code>src/reporter/html.rs:107</code></td><td>21</td><td>5</td></tr>
 <tr><td><code>unused_deps_section</code></td><td><code>src/reporter/markdown.rs:76</code></td><td>21</td><td>8</td></tr>
-<tr><td><code>function_metric_round_trips_json</code></td><td><code>src/model.rs:156</code></td><td>20</td><td>9</td></tr>
-<tr><td><code>measured_rate_above_and_below_min_behave</code></td><td><code>src/runner.rs:360</code></td><td>20</td><td>6</td></tr>
+<tr><td><code>function_metric_round_trips_json</code></td><td><code>src/model.rs:173</code></td><td>20</td><td>9</td></tr>
+<tr><td><code>measured_rate_above_and_below_min_behave</code></td><td><code>src/runner.rs:377</code></td><td>20</td><td>6</td></tr>
 <tr><td><code>remove_llvm_cov_env_clears_wrapper_keys_on_command</code></td><td><code>src/providers/mod.rs:110</code></td><td>20</td><td>9</td></tr>
 <tr><td><code>rustflags_env</code></td><td><code>src/providers/dead_code.rs:81</code></td><td>20</td><td>7</td></tr>
+<tr><td><code>attach_diff_coverage</code></td><td><code>src/runner.rs:102</code></td><td>19</td><td>7</td></tr>
 <tr><td><code>dead_rows</code></td><td><code>src/reporter/html.rs:87</code></td><td>19</td><td>4</td></tr>
-<tr><td><code>load_for_root</code></td><td><code>src/config.rs:134</code></td><td>19</td><td>11</td></tr>
+<tr><td><code>exit_code_and_resolve_run_exit_code_never_disagree</code></td><td><code>src/errors.rs:141</code></td><td>19</td><td>7</td></tr>
 <tr><td><code>parse_lcov</code></td><td><code>src/diff.rs:58</code></td><td>19</td><td>16</td></tr>
 <tr><td><code>provider_output_function_sizes_round_trips_via_model</code></td><td><code>src/providers/mod.rs:229</code></td><td>19</td><td>6</td></tr>
-<tr><td><code>coverage_summary_round_trips_json</code></td><td><code>src/model.rs:136</code></td><td>18</td><td>8</td></tr>
-<tr><td><code>dead_code_item_round_trips_json</code></td><td><code>src/model.rs:178</code></td><td>18</td><td>8</td></tr>
-<tr><td><code>measured_diff_coverage_branches</code></td><td><code>src/runner.rs:393</code></td><td>18</td><td>7</td></tr>
+<tr><td><code>check_tables</code></td><td><code>src/config/strict.rs:54</code></td><td>18</td><td>15</td></tr>
+<tr><td><code>coverage_summary_round_trips_json</code></td><td><code>src/model.rs:153</code></td><td>18</td><td>8</td></tr>
+<tr><td><code>dead_code_item_round_trips_json</code></td><td><code>src/model.rs:195</code></td><td>18</td><td>8</td></tr>
+<tr><td><code>fallback_classification_distinguishes_config_tool_and_unknown</code></td><td><code>src/errors.rs:209</code></td><td>18</td><td>7</td></tr>
+<tr><td><code>measured_diff_coverage_branches</code></td><td><code>src/runner.rs:410</code></td><td>18</td><td>7</td></tr>
+<tr><td><code>preparse_exit_code_mode</code></td><td><code>src/config.rs:345</code></td><td>18</td><td>6</td></tr>
 <tr><td><code>provider_output_coverage_round_trips_via_model</code></td><td><code>src/providers/mod.rs:189</code></td><td>18</td><td>6</td></tr>
 <tr><td><code>provider_output_dead_code_round_trips_via_model</code></td><td><code>src/providers/mod.rs:209</code></td><td>18</td><td>6</td></tr>
-<tr><td><code>collect_dead_code_violation</code></td><td><code>src/runner.rs:249</code></td><td>17</td><td>5</td></tr>
-<tr><td><code>collect_unused_deps_violation</code></td><td><code>src/runner.rs:307</code></td><td>17</td><td>5</td></tr>
+<tr><td><code>threshold_violation_round_trips_json</code></td><td><code>src/model.rs:215</code></td><td>18</td><td>7</td></tr>
+<tr><td><code>check_unknown_keys</code></td><td><code>src/config/strict.rs:100</code></td><td>17</td><td>9</td></tr>
+<tr><td><code>collect_dead_code_violation</code></td><td><code>src/runner.rs:266</code></td><td>17</td><td>5</td></tr>
+<tr><td><code>collect_unused_deps_violation</code></td><td><code>src/runner.rs:324</code></td><td>17</td><td>5</td></tr>
 <tr><td><code>is_statement</code></td><td><code>src/providers/function_size.rs:122</code></td><td>17</td><td>0</td></tr>
 <tr><td><code>violation_results</code></td><td><code>src/reporter/sarif.rs:82</code></td><td>17</td><td>0</td></tr>
 <tr><td><code>count_statements_in_node</code></td><td><code>src/providers/function_size.rs:105</code></td><td>16</td><td>12</td></tr>
 <tr><td><code>dead_results</code></td><td><code>src/reporter/sarif.rs:49</code></td><td>16</td><td>0</td></tr>
-<tr><td><code>threshold_violation_round_trips_json</code></td><td><code>src/model.rs:198</code></td><td>16</td><td>7</td></tr>
+<tr><td><code>main</code></td><td><code>src/main.rs:4</code></td><td>16</td><td>10</td></tr>
+<tr><td><code>push_violation</code></td><td><code>src/runner.rs:149</code></td><td>16</td><td>1</td></tr>
 <tr><td><code>unused_dep_results</code></td><td><code>src/reporter/sarif.rs:100</code></td><td>16</td><td>0</td></tr>
-<tr><td><code>attach_diff_coverage</code></td><td><code>src/runner.rs:91</code></td><td>15</td><td>7</td></tr>
+<tr><td><code>check_misplaced_top_level</code></td><td><code>src/config/strict.rs:84</code></td><td>15</td><td>12</td></tr>
 <tr><td><code>find_function_location</code></td><td><code>src/reporter/sarif.rs:66</code></td><td>15</td><td>1</td></tr>
 <tr><td><code>infer_kind</code></td><td><code>src/providers/dead_code.rs:112</code></td><td>15</td><td>6</td></tr>
-<tr><td><code>missing_rate_with_configured_min_fails_closed</code></td><td><code>src/runner.rs:330</code></td><td>15</td><td>7</td></tr>
-<tr><td><code>push_violation</code></td><td><code>src/runner.rs:134</code></td><td>14</td><td>1</td></tr>
-<tr><td><code>severity_deserializes_from_lowercase</code></td><td><code>src/model.rs:108</code></td><td>14</td><td>3</td></tr>
-<tr><td><code>default</code></td><td><code>src/config.rs:105</code></td><td>12</td><td>0</td></tr>
+<tr><td><code>missing_rate_with_configured_min_fails_closed</code></td><td><code>src/runner.rs:347</code></td><td>15</td><td>7</td></tr>
+<tr><td><code>from_file</code></td><td><code>src/config.rs:285</code></td><td>14</td><td>3</td></tr>
+<tr><td><code>levenshtein</code></td><td><code>src/config/strict.rs:136</code></td><td>14</td><td>11</td></tr>
+<tr><td><code>remediation_for_provider</code></td><td><code>src/errors.rs:119</code></td><td>14</td><td>2</td></tr>
+<tr><td><code>severity_deserializes_from_lowercase</code></td><td><code>src/model.rs:125</code></td><td>14</td><td>3</td></tr>
+<tr><td><code>keys_for_table</code></td><td><code>src/config/strict.rs:40</code></td><td>13</td><td>2</td></tr>
+<tr><td><code>resolve_run_exit_code</code></td><td><code>src/errors.rs:105</code></td><td>13</td><td>6</td></tr>
+<tr><td><code>default</code></td><td><code>src/config.rs:156</code></td><td>12</td><td>0</td></tr>
+<tr><td><code>metadata_uses_pkg_version_and_non_empty_target</code></td><td><code>src/version.rs:46</code></td><td>12</td><td>10</td></tr>
 <tr><td><code>metric_provider_trait_can_be_implemented</code></td><td><code>src/providers/mod.rs:132</code></td><td>12</td><td>6</td></tr>
+<tr><td><code>new</code></td><td><code>src/model.rs:93</code></td><td>12</td><td>0</td></tr>
 <tr><td><code>count_statements</code></td><td><code>src/providers/function_size.rs:93</code></td><td>11</td><td>5</td></tr>
 <tr><td><code>file_location</code></td><td><code>src/reporter/sarif.rs:37</code></td><td>11</td><td>0</td></tr>
 <tr><td><code>find_lcov_lines</code></td><td><code>src/diff.rs:78</code></td><td>11</td><td>0</td></tr>
-<tr><td><code>missing_rate_without_min_is_ignored</code></td><td><code>src/runner.rs:347</code></td><td>11</td><td>3</td></tr>
-<tr><td><code>new</code></td><td><code>src/model.rs:77</code></td><td>11</td><td>0</td></tr>
+<tr><td><code>missing_rate_without_min_is_ignored</code></td><td><code>src/runner.rs:364</code></td><td>11</td><td>3</td></tr>
 <tr><td><code>remove_llvm_cov_env</code></td><td><code>src/providers/mod.rs:48</code></td><td>11</td><td>3</td></tr>
 <tr><td><code>rules</code></td><td><code>src/reporter/sarif.rs:21</code></td><td>11</td><td>0</td></tr>
-<tr><td><code>severity_serializes_to_lowercase</code></td><td><code>src/model.rs:95</code></td><td>11</td><td>3</td></tr>
+<tr><td><code>severity_serializes_to_lowercase</code></td><td><code>src/model.rs:112</code></td><td>11</td><td>3</td></tr>
+<tr><td><code>build_metadata</code></td><td><code>src/version.rs:25</code></td><td>10</td><td>0</td></tr>
 <tr><td><code>command_exit_error_formats_correctly</code></td><td><code>src/providers/mod.rs:158</code></td><td>10</td><td>4</td></tr>
 <tr><td><code>command_failed_error_formats_correctly</code></td><td><code>src/providers/mod.rs:146</code></td><td>10</td><td>5</td></tr>
-<tr><td><code>report_new_initializes_empty</code></td><td><code>src/model.rs:124</code></td><td>10</td><td>7</td></tr>
+<tr><td><code>exit_code_of_error</code></td><td><code>src/errors.rs:87</code></td><td>10</td><td>6</td></tr>
+<tr><td><code>report_new_initializes_empty</code></td><td><code>src/model.rs:141</code></td><td>10</td><td>7</td></tr>
+<tr><td><code>table_at_path</code></td><td><code>src/config/strict.rs:73</code></td><td>10</td><td>8</td></tr>
+<tr><td><code>apply_exit_mode</code></td><td><code>src/errors.rs:27</code></td><td>9</td><td>6</td></tr>
+<tr><td><code>closest_key</code></td><td><code>src/config/strict.rs:126</code></td><td>9</td><td>1</td></tr>
 <tr><td><code>collect</code></td><td><code>src/providers/mod.rs:87</code></td><td>9</td><td>0</td></tr>
+<tr><td><code>default</code></td><td><code>src/config.rs:184</code></td><td>9</td><td>0</td></tr>
 <tr><td><code>llvm_cov_sanitize_predicate_detects_nested_wrapper</code></td><td><code>src/providers/mod.rs:99</code></td><td>9</td><td>4</td></tr>
-<tr><td><code>missing_diff_coverage_with_min_fails_closed</code></td><td><code>src/runner.rs:382</code></td><td>9</td><td>7</td></tr>
-<tr><td><code>parse_error_formats_correctly</code></td><td><code>src/providers/mod.rs:170</code></td><td>9</td><td>4</td></tr>
-<tr><td><code>render</code></td><td><code>src/reporter/markdown.rs:183</code></td><td>9</td><td>6</td></tr>
-<tr><td><code>reporter_for</code></td><td><code>src/reporter/mod.rs:20</code></td><td>9</td><td>2</td></tr>
-<tr><td><code>default</code></td><td><code>src/config.rs:81</code></td><td>8</td><td>0</td></tr>
-<tr><td><code>extract_name</code></td><td><code>src/providers/dead_code.rs:103</code></td><td>8</td><td>6</td></tr>
-<tr><td><code>parse_hunk_new_start</code></td><td><code>src/diff.rs:48</code></td><td>8</td><td>6</td></tr>
-<tr><td><code>should_skip_file</code></td><td><code>src/providers/function_size.rs:180</code></td><td>8</td><td>2</td></tr>
-<tr><td><code>card</code></td><td><code>src/reporter/html.rs:14</code></td><td>7</td><td>0</td></tr>
-<tr><td><code>esc</code></td><td><code>src/reporter/html.rs:6</code></td><td>7</td><td>0</td></tr>
-<tr><td><code>main</code></td><td><code>src/main.rs:4</code></td><td>7</td><td>3</td></tr>
-<tr><td><code>ref_exists</code></td><td><code>src/diff.rs:124</code></td><td>7</td><td>0</td></tr>
-<tr><td><code>sanitize_nested_coverage_env</code></td><td><code>src/providers/mod.rs:62</code></td><td>7</td><td>5</td></tr>
-<tr><td><code>dead_code_target_dir</code></td><td><code>src/providers/dead_code.rs:154</code></td><td>6</td><td>2</td></tr>
-<tr><td><code>default_coverage</code></td><td><code>src/config.rs:51</code></td><td>6</td><td>0</td></tr>
-<tr><td><code>default_dead_code</code></td><td><code>src/config.rs:58</code></td><td>6</td><td>0</td></tr>
-<tr><td><code>default_unused_deps</code></td><td><code>src/config.rs:69</code></td><td>6</td><td>0</td></tr>
-<tr><td><code>from_file</code></td><td><code>src/config.rs:154</code></td><td>6</td><td>1</td></tr>
-<tr><td><code>is_supported_format</code></td><td><code>src/reporter/mod.rs:13</code></td><td>6</td><td>0</td></tr>
-<tr><td><code>tool_not_found_error_formats_correctly</code></td><td><code>src/providers/mod.rs:181</code></td><td>6</td><td>2</td></tr>
-<tr><td><code>crate_root</code></td><td><code>src/cli.rs:53</code></td><td>3</td><td>0</td></tr>
-<tr><td><code>default</code></td><td><code>src/providers/function_size.rs:9</code></td><td>3</td><td>0</td></tr>
-<tr><td><code>default_coverage_command</code></td><td><code>src/config.rs:43</code></td><td>3</td><td>0</td></tr>
-<tr><td><code>default_dead_code_rustflags</code></td><td><code>src/config.rs:47</code></td><td>3</td><td>0</td></tr>
-<tr><td><code>default_function_size</code></td><td><code>src/config.rs:76</code></td><td>3</td><td>0</td></tr>
-<tr><td><code>default_machete_command</code></td><td><code>src/config.rs:65</code></td><td>3</td><td>0</td></tr></tbody>
+<tr><td><code>missing_diff_coverage_with_min_fails_closed</code></td><td><code>src/runner.rs:399</code></td><td>9</td><td>7</td></tr></tbody>
           </table>
         </div>
         <p class="muted" id="fn-caption" style="font-size:12.5px">Showing initial top 100 functions (sorted by line count).</p>
@@ -425,7 +426,7 @@ tar -xzf rustmetrics-0.2.1-x86_64-unknown-linux-musl.tar.gz</code></pre></div>
 
   <section id="cli">
     <h2>Interactive CLI builder</h2>
-    <p class="muted">Build a command and copy it into your terminal or CI script. Formats <code>markdown</code>/<code>md</code>, <code>html</code>, and <code>sarif</code> are supported alongside <code>human</code> and <code>json</code>. Unknown formats exit with an error instead of silently falling back.</p>
+    <p class="muted">Build a command and copy it into your terminal or CI script. Formats <code>markdown</code>/<code>md</code>, <code>html</code>, <code>sarif</code>, <code>junit</code>, and token-budgeted <code>agent</code> (alias <code>llm</code>) are supported alongside <code>human</code> and <code>json</code>. Unknown formats exit with an error instead of silently falling back. Without <code>-o</code>, stdout carries only the report payload (progress and errors go to stderr); with <code>-o FILE</code>, stdout is completely empty.</p>
     <div class="card">
       <div class="form-grid">
         <label>Crate path<br><input type="text" id="c-root" value="."></label>
@@ -437,6 +438,9 @@ tar -xzf rustmetrics-0.2.1-x86_64-unknown-linux-musl.tar.gz</code></pre></div>
             <option value="md">md</option>
             <option value="html">html</option>
             <option value="sarif">sarif</option>
+            <option value="junit">junit</option>
+            <option value="agent">agent</option>
+            <option value="llm">llm</option>
           </select>
         </label>
         <label>--config (optional)<br><input type="text" id="c-config" placeholder="rustmetrics.toml"></label>
@@ -458,13 +462,27 @@ tar -xzf rustmetrics-0.2.1-x86_64-unknown-linux-musl.tar.gz</code></pre></div>
         <thead><tr><th>Flag</th><th>Best used for</th><th>Notes</th></tr></thead>
         <tbody>
           <tr><td><code>--format human</code></td><td>Local terminal runs (default)</td><td>Plain text summary; prints to stdout or <code>--output</code>.</td></tr>
-          <tr><td><code>--format json</code></td><td>Tooling, dashboards, custom gates</td><td>Full report object: coverage, dead_code, function_sizes, threshold_violations.</td></tr>
+          <tr><td><code>--format json</code></td><td>Tooling, dashboards, custom gates</td><td>Versioned report object (<code>schema_version: 1</code>, <code>crate_root: "."</code>, relative POSIX file paths, coverage, dead_code, function_sizes, threshold_violations, and optional <code>meta</code> with <code>--meta</code>/<code>--timings</code>). Pretty by default; <code>--compact-json</code> minifies to one line.</td></tr>
           <tr><td><code>--format markdown</code> / <code>md</code></td><td>GitHub Job Summaries, PR comments</td><td>GFM tables, status badge line, top 25 largest functions.</td></tr>
           <tr><td><code>--format html</code></td><td>Hosted report pages, artifacts</td><td>Single self-contained HTML file, inline CSS + filter boxes, HTML-escaped strings.</td></tr>
-          <tr><td><code>--format sarif</code></td><td>GitHub Code Scanning</td><td>SARIF 2.1.0 with rule descriptors and file/line/column locations.</td></tr>
+          <tr><td><code>--format sarif</code></td><td>GitHub Code Scanning</td><td>SARIF 2.1.0 with rich rule metadata, <code>helpUri</code> to <a href="#rules">#rules</a>, relative file/line locations, and line-independent <code>partialFingerprints</code>.</td></tr>
+          <tr><td><code>--format junit</code></td><td>GitLab CI, Jenkins, CircleCI, Azure Pipelines</td><td>JUnit 4 XML (<code>testsuites</code>/<code>testsuite</code>) with <code>failure</code> per threshold violation and <code>error</code> per provider failure; deterministic <code>time="0"</code>.</td></tr>
+          <tr><td><code>--format agent</code> / <code>llm</code></td><td>Coding LLM / AI agent fix loop</td><td>Token-budgeted remediation-first report with violations, compact uncovered line ranges, anti-gaming rules, and re-verify command. Deterministic and no source snippets by default.</td></tr>
         </tbody>
       </table>
     </div>
+
+    <h3 style="margin-top:22px">Config validation and editor schema flags</h3>
+    <ul class="clean muted" style="font-size:13.5px">
+      <li><code>--check-config [--config path]</code> validates config with zero subprocesses, prints the resolved config source path, and exits <code>0</code> (or <code>2</code> on config errors).</li>
+      <li><code>--print-effective-config</code> prints the fully resolved config as canonical TOML with sorted keys and exits <code>0</code>; output round-trips through TOML parsing.</li>
+      <li><code>--config-schema</code> prints the JSON Schema for <code>rustmetrics.toml</code> to stdout for editor autocomplete and inline key validation.</li>
+      <li><code>--print-schema</code> (or <code>--print-schema report</code>) prints the Draft 2020-12 JSON Schema for <code>--format json</code> (<code>schema_version: 1</code>) to stdout; <code>--print-schema config</code> is equivalent to <code>--config-schema</code>. All variants exit <code>0</code> before config load or any subprocess (<code>cargo</code>/<code>git</code>) spawn.</li>
+      <li><code>--compact-json</code> emits minified single-line JSON for <code>--format json</code> (stdout or <code>-o</code>); <code>--strip-root</code> makes crate-relative paths explicit (already the JSON default).</li>
+      <li><code>--meta</code> adds deterministic <code>meta</code> (<code>rustmetrics_version</code>, compile-time <code>git_commit</code> when set at build, <code>truncated</code>); <code>--timings</code> adds informational-only <code>timings_ms</code> (never used in gates).</li>
+      <li><code>-q</code> / <code>--quiet</code> silences informational stderr progress and non-fatal warnings while keeping real <code>error:</code>/<code>remediation:</code> messages; <code>--max-rows N</code> caps repeated sections in <code>human</code>, <code>markdown</code>, and <code>html</code> with an explicit <code>showing X of Y</code> notice (never caps JSON/SARIF/JUnit).</li>
+      <li><code>--strict-config</code> is on by default: unknown keys fail with closest-key suggestions, and top-level keys such as <code>diff_base</code> nested inside a table fail with a hint to move them above the table. <code>strict_config = false</code> (or <code>--strict-config=false</code>) temporarily opts out with a stderr deprecation warning.</li>
+    </ul>
   </section>
 
   <section id="ci">
@@ -490,11 +508,12 @@ tar -xzf rustmetrics-0.2.1-x86_64-unknown-linux-musl.tar.gz</code></pre></div>
     </div>
 
     <h3 style="margin-top:22px">Threshold and provider configuration (rustmetrics.toml)</h3>
-    <p class="muted" style="font-size:13.5px">Lookup order: <code>--config</code> path → <code>.rustmetrics.toml</code> in crate root → <code>rustmetrics.toml</code> in crate root → CWD fallback → built-in defaults. Top-level keys like <code>diff_base</code> must appear before any <code>[table]</code> header in TOML.</p>
-    <div class="code-wrap"><pre><code>diff_base = "origin/main"  # optional default base for diff coverage
+    <p class="muted" style="font-size:13.5px">Lookup order: <code>--config</code> path → <code>.rustmetrics.toml</code> in crate root → <code>rustmetrics.toml</code> in crate root → CWD fallback → built-in defaults. Top-level keys like <code>diff_base</code> and <code>strict_config</code> must appear before any <code>[table]</code> header in TOML (misplaced keys and typos are rejected with targeted hints). Coverage <code>branch</code> defaults to <code>true</code> (passes <code>--branch</code> to llvm-cov; llvm-cov requires nightly for branch instrumentation, so on stable rustmetrics warns and retries line-only rather than failing or reporting fake 0.0%); <code>branch_rate: null</code> means not measured (rendered <code>n/a</code>, never 0.0%), and <code>min_branch_coverage</code> requires <code>branch = true</code> plus nightly branch counters.</p>
+    <div class="code-wrap"><pre><code># strict_config = true  # default: reject unknown keys
+diff_base = "origin/main"  # optional default base for diff coverage
 
 [providers]
-coverage = { enabled = true, command = "cargo-llvm-cov" }
+coverage = { enabled = true, command = "cargo-llvm-cov", branch = true }
 dead_code = { enabled = true, rustflags = "-W dead_code" }
 function_size = { enabled = true }
 # Optional (default disabled; requires cargo-machete on PATH):
@@ -507,13 +526,37 @@ min_line_coverage = 0.80
 max_function_lines = 100
 max_dead_code_items = 0
 # Optional gates — disabled (None) unless explicitly set:
-min_branch_coverage = 0.60
+# min_branch_coverage = 0.60  # requires branch = true and nightly Rust for llvm-cov
 min_function_coverage = 0.85
 max_function_statements = 50
 min_diff_coverage = 0.80
 max_unused_deps = 0</code></pre></div>
   </section>
 
+  </section>
+
+  <section id="rules">
+    <h2>Rule reference — SARIF rule IDs, config keys and severity</h2>
+    <p class="muted">Every SARIF 2.1.0 result references a rule declared in <code>tool.driver.rules</code> with <code>helpUri: https://kevincouton.github.io/rustmetrics/#rules</code> pointing here, <code>fullDescription</code>, <code>defaultConfiguration.level</code>, and <code>properties.tags</code>. Severity mapping is explicit: threshold violations and <code>provider_error</code> results use <code>level: "error"</code>; informational per-item <code>dead_code</code> and <code>unused_deps</code> findings use <code>level: "warning"</code>.</p>
+    <p class="muted">Each result carries <code>partialFingerprints["rustmetrics/v1"]</code>, a deterministic 16-hex-character FNV-1a 64-bit hash of rule ID, normalized relative POSIX path, and symbol or error identity — <strong>source line numbers are deliberately excluded</strong> so shifting a function by 60 lines does not open a duplicate GitHub Code Scanning alert. Locations use relative forward-slash <code>artifactLocation.uri</code> paths (project-wide violations and provider errors anchor at <code>Cargo.toml</code> line 1 so GitHub never drops the alert).</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>Rule ID</th><th>What it checks</th><th>Config key</th><th>Default value</th><th>SARIF level</th></tr></thead>
+        <tbody>
+          <tr id="rule-min_line_coverage"><td><code>min_line_coverage</code></td><td>Line coverage rate must be at least the configured minimum fraction.</td><td><code>[thresholds] min_line_coverage</code></td><td><code>0.80</code></td><td>error</td></tr>
+          <tr id="rule-max_function_lines"><td><code>max_function_lines</code></td><td>Each function's line count must not exceed this limit; violation includes relative file and start line.</td><td><code>[thresholds] max_function_lines</code></td><td><code>100</code></td><td>error</td></tr>
+          <tr id="rule-max_dead_code_items"><td><code>max_dead_code_items</code></td><td>Total dead-code items from rustc must not exceed this cap (unevaluated, never 0-pass, if provider fails in partial mode).</td><td><code>[thresholds] max_dead_code_items</code></td><td><code>0</code></td><td>error</td></tr>
+          <tr id="rule-min_branch_coverage"><td><code>min_branch_coverage</code></td><td>Branch coverage rate minimum; requires branch=true and fails closed when branch rate is unmeasured on a succeeded run.</td><td><code>[thresholds] min_branch_coverage</code></td><td>unset (off)</td><td>error</td></tr>
+          <tr id="rule-min_function_coverage"><td><code>min_function_coverage</code></td><td>Function coverage rate minimum; fails closed when function rate is unmeasured on a succeeded run.</td><td><code>[thresholds] min_function_coverage</code></td><td>unset (off)</td><td>error</td></tr>
+          <tr id="rule-min_diff_coverage"><td><code>min_diff_coverage</code></td><td>Changed-line (diff) coverage against <code>diff_base</code> minimum; enables diff coverage collection.</td><td><code>[thresholds] min_diff_coverage</code> + <code>diff_base</code></td><td>unset (off)</td><td>error</td></tr>
+          <tr id="rule-max_function_statements"><td><code>max_function_statements</code></td><td>Tree-sitter statement count per function must not exceed this limit.</td><td><code>[thresholds] max_function_statements</code></td><td>unset (off)</td><td>error</td></tr>
+          <tr id="rule-max_unused_deps"><td><code>max_unused_deps</code></td><td>Unused Cargo dependency count from cargo-machete must not exceed this cap.</td><td><code>[thresholds] max_unused_deps</code></td><td>unset (provider off by default)</td><td>error</td></tr>
+          <tr id="rule-dead_code"><td><code>dead_code</code></td><td>Individual unused private item reported by rustc's <code>dead_code</code> lint (informational per-item rule).</td><td><code>[providers.dead_code] enabled</code> (gate: <code>max_dead_code_items</code>)</td><td>enabled</td><td>warning</td></tr>
+          <tr id="rule-unused_deps"><td><code>unused_deps</code></td><td>Individual unused Cargo dependency reported by <code>cargo-machete</code> (informational per-item rule).</td><td><code>[providers.unused_deps] enabled</code> (gate: <code>max_unused_deps</code>)</td><td>disabled</td><td>warning</td></tr>
+          <tr id="rule-provider_error"><td><code>provider_error</code></td><td>Provider or diff-coverage tool failure recorded in <code>errors[]</code> during a partial run (<code>--partial-on-error</code>); affected gates are listed as unevaluated and remediation is in the message.</td><td><code>[runner] partial_on_error</code></td><td>provider failure exits 3</td><td>error</td></tr>
+        </tbody>
+      </table>
+    </div>
   </section>
 
   <section id="compare">
@@ -616,7 +659,7 @@ max_unused_deps = 0</code></pre></div>
   // Live report explorer + threshold simulator.
   var DATA = null;
   var fallback = {
-    line_rate: 94.0 / 100.0,
+    line_rate: 95.2 / 100.0,
     dead_count: 0 * 1,
     functions: []
   };

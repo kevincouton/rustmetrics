@@ -44,6 +44,15 @@ pub struct CoverageProviderConfig {
     /// Measure branch coverage via `cargo llvm-cov --branch` (default: true).
     #[serde(default = "default_branch")]
     pub branch: bool,
+    /// Populate per-file coverage (`file_coverage`) from the single llvm-cov JSON run.
+    #[serde(default)]
+    pub per_file: bool,
+    /// Include `uncovered_lines` in `file_coverage` (auto-enables `per_file`).
+    #[serde(default)]
+    pub uncovered_lines: bool,
+    /// Minimum executable lines for lowest-coverage file rankings (default: 10).
+    #[serde(default = "default_min_lines_for_lowest")]
+    pub min_lines_for_lowest: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -97,11 +106,18 @@ fn default_dead_code_rustflags() -> String {
     "-W dead_code".to_string()
 }
 
+fn default_min_lines_for_lowest() -> usize {
+    crate::model::DEFAULT_MIN_LINES_FOR_LOWEST
+}
+
 fn default_coverage() -> CoverageProviderConfig {
     CoverageProviderConfig {
         enabled: true,
         command: default_coverage_command(),
         branch: default_branch(),
+        per_file: false,
+        uncovered_lines: false,
+        min_lines_for_lowest: default_min_lines_for_lowest(),
     }
 }
 
@@ -167,8 +183,6 @@ impl Default for Thresholds {
     }
 }
 
-/// Gate-integrity governance settings (`[governance]`): opt-in comparison of
-/// effective thresholds/providers against a base git ref's config.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 #[schemars(deny_unknown_fields)]
@@ -182,6 +196,16 @@ pub struct GovernanceConfig {
     pub protected_keys: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+#[schemars(deny_unknown_fields)]
+pub struct RunnerConfig {
+    /// Continue running other providers when one fails, recording report.errors.
+    pub partial_on_error: bool,
+    /// Loud opt-in: exit 0 on non-timeout provider failure with no violations (never default).
+    pub partial_on_error_fail_open: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 #[schemars(deny_unknown_fields)]
@@ -193,6 +217,7 @@ pub struct Config {
     pub providers: ProvidersConfig,
     pub thresholds: Thresholds,
     pub exit_codes: ExitCodesConfig,
+    pub runner: RunnerConfig,
     pub governance: GovernanceConfig,
 }
 
@@ -204,6 +229,7 @@ impl Default for Config {
             providers: ProvidersConfig::default(),
             thresholds: Thresholds::default(),
             exit_codes: ExitCodesConfig::default(),
+            runner: RunnerConfig::default(),
             governance: GovernanceConfig::default(),
         }
     }
@@ -229,8 +255,17 @@ impl Config {
         crate_root: &Path,
         strict_override: Option<bool>,
     ) -> Result<LoadedConfig> {
+        Self::load_for_root_with_strict_quiet(path, crate_root, strict_override, false)
+    }
+
+    pub fn load_for_root_with_strict_quiet(
+        path: Option<&Path>,
+        crate_root: &Path,
+        strict_override: Option<bool>,
+        quiet: bool,
+    ) -> Result<LoadedConfig> {
         if let Some(path) = path {
-            return Self::from_file(path, strict_override)
+            return Self::from_file(path, strict_override, quiet)
                 .map(|(config, source)| LoadedConfig {
                     config,
                     source: Some(source),
@@ -240,7 +275,7 @@ impl Config {
 
         for candidate in default_config_candidates(crate_root) {
             if candidate.is_file() {
-                return Self::from_file(&candidate, strict_override)
+                return Self::from_file(&candidate, strict_override, quiet)
                     .map(|(config, source)| LoadedConfig {
                         config,
                         source: Some(source),
@@ -260,7 +295,7 @@ impl Config {
     }
 
     pub fn from_toml_str_with_strict(text: &str, strict_override: Option<bool>) -> Result<Self> {
-        parse_str(text, "<inline config>", strict_override).map_err(anyhow::Error::new)
+        parse_str(text, "<inline config>", strict_override, false).map_err(anyhow::Error::new)
     }
 
     pub fn validate(&self) -> std::result::Result<(), ConfigError> {
@@ -325,6 +360,7 @@ impl Config {
     fn from_file(
         path: &Path,
         strict_override: Option<bool>,
+        quiet: bool,
     ) -> std::result::Result<(Self, PathBuf), ConfigError> {
         let content = std::fs::read_to_string(path).map_err(|e| {
             ConfigError(format!(
@@ -332,7 +368,12 @@ impl Config {
                 path.display()
             ))
         })?;
-        let config = parse_str(&content, &path.display().to_string(), strict_override)?;
+        let config = parse_str(
+            &content,
+            &path.display().to_string(),
+            strict_override,
+            quiet,
+        )?;
         let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         Ok((config, resolved))
     }
@@ -342,6 +383,7 @@ fn parse_str(
     text: &str,
     label: &str,
     strict_override: Option<bool>,
+    quiet: bool,
 ) -> std::result::Result<Config, ConfigError> {
     let value: toml::Value = toml::from_str(text)
         .map_err(|e| ConfigError(format!("failed to parse config from {label}: {e}")))?;
@@ -362,7 +404,7 @@ fn parse_str(
     config
         .validate()
         .map_err(|e| ConfigError(format!("config validation failed for {label}: {}", e.0)))?;
-    if !config.strict_config {
+    if !config.strict_config && !quiet {
         eprintln!(
             "warning: strict_config = false is deprecated (supported for one minor cycle); remove it to enable strict unknown-key validation"
         );
@@ -437,7 +479,40 @@ pub(crate) fn valid_protected_key_names() -> Vec<String> {
 }
 
 #[cfg(test)]
-mod tests {
+mod per_file_config_tests {
+    use super::*;
+
+    #[test]
+    fn coverage_per_file_defaults_and_partial_toml() {
+        let cfg = Config::from_toml_str("[providers.coverage]\nenabled = true\n").unwrap();
+        assert!(!cfg.providers.coverage.per_file);
+        assert!(!cfg.providers.coverage.uncovered_lines);
+        assert_eq!(cfg.providers.coverage.min_lines_for_lowest, 10);
+
+        let cfg2 = Config::from_toml_str(
+            "[providers.coverage]\nenabled = true\nper_file = true\nuncovered_lines = true\nmin_lines_for_lowest = 25\n",
+        )
+        .unwrap();
+        assert!(cfg2.providers.coverage.per_file);
+        assert!(cfg2.providers.coverage.uncovered_lines);
+        assert_eq!(cfg2.providers.coverage.min_lines_for_lowest, 25);
+        assert!(cfg2.providers.coverage.enabled);
+    }
+
+    #[test]
+    fn effective_toml_round_trips_with_new_coverage_keys() {
+        let cfg = Config::default();
+        let toml_text = cfg.to_canonical_toml().unwrap();
+        let parsed = Config::from_toml_str(&toml_text).unwrap();
+        assert_eq!(parsed, cfg);
+        assert!(config_schema_json()
+            .unwrap()
+            .contains("min_lines_for_lowest"));
+    }
+}
+
+#[cfg(test)]
+mod governance_key_tests {
     use super::*;
 
     #[test]
