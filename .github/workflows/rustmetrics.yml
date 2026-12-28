@@ -112,8 +112,8 @@ jobs:
           CRITERION_HOME: ${{ runner.temp }}/criterion-parsers
         run: |
           set -uo pipefail
-          cargo bench --locked --bench parsers -- --quick
-          RC=$?
+          RC=0
+          cargo bench --locked --bench parsers -- --quick || RC=$?
           echo "### Parser benchmarks (informational, non-gating)" >> "$GITHUB_STEP_SUMMARY"
           echo "criterion --quick exit code: $RC (timing results never gate CI)" >> "$GITHUB_STEP_SUMMARY"
 

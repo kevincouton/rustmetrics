@@ -72,12 +72,17 @@ impl CargoOptions {
 /// `-j=N`, `--jobs`, or `--jobs=N`). Used so `--jobs` from rustmetrics never
 /// overrides an explicit user `-j`/`--jobs` in `command_argv` or `extra_args`.
 pub fn has_explicit_jobs(args: &[String]) -> bool {
-    args.iter().any(|arg| {
-        arg == "-j"
-            || arg == "--jobs"
-            || arg.starts_with("--jobs=")
-            || (arg.starts_with("-j") && arg.len() > 2)
-    })
+    for arg in args {
+        let short_num = arg
+            .strip_prefix("-j")
+            .filter(|rest| !rest.is_empty())
+            .map(|rest| rest.strip_prefix('=').unwrap_or(rest))
+            .is_some_and(|num| !num.is_empty() && num.chars().all(|c| c.is_ascii_digit()));
+        if arg == "-j" || arg == "--jobs" || arg.starts_with("--jobs=") || short_num {
+            return true;
+        }
+    }
+    false
 }
 
 /// Set `CARGO_BUILD_JOBS` on `cmd` from `jobs` unless `jobs` is `None`, an explicit
