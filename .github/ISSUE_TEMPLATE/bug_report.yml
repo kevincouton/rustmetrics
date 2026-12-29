@@ -12,8 +12,8 @@ body:
     id: version
     attributes:
       label: rustmetrics version
-      description: Output of `rustmetrics --version` and, if using the GitHub Action, the tag in `uses:` (e.g. `v0.3.0`).
-      placeholder: rustmetrics 0.3.0 (or git SHA / action ref)
+      description: Output of `rustmetrics --version` and, if using the GitHub Action, the tag in `uses:` (e.g. `v0.4.0`).
+      placeholder: rustmetrics 0.4.0 (or git SHA / action ref)
     validations:
       required: true
   - type: input
