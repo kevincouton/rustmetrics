@@ -2,456 +2,2122 @@
   "branch_rate": null,
   "dead_count": 0,
   "dead_items": [],
-  "function_count": 170,
-  "function_rate": 0.948718,
+  "function_count": 656,
+  "function_rate": 0.885262,
   "functions": [
     {
-      "file": "src/reporter/human.rs",
-      "line": 7,
-      "lines": 84,
-      "name": "render",
-      "stmts": 40
-    },
-    {
-      "file": "src/lib.rs",
-      "line": 35,
-      "lines": 77,
-      "name": "run",
-      "stmts": 42
+      "file": "src/reporter/markdown.rs",
+      "line": 105,
+      "lines": 78,
+      "name": "summary_section",
+      "stmts": 24
     },
     {
       "file": "src/providers/function_size.rs",
-      "line": 19,
-      "lines": 72,
+      "line": 26,
+      "lines": 76,
       "name": "analyze_source",
+      "stmts": 43
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 1141,
+      "lines": 74,
+      "name": "owner_index_longest_prefix_and_attribute_hits",
+      "stmts": 33
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 161,
+      "lines": 74,
+      "name": "run_workspace",
+      "stmts": 27
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 471,
+      "lines": 73,
+      "name": "coverage_lines",
+      "stmts": 23
+    },
+    {
+      "file": "src/lib.rs",
+      "line": 334,
+      "lines": 69,
+      "name": "color_precedence_and_machine_format_safety",
+      "stmts": 11
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "line": 216,
+      "lines": 69,
+      "name": "render",
+      "stmts": 34
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 834,
+      "lines": 69,
+      "name": "run_member",
+      "stmts": 26
+    },
+    {
+      "file": "src/baseline.rs",
+      "line": 324,
+      "lines": 69,
+      "name": "run_update",
+      "stmts": 20
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 558,
+      "lines": 69,
+      "name": "set_threshold_number",
+      "stmts": 44
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 507,
+      "lines": 67,
+      "name": "coverage_outcome",
+      "stmts": 18
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 1293,
+      "lines": 67,
+      "name": "member_file_to_ws_collapses_dotdot_before_ownership",
       "stmts": 39
     },
     {
-      "file": "src/reporter/markdown.rs",
-      "line": 14,
+      "file": "src/config_lines.rs",
+      "line": 179,
+      "lines": 67,
+      "name": "scan_value",
+      "stmts": 43
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 153,
+      "lines": 65,
+      "name": "render_report",
+      "stmts": 40
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 488,
+      "lines": 64,
+      "name": "build_providers",
+      "stmts": 21
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 210,
+      "lines": 64,
+      "name": "parse_full_parts",
+      "stmts": 30
+    },
+    {
+      "file": "src/baseline.rs",
+      "line": 31,
+      "lines": 62,
+      "name": "from_args",
+      "stmts": 29
+    },
+    {
+      "file": "src/lib.rs",
+      "line": 92,
+      "lines": 62,
+      "name": "load_config_for_run",
+      "stmts": 36
+    },
+    {
+      "file": "src/annotate.rs",
+      "line": 59,
       "lines": 61,
-      "name": "summary_section",
-      "stmts": 19
+      "name": "collect_annotations",
+      "stmts": 16
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 277,
+      "lines": 61,
+      "name": "scan",
+      "stmts": 50
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 237,
+      "lines": 60,
+      "name": "find_tracked_base_config",
+      "stmts": 42
     },
     {
       "file": "src/providers/dead_code.rs",
-      "line": 21,
+      "line": 111,
       "lines": 59,
       "name": "parse_output",
       "stmts": 40
     },
     {
-      "file": "src/diff.rs",
-      "line": 155,
-      "lines": 57,
-      "name": "collect",
-      "stmts": 21
+      "file": "src/governance.rs",
+      "line": 648,
+      "lines": 56,
+      "name": "apply_gate_governance",
+      "stmts": 26
     },
     {
       "file": "src/reporter/html.rs",
-      "line": 22,
-      "lines": 41,
+      "line": 92,
+      "lines": 56,
       "name": "coverage_cards",
-      "stmts": 16
+      "stmts": 23
+    },
+    {
+      "file": "src/lib.rs",
+      "line": 417,
+      "lines": 55,
+      "name": "build_agent_options",
+      "stmts": 27
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 362,
+      "lines": 55,
+      "name": "collect_min_thresholds",
+      "stmts": 13
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 743,
+      "lines": 55,
+      "name": "detached_reader_stops_appending_after_grace_timeout",
+      "stmts": 20
     },
     {
       "file": "src/config/strict.rs",
-      "line": 197,
-      "lines": 41,
+      "line": 281,
+      "lines": 55,
       "name": "strict_allowlists_exactly_match_schemars_properties",
-      "stmts": 6
+      "stmts": 9
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 415,
+      "lines": 55,
+      "name": "summary_section",
+      "stmts": 20
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "line": 34,
+      "lines": 54,
+      "name": "lowest_files_section",
+      "stmts": 26
+    },
+    {
+      "file": "src/reporter/mod.rs",
+      "line": 73,
+      "lines": 54,
+      "name": "rows_sorted_failing_first_and_render_metrics",
+      "stmts": 17
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 418,
+      "lines": 51,
+      "name": "collect_max_thresholds",
+      "stmts": 13
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 344,
+      "lines": 51,
+      "name": "enumerate_workspace",
+      "stmts": 17
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 1034,
+      "lines": 50,
+      "name": "collect_member_diff",
+      "stmts": 23
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 106,
+      "lines": 50,
+      "name": "unquote_git_quoted_body",
+      "stmts": 36
     },
     {
       "file": "src/runner.rs",
-      "line": 284,
-      "lines": 39,
+      "line": 329,
+      "lines": 49,
+      "name": "attach_diff_coverage",
+      "stmts": 26
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 236,
+      "lines": 49,
+      "name": "finalize_report",
+      "stmts": 13
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 809,
+      "lines": 49,
+      "name": "offending_files_block",
+      "stmts": 24
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 470,
+      "lines": 48,
+      "name": "collect_provider_rules",
+      "stmts": 9
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 985,
+      "lines": 48,
+      "name": "collect_unused_deps",
+      "stmts": 24
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 352,
+      "lines": 48,
+      "name": "find_entry_in_inline_table",
+      "stmts": 41
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 27,
+      "lines": 48,
+      "name": "lowest_files_html",
+      "stmts": 15
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 94,
+      "lines": 48,
+      "name": "remediation",
+      "stmts": 4
+    },
+    {
+      "file": "src/config.rs",
+      "line": 444,
+      "lines": 48,
+      "name": "validate",
+      "stmts": 21
+    },
+    {
+      "file": "src/config.rs",
+      "line": 809,
+      "lines": 47,
+      "name": "partial_override_inheritance_and_first_match_wins",
+      "stmts": 17
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 695,
+      "lines": 46,
+      "name": "escaped_grandchild_pipe_holder_cannot_defeat_timeout",
+      "stmts": 16
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 806,
+      "lines": 46,
+      "name": "every_accepted_protected_key_alias_protects_at_least_one_key",
+      "stmts": 34
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 1013,
+      "lines": 46,
+      "name": "safe_snippet_lines",
+      "stmts": 27
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 966,
+      "lines": 46,
+      "name": "snippets_section",
+      "stmts": 41
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 274,
+      "lines": 46,
+      "name": "spawn_reader",
+      "stmts": 6
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 348,
+      "lines": 45,
+      "name": "render_html",
+      "stmts": 6
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 628,
+      "lines": 44,
+      "name": "group_summary",
+      "stmts": 11
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 904,
+      "lines": 43,
+      "name": "collect_dead_code",
+      "stmts": 18
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 1076,
+      "lines": 42,
+      "name": "file_filter_never_changes_aggregate_coverage_or_gate",
+      "stmts": 14
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 493,
+      "lines": 42,
+      "name": "untracked_added_lines",
+      "stmts": 17
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "line": 269,
+      "lines": 42,
+      "name": "violations_section",
+      "stmts": 16
+    },
+    {
+      "file": "src/baseline.rs",
+      "line": 178,
+      "lines": 42,
+      "name": "write_unique_temp",
+      "stmts": 16
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 885,
+      "lines": 41,
       "name": "collect_diff_violation",
       "stmts": 7
     },
     {
-      "file": "src/diff.rs",
-      "line": 8,
-      "lines": 39,
-      "name": "parse_added_lines",
-      "stmts": 39
+      "file": "src/providers/coverage.rs",
+      "line": 540,
+      "lines": 41,
+      "name": "collect_live",
+      "stmts": 23
     },
     {
-      "file": "src/runner.rs",
-      "line": 63,
-      "lines": 38,
-      "name": "run",
+      "file": "src/reporter/agent.rs",
+      "line": 886,
+      "lines": 41,
+      "name": "function_size_block",
+      "stmts": 25
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 414,
+      "lines": 41,
+      "name": "select",
+      "stmts": 16
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 1251,
+      "lines": 40,
+      "name": "aggregate_diff_sums_and_rates",
+      "stmts": 11
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 219,
+      "lines": 40,
+      "name": "build_groups",
+      "stmts": 20
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 571,
+      "lines": 40,
+      "name": "collect_added_lines",
+      "stmts": 19
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "line": 6,
+      "lines": 40,
+      "name": "file_coverage_lines",
+      "stmts": 19
+    },
+    {
+      "file": "src/config.rs",
+      "line": 510,
+      "lines": 40,
+      "name": "validate_overrides",
+      "stmts": 22
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 519,
+      "lines": 39,
+      "name": "collect_command_and_rustflags_rules",
       "stmts": 13
     },
     {
-      "file": "src/providers/coverage.rs",
-      "line": 57,
+      "file": "src/providers/exec.rs",
+      "line": 596,
+      "lines": 39,
+      "name": "extra_args_skip_duplicate_singletons_without_touching_repeatable_or_post_dd",
+      "stmts": 9
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 588,
+      "lines": 39,
+      "name": "render_group",
+      "stmts": 17
+    },
+    {
+      "file": "src/reporter/mod.rs",
+      "line": 27,
+      "lines": 38,
+      "name": "member_summary_rows",
+      "stmts": 2
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 321,
+      "lines": 38,
+      "name": "wait_for_status",
+      "stmts": 18
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 712,
       "lines": 37,
-      "name": "parse_json",
-      "stmts": 5
-    },
-    {
-      "file": "src/runner.rs",
-      "line": 22,
-      "lines": 36,
-      "name": "new",
-      "stmts": 14
-    },
-    {
-      "file": "src/runner.rs",
-      "line": 166,
-      "lines": 35,
       "name": "collect_min_rate",
       "stmts": 7
     },
     {
-      "file": "src/providers/dead_code.rs",
-      "line": 166,
-      "lines": 32,
-      "name": "collect",
-      "stmts": 12
-    },
-    {
-      "file": "src/providers/function_size.rs",
-      "line": 145,
-      "lines": 32,
-      "name": "collect",
-      "stmts": 22
-    },
-    {
-      "file": "src/runner.rs",
-      "line": 233,
-      "lines": 32,
-      "name": "collect_function_violations",
+      "file": "src/reporter/sarif.rs",
+      "line": 334,
+      "lines": 37,
+      "name": "render",
       "stmts": 14
     },
     {
-      "file": "src/diff.rs",
-      "line": 91,
-      "lines": 32,
-      "name": "compute_from_texts",
+      "file": "src/annotate.rs",
+      "line": 166,
+      "lines": 36,
+      "name": "annotations_escape_properties_cap_at_10_and_emit_notice",
+      "stmts": 10
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 594,
+      "lines": 36,
+      "name": "build_inventory",
       "stmts": 19
     },
     {
-      "file": "src/providers/coverage.rs",
-      "line": 127,
-      "lines": 31,
+      "file": "src/providers/function_size.rs",
+      "line": 156,
+      "lines": 36,
       "name": "collect",
-      "stmts": 12
+      "stmts": 26
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 948,
+      "lines": 36,
+      "name": "collect_function_sizes",
+      "stmts": 17
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 545,
+      "lines": 36,
+      "name": "count_gate_line",
+      "stmts": 11
     },
     {
       "file": "src/config.rs",
-      "line": 301,
-      "lines": 31,
+      "line": 766,
+      "lines": 36,
+      "name": "diff_mode_and_include_untracked_defaults_toml_schema_and_round_trip",
+      "stmts": 16
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "line": 415,
+      "lines": 36,
+      "name": "junit_configured_coverage_pass_and_failed_overlap",
+      "stmts": 10
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 387,
+      "lines": 36,
+      "name": "line_counts_from_segments",
+      "stmts": 25
+    },
+    {
+      "file": "src/baseline.rs",
+      "line": 259,
+      "lines": 36,
+      "name": "verify_spliced_config",
+      "stmts": 9
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 781,
+      "lines": 35,
+      "name": "collect_function_violations",
+      "stmts": 15
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 342,
+      "lines": 35,
+      "name": "error_section",
+      "stmts": 15
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 574,
+      "lines": 35,
+      "name": "evaluate_loosenings",
+      "stmts": 5
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "line": 342,
+      "lines": 35,
+      "name": "functions_section",
+      "stmts": 18
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "line": 220,
+      "lines": 35,
+      "name": "render_human_rows",
+      "stmts": 18
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 157,
+      "lines": 34,
+      "name": "collect_providers_parallel",
+      "stmts": 0
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 488,
+      "lines": 34,
+      "name": "insert_into_inline_table",
+      "stmts": 25
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "line": 379,
+      "lines": 34,
+      "name": "junit_partial_failed_coverage_never_fakes_pass",
+      "stmts": 8
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 599,
+      "lines": 34,
+      "name": "normalize_report_paths",
+      "stmts": 21
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 46,
+      "lines": 34,
+      "name": "parse_added_lines",
+      "stmts": 33
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 669,
+      "lines": 34,
+      "name": "parse_full_json_relative_paths_sorts_and_uncovered_ranges",
+      "stmts": 12
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 85,
+      "lines": 34,
+      "name": "parse_key_segment",
+      "stmts": 24
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 705,
+      "lines": 34,
+      "name": "push_loosening_violations",
+      "stmts": 7
+    },
+    {
+      "file": "src/lib.rs",
+      "line": 241,
+      "lines": 34,
+      "name": "run",
+      "stmts": 30
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "line": 100,
+      "lines": 33,
+      "name": "coverage_lines",
+      "stmts": 12
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 687,
+      "lines": 33,
+      "name": "inline_thresholds_table_update_and_insert_stay_valid_toml",
+      "stmts": 13
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 801,
+      "lines": 33,
+      "name": "normal_child_exit_with_lingering_pipe_holder_returns_promptly",
+      "stmts": 14
+    },
+    {
+      "file": "src/partial.rs",
+      "line": 270,
+      "lines": 33,
+      "name": "partial_exit_precedence_and_fail_open_and_legacy",
+      "stmts": 13
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 437,
+      "lines": 33,
+      "name": "run_command_with_timeout",
+      "stmts": 11
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 714,
+      "lines": 33,
+      "name": "segment_line_table_expands_multiline_regions_and_wraps_counts",
+      "stmts": 6
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 119,
+      "lines": 32,
+      "name": "candidate_rel_paths",
+      "stmts": 24
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 659,
+      "lines": 32,
+      "name": "collect_with_options",
+      "stmts": 10
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 202,
+      "lines": 32,
+      "name": "compute_from_added",
+      "stmts": 17
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 1085,
+      "lines": 32,
+      "name": "finish_diff",
+      "stmts": 4
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 1217,
+      "lines": 32,
+      "name": "manifest_dir_and_member_file_to_ws_normalization",
+      "stmts": 17
+    },
+    {
+      "file": "src/config.rs",
+      "line": 600,
+      "lines": 32,
       "name": "parse_str",
       "stmts": 12
     },
     {
-      "file": "src/reporter/html.rs",
-      "line": 152,
-      "lines": 31,
-      "name": "render",
+      "file": "src/reporter/mod.rs",
+      "line": 194,
+      "lines": 32,
+      "name": "relative_posix_artifact",
+      "stmts": 23
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 749,
+      "lines": 32,
+      "name": "segment_line_table_skipped_and_non_count_segments_not_falsely_uncovered",
       "stmts": 3
     },
     {
-      "file": "src/providers/unused_deps.rs",
-      "line": 60,
-      "lines": 30,
-      "name": "collect",
+      "file": "src/diff.rs",
+      "line": 697,
+      "lines": 32,
+      "name": "unquotes_git_c_style_paths_with_spaces_quotes_octals_and_escapes",
       "stmts": 10
     },
     {
+      "file": "src/annotate.rs",
+      "line": 204,
+      "lines": 31,
+      "name": "aggregate_and_error_and_dead_code_shapes_and_omission",
+      "stmts": 7
+    },
+    {
       "file": "src/runner.rs",
-      "line": 202,
+      "line": 125,
+      "lines": 31,
+      "name": "collect_providers",
+      "stmts": 15
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "line": 75,
+      "lines": 31,
+      "name": "command_for",
+      "stmts": 22
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "line": 184,
+      "lines": 31,
+      "name": "errors_section",
+      "stmts": 10
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "line": 396,
+      "lines": 31,
+      "name": "gate_loosened_fingerprints_distinct_per_key_and_line_shift_stable",
+      "stmts": 13
+    },
+    {
+      "file": "src/config.rs",
+      "line": 404,
+      "lines": 31,
+      "name": "load_for_root_with_strict_quiet",
+      "stmts": 10
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 146,
+      "lines": 31,
+      "name": "scan_string",
+      "stmts": 22
+    },
+    {
+      "file": "src/partial.rs",
+      "line": 323,
+      "lines": 31,
+      "name": "unevaluated_thresholds_are_not_evaluated_from_empty_data",
+      "stmts": 19
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 702,
+      "lines": 31,
+      "name": "workspace_violation_bullets",
+      "stmts": 5
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 192,
+      "lines": 30,
+      "name": "apply_provider_result",
+      "stmts": 13
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 456,
+      "lines": 30,
+      "name": "collect_coverage",
+      "stmts": 12
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 750,
       "lines": 30,
       "name": "collect_coverage_violations",
       "stmts": 6
     },
     {
-      "file": "src/config.rs",
-      "line": 210,
+      "file": "src/cli.rs",
+      "line": 324,
       "lines": 30,
-      "name": "load_for_root_with_strict",
+      "name": "diff_and_coverage_report_flags_parse_and_conflict",
+      "stmts": 7
+    },
+    {
+      "file": "src/model.rs",
+      "line": 525,
+      "lines": 30,
+      "name": "lowest_coverage_files_filters_min_lines_and_ties",
+      "stmts": 6
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 45,
+      "lines": 30,
+      "name": "new",
+      "stmts": 13
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 301,
+      "lines": 30,
+      "name": "result_title",
+      "stmts": 7
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 80,
+      "lines": 30,
+      "name": "run",
+      "stmts": 21
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "line": 312,
+      "lines": 29,
+      "name": "dead_code_section",
+      "stmts": 18
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 223,
+      "lines": 29,
+      "name": "emit_timing_summary",
+      "stmts": 15
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 281,
+      "lines": 29,
+      "name": "errors_section",
+      "stmts": 5
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 656,
+      "lines": 29,
+      "name": "handles_dotted_threshold_key_at_root_and_quoted_keys",
+      "stmts": 12
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 803,
+      "lines": 29,
+      "name": "member_file_to_ws",
+      "stmts": 26
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "line": 429,
+      "lines": 29,
+      "name": "non_key_fallback_uses_line_or_detail_hash_without_collisions",
+      "stmts": 11
+    },
+    {
+      "file": "src/model.rs",
+      "line": 38,
+      "lines": 29,
+      "name": "relative_posix_path",
+      "stmts": 21
+    },
+    {
+      "file": "src/baseline.rs",
+      "line": 126,
+      "lines": 29,
+      "name": "resolve_baseline_target",
+      "stmts": 15
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 311,
+      "lines": 29,
+      "name": "status_banner",
+      "stmts": 12
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 247,
+      "lines": 29,
+      "name": "try_parse_header",
+      "stmts": 18
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 224,
+      "lines": 29,
+      "name": "unused_deps_section",
+      "stmts": 10
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 79,
+      "lines": 29,
+      "name": "verify_ref_commit",
+      "stmts": 4
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "line": 134,
+      "lines": 28,
+      "name": "dead_lines",
+      "stmts": 16
+    },
+    {
+      "file": "src/lib.rs",
+      "line": 300,
+      "lines": 28,
+      "name": "finish_run",
+      "stmts": 19
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 673,
+      "lines": 28,
+      "name": "generic_group_bullets",
+      "stmts": 9
+    },
+    {
+      "file": "src/partial.rs",
+      "line": 203,
+      "lines": 28,
+      "name": "partial_exit_error",
+      "stmts": 5
+    },
+    {
+      "file": "src/reporter/mod.rs",
+      "line": 249,
+      "lines": 28,
+      "name": "relative_posix_path_strips_root_and_backslashes",
+      "stmts": 8
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 328,
+      "lines": 28,
+      "name": "remediation_differs_for_missing_binary_exit_and_parse",
+      "stmts": 17
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "line": 269,
+      "lines": 28,
+      "name": "violation_results",
+      "stmts": 0
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 316,
+      "lines": 27,
+      "name": "aggregate_diff",
+      "stmts": 17
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "line": 72,
+      "lines": 27,
+      "name": "errors_block",
+      "stmts": 12
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "line": 163,
+      "lines": 27,
+      "name": "function_size_lines",
+      "stmts": 15
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 1014,
+      "lines": 27,
+      "name": "function_violations_carry_structured_file_and_line",
+      "stmts": 9
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 405,
+      "lines": 27,
+      "name": "handle_diff_outcome",
       "stmts": 10
     },
     {
       "file": "src/config.rs",
-      "line": 249,
-      "lines": 30,
-      "name": "validate",
-      "stmts": 16
+      "line": 893,
+      "lines": 27,
+      "name": "invalid_override_rules_fail_validation_and_schema_is_optional",
+      "stmts": 12
     },
     {
-      "file": "src/reporter/markdown.rs",
-      "line": 152,
-      "lines": 29,
-      "name": "functions_section",
+      "file": "src/reporter/junit.rs",
+      "line": 331,
+      "lines": 27,
+      "name": "junit_only_function_size_enabled_skips_other_four_gates",
       "stmts": 12
     },
     {
       "file": "src/reporter/markdown.rs",
-      "line": 124,
+      "line": 216,
       "lines": 27,
-      "name": "dead_code_section",
+      "name": "unused_deps_section",
+      "stmts": 14
+    },
+    {
+      "file": "src/config.rs",
+      "line": 705,
+      "lines": 27,
+      "name": "valid_protected_key_names",
+      "stmts": 14
+    },
+    {
+      "file": "src/partial.rs",
+      "line": 36,
+      "lines": 26,
+      "name": "affected_thresholds_for",
+      "stmts": 9
+    },
+    {
+      "file": "src/baseline.rs",
+      "line": 229,
+      "lines": 26,
+      "name": "atomic_write",
+      "stmts": 10
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 703,
+      "lines": 26,
+      "name": "attribute_line_hits",
       "stmts": 13
     },
     {
-      "file": "src/providers/coverage.rs",
-      "line": 29,
-      "lines": 27,
-      "name": "run_summary",
-      "stmts": 6
+      "file": "src/diff.rs",
+      "line": 403,
+      "lines": 26,
+      "name": "base_commit_sha",
+      "stmts": 13
+    },
+    {
+      "file": "src/config/strict.rs",
+      "line": 130,
+      "lines": 26,
+      "name": "check_overrides_entries",
+      "stmts": 13
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 859,
+      "lines": 26,
+      "name": "dead_code_block",
+      "stmts": 15
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 369,
+      "lines": 26,
+      "name": "diff_coverage_command",
+      "stmts": 16
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 404,
+      "lines": 26,
+      "name": "find_key_line",
+      "stmts": 19
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 254,
+      "lines": 26,
+      "name": "function_rows",
+      "stmts": 11
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 408,
+      "lines": 26,
+      "name": "members_section_escapes_and_single_crate_has_no_placeholder_or_table",
+      "stmts": 12
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 184,
+      "lines": 26,
+      "name": "parse_name_status_z",
+      "stmts": 18
     },
     {
       "file": "src/errors.rs",
-      "line": 181,
+      "line": 192,
       "lines": 26,
       "name": "precedence_threshold_violations_beat_provider_errors_and_legacy_maps_all",
       "stmts": 9
     },
     {
-      "file": "src/runner.rs",
-      "line": 123,
-      "lines": 25,
-      "name": "apply_thresholds",
-      "stmts": 7
+      "file": "src/governance.rs",
+      "line": 306,
+      "lines": 26,
+      "name": "read_base_config",
+      "stmts": 12
     },
     {
-      "file": "src/reporter/markdown.rs",
-      "line": 98,
-      "lines": 25,
-      "name": "violations_section",
+      "file": "src/runner.rs",
+      "line": 839,
+      "lines": 26,
+      "name": "segment_glob_match",
+      "stmts": 23
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 102,
+      "lines": 26,
+      "name": "selected_functions",
+      "stmts": 11
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 172,
+      "lines": 26,
+      "name": "violations_block",
+      "stmts": 9
+    },
+    {
+      "file": "src/cli.rs",
+      "line": 296,
+      "lines": 26,
+      "name": "workspace_and_package_selection_flags_parse",
       "stmts": 10
     },
     {
+      "file": "src/reporter/sarif.rs",
+      "line": 136,
+      "lines": 25,
+      "name": "build_rules",
+      "stmts": 6
+    },
+    {
+      "file": "src/errors.rs",
+      "line": 220,
+      "lines": 25,
+      "name": "fallback_classification_distinguishes_config_tool_and_unknown",
+      "stmts": 9
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 525,
+      "lines": 25,
+      "name": "insert_after_root_dotted",
+      "stmts": 14
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 1060,
+      "lines": 25,
+      "name": "reverify_section",
+      "stmts": 5
+    },
+    {
+      "file": "src/annotate.rs",
+      "line": 32,
+      "lines": 25,
+      "name": "to_command",
+      "stmts": 15
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 928,
+      "lines": 25,
+      "name": "unused_deps_block",
+      "stmts": 15
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 389,
+      "lines": 25,
+      "name": "workspace_summary_section",
+      "stmts": 9
+    },
+    {
+      "file": "src/cli.rs",
+      "line": 356,
+      "lines": 24,
+      "name": "bare_rerun_command_does_not_swallow_positional_crate_root",
+      "stmts": 6
+    },
+    {
+      "file": "src/baseline.rs",
+      "line": 394,
+      "lines": 24,
+      "name": "check_not_lower",
+      "stmts": 7
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 199,
+      "lines": 24,
+      "name": "dead_rows",
+      "stmts": 9
+    },
+    {
+      "file": "src/lib.rs",
+      "line": 182,
+      "lines": 24,
+      "name": "emit_payload",
+      "stmts": 8
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "line": 159,
+      "lines": 24,
+      "name": "failure_case",
+      "stmts": 7
+    },
+    {
+      "file": "src/model.rs",
+      "line": 10,
+      "lines": 24,
+      "name": "format_line_ranges",
+      "stmts": 21
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "line": 244,
+      "lines": 24,
+      "name": "members_section",
+      "stmts": 8
+    },
+    {
       "file": "src/config/strict.rs",
-      "line": 171,
+      "line": 255,
       "lines": 24,
       "name": "schema_property_keys",
       "stmts": 8
     },
     {
+      "file": "src/providers/coverage.rs",
+      "line": 783,
+      "lines": 24,
+      "name": "segment_line_table_llvm_max_of_wrapped_and_region_entry_counts",
+      "stmts": 2
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "line": 191,
+      "lines": 24,
+      "name": "unused_dep_lines",
+      "stmts": 16
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 634,
+      "lines": 23,
+      "name": "absorb_output",
+      "stmts": 9
+    },
+    {
       "file": "src/providers/unused_deps.rs",
-      "line": 16,
+      "line": 137,
+      "lines": 23,
+      "name": "collect_with_fallback",
+      "stmts": 9
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 151,
+      "lines": 23,
+      "name": "command_for",
+      "stmts": 20
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "line": 184,
+      "lines": 23,
+      "name": "error_case",
+      "stmts": 3
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 730,
+      "lines": 23,
+      "name": "group_files_by_owner",
+      "stmts": 12
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 679,
+      "lines": 23,
+      "name": "lexical_normalize",
+      "stmts": 14
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 425,
+      "lines": 23,
+      "name": "line_execution_count",
+      "stmts": 14
+    },
+    {
+      "file": "src/lib.rs",
+      "line": 68,
+      "lines": 23,
+      "name": "render_report",
+      "stmts": 4
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "line": 256,
+      "lines": 22,
+      "name": "collect",
+      "stmts": 12
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 178,
+      "lines": 22,
+      "name": "extra_args_after_double_dash_bypass_singleton_dedup_and_preserve_existing_dd",
+      "stmts": 6
+    },
+    {
+      "file": "src/model.rs",
+      "line": 501,
+      "lines": 22,
+      "name": "file_coverage_and_report_backward_compatible_json",
+      "stmts": 13
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 342,
+      "lines": 22,
+      "name": "from_value",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 278,
+      "lines": 22,
+      "name": "load_report_file",
+      "stmts": 2
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "line": 94,
+      "lines": 22,
+      "name": "machete_command",
+      "stmts": 13
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 149,
+      "lines": 22,
+      "name": "members_section_html",
+      "stmts": 5
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "line": 161,
       "lines": 22,
       "name": "parse_json",
       "stmts": 8
     },
     {
+      "file": "src/runner.rs",
+      "line": 689,
+      "lines": 22,
+      "name": "push_violation",
+      "stmts": 3
+    },
+    {
       "file": "src/reporter/sarif.rs",
-      "line": 118,
+      "line": 310,
       "lines": 22,
-      "name": "render",
-      "stmts": 4
-    },
-    {
-      "file": "src/reporter/html.rs",
-      "line": 64,
-      "lines": 22,
-      "name": "violations_block",
-      "stmts": 5
-    },
-    {
-      "file": "src/reporter/html.rs",
-      "line": 129,
-      "lines": 21,
-      "name": "function_rows",
-      "stmts": 6
+      "name": "render_error_results",
+      "stmts": 0
     },
     {
       "file": "src/diff.rs",
-      "line": 133,
+      "line": 267,
+      "lines": 21,
+      "name": "branch_target",
+      "stmts": 10
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 491,
+      "lines": 21,
+      "name": "cargo_options_resolution_and_flags",
+      "stmts": 11
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 392,
+      "lines": 21,
+      "name": "collect_one_reader",
+      "stmts": 3
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 378,
+      "lines": 21,
+      "name": "command_exit_summary_keeps_only_last_20_lines_bounded",
+      "stmts": 9
+    },
+    {
+      "file": "src/config.rs",
+      "line": 307,
+      "lines": 21,
+      "name": "effective_thresholds",
+      "stmts": 2
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 582,
+      "lines": 21,
+      "name": "emit_progress",
+      "stmts": 8
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "line": 101,
+      "lines": 21,
+      "name": "escape_xml",
+      "stmts": 10
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "line": 23,
+      "lines": 21,
+      "name": "from_config_args",
+      "stmts": 3
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 738,
+      "lines": 21,
+      "name": "group_fix_line",
+      "stmts": 2
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 95,
+      "lines": 21,
+      "name": "record_diff_error",
+      "stmts": 12
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 346,
       "lines": 21,
       "name": "resolve_base_ref",
       "stmts": 19
     },
     {
-      "file": "src/reporter/html.rs",
-      "line": 107,
+      "file": "src/config.rs",
+      "line": 858,
       "lines": 21,
-      "name": "unused_deps_section",
+      "name": "root_package_dot_glob_and_package_name_matcher",
+      "stmts": 4
+    },
+    {
+      "file": "src/config.rs",
+      "line": 551,
+      "lines": 21,
+      "name": "validate_protected_keys",
+      "stmts": 11
+    },
+    {
+      "file": "src/lib.rs",
+      "line": 479,
+      "lines": 20,
+      "name": "auto_rerun_command_uses_crate_root_and_cli_diff_base_precedence",
+      "stmts": 6
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 35,
+      "lines": 20,
+      "name": "default",
+      "stmts": 0
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 81,
+      "lines": 20,
+      "name": "diff_new_path",
+      "stmts": 14
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 430,
+      "lines": 20,
+      "name": "diff_target_commit",
+      "stmts": 13
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "line": 293,
+      "lines": 20,
+      "name": "flags_with",
       "stmts": 5
     },
     {
-      "file": "src/reporter/markdown.rs",
-      "line": 76,
-      "lines": 21,
-      "name": "unused_deps_section",
-      "stmts": 8
+      "file": "src/baseline.rs",
+      "line": 102,
+      "lines": 20,
+      "name": "floor_rate",
+      "stmts": 15
+    },
+    {
+      "file": "src/config.rs",
+      "line": 578,
+      "lines": 20,
+      "name": "from_file",
+      "stmts": 3
     },
     {
       "file": "src/model.rs",
-      "line": 173,
+      "line": 417,
       "lines": 20,
       "name": "function_metric_round_trips_json",
       "stmts": 9
     },
     {
       "file": "src/runner.rs",
-      "line": 377,
+      "line": 818,
+      "lines": 20,
+      "name": "glob_match",
+      "stmts": 14
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 981,
       "lines": 20,
       "name": "measured_rate_above_and_below_min_behave",
       "stmts": 6
     },
     {
+      "file": "src/governance.rs",
+      "line": 784,
+      "lines": 20,
+      "name": "protected_keys_filter_and_allow_relax_semantics",
+      "stmts": 11
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 434,
+      "lines": 20,
+      "name": "provider_fail_fast_exit",
+      "stmts": 3
+    },
+    {
       "file": "src/providers/mod.rs",
-      "line": 110,
+      "line": 249,
       "lines": 20,
       "name": "remove_llvm_cov_env_clears_wrapper_keys_on_command",
       "stmts": 9
     },
     {
+      "file": "src/lib.rs",
+      "line": 207,
+      "lines": 20,
+      "name": "run_early_exit",
+      "stmts": 17
+    },
+    {
       "file": "src/providers/dead_code.rs",
-      "line": 81,
+      "line": 171,
       "lines": 20,
       "name": "rustflags_env",
       "stmts": 7
     },
     {
-      "file": "src/runner.rs",
-      "line": 102,
-      "lines": 19,
-      "name": "attach_diff_coverage",
-      "stmts": 7
+      "file": "src/reporter/agent.rs",
+      "line": 788,
+      "lines": 20,
+      "name": "sorted_offending_files",
+      "stmts": 2
     },
     {
-      "file": "src/reporter/html.rs",
-      "line": 87,
+      "file": "src/providers/coverage.rs",
+      "line": 309,
+      "lines": 20,
+      "name": "summary_from_totals",
+      "stmts": 2
+    },
+    {
+      "file": "src/config/strict.rs",
+      "line": 110,
       "lines": 19,
-      "name": "dead_rows",
-      "stmts": 4
+      "name": "check_tables",
+      "stmts": 16
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 487,
+      "lines": 19,
+      "name": "coverage_provider",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "line": 229,
+      "lines": 19,
+      "name": "dead_results",
+      "stmts": 0
     },
     {
       "file": "src/errors.rs",
-      "line": 141,
+      "line": 152,
       "lines": 19,
       "name": "exit_code_and_resolve_run_exit_code_never_disagree",
       "stmts": 7
     },
     {
+      "file": "src/providers/exec.rs",
+      "line": 157,
+      "lines": 19,
+      "name": "extra_args_literal_double_dash_appends_runner_args_verbatim",
+      "stmts": 3
+    },
+    {
+      "file": "src/lib.rs",
+      "line": 279,
+      "lines": 19,
+      "name": "human_color_enabled",
+      "stmts": 7
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 783,
+      "lines": 19,
+      "name": "member_summary",
+      "stmts": 12
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 722,
+      "lines": 19,
+      "name": "missing_key_appends_into_existing_or_new_section",
+      "stmts": 10
+    },
+    {
       "file": "src/diff.rs",
-      "line": 58,
+      "line": 167,
       "lines": 19,
       "name": "parse_lcov",
       "stmts": 16
     },
     {
       "file": "src/providers/mod.rs",
-      "line": 229,
+      "line": 441,
       "lines": 19,
       "name": "provider_output_function_sizes_round_trips_via_model",
       "stmts": 6
     },
     {
-      "file": "src/config/strict.rs",
-      "line": 54,
-      "lines": 18,
-      "name": "check_tables",
-      "stmts": 15
+      "file": "src/config_lines.rs",
+      "line": 465,
+      "lines": 19,
+      "name": "replace_numeric_span",
+      "stmts": 9
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "line": 117,
+      "lines": 19,
+      "name": "run_machete",
+      "stmts": 7
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 385,
+      "lines": 19,
+      "name": "summary_only_diff_error",
+      "stmts": 9
     },
     {
       "file": "src/model.rs",
-      "line": 153,
+      "line": 459,
+      "lines": 19,
+      "name": "threshold_violation_round_trips_json",
+      "stmts": 7
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 53,
+      "lines": 19,
+      "name": "tool_label",
+      "stmts": 4
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "line": 249,
+      "lines": 19,
+      "name": "unused_dep_results",
+      "stmts": 0
+    },
+    {
+      "file": "src/config.rs",
+      "line": 633,
+      "lines": 19,
+      "name": "validate_exec_spec",
+      "stmts": 9
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 91,
+      "lines": 18,
+      "name": "apply_jobs_env",
+      "stmts": 12
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 866,
+      "lines": 18,
+      "name": "collect_dead_code_violation",
+      "stmts": 5
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 521,
+      "lines": 18,
+      "name": "collect_from_report",
+      "stmts": 7
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 927,
+      "lines": 18,
+      "name": "collect_unused_deps_violation",
+      "stmts": 5
+    },
+    {
+      "file": "src/model.rs",
+      "line": 397,
       "lines": 18,
       "name": "coverage_summary_round_trips_json",
       "stmts": 8
     },
     {
       "file": "src/model.rs",
-      "line": 195,
+      "line": 439,
       "lines": 18,
       "name": "dead_code_item_round_trips_json",
       "stmts": 8
     },
     {
-      "file": "src/errors.rs",
-      "line": 209,
+      "file": "src/runner.rs",
+      "line": 553,
       "lines": 18,
-      "name": "fallback_classification_distinguishes_config_tool_and_unknown",
+      "name": "diff_options_for",
+      "stmts": 2
+    },
+    {
+      "file": "src/partial.rs",
+      "line": 234,
+      "lines": 18,
+      "name": "emit_stderr_summary",
       "stmts": 7
     },
     {
+      "file": "src/partial.rs",
+      "line": 93,
+      "lines": 18,
+      "name": "from_diff_error",
+      "stmts": 4
+    },
+    {
+      "file": "src/reporter/mod.rs",
+      "line": 138,
+      "lines": 18,
+      "name": "max_rows_truncated",
+      "stmts": 4
+    },
+    {
       "file": "src/runner.rs",
-      "line": 410,
+      "line": 1043,
       "lines": 18,
       "name": "measured_diff_coverage_branches",
       "stmts": 7
     },
     {
+      "file": "src/providers/mod.rs",
+      "line": 358,
+      "lines": 18,
+      "name": "parse_error_tool_label_prefers_tool_command_name",
+      "stmts": 6
+    },
+    {
       "file": "src/config.rs",
-      "line": 345,
+      "line": 679,
       "lines": 18,
       "name": "preparse_exit_code_mode",
       "stmts": 6
     },
     {
       "file": "src/providers/mod.rs",
-      "line": 189,
+      "line": 401,
       "lines": 18,
       "name": "provider_output_coverage_round_trips_via_model",
       "stmts": 6
     },
     {
       "file": "src/providers/mod.rs",
-      "line": 209,
+      "line": 421,
       "lines": 18,
       "name": "provider_output_dead_code_round_trips_via_model",
       "stmts": 6
     },
     {
-      "file": "src/model.rs",
-      "line": 215,
+      "file": "src/baseline.rs",
+      "line": 297,
       "lines": 18,
-      "name": "threshold_violation_round_trips_json",
-      "stmts": 7
+      "name": "run_from_cli",
+      "stmts": 13
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 39,
+      "lines": 18,
+      "name": "with_branch",
+      "stmts": 0
     },
     {
       "file": "src/config/strict.rs",
-      "line": 100,
+      "line": 184,
       "lines": 17,
       "name": "check_unknown_keys",
       "stmts": 9
     },
     {
-      "file": "src/runner.rs",
-      "line": 266,
+      "file": "src/providers/exec.rs",
+      "line": 414,
       "lines": 17,
-      "name": "collect_dead_code_violation",
+      "name": "collect_readers",
       "stmts": 5
     },
     {
-      "file": "src/runner.rs",
-      "line": 324,
+      "file": "src/model.rs",
+      "line": 79,
       "lines": 17,
-      "name": "collect_unused_deps_violation",
-      "stmts": 5
+      "name": "display_path",
+      "stmts": 13
+    },
+    {
+      "file": "src/errors.rs",
+      "line": 90,
+      "lines": 17,
+      "name": "exit_code_of_error",
+      "stmts": 12
+    },
+    {
+      "file": "src/baseline.rs",
+      "line": 424,
+      "lines": 17,
+      "name": "floor_rate_exact_decimals_and_tricky_floats",
+      "stmts": 15
+    },
+    {
+      "file": "src/annotate.rs",
+      "line": 237,
+      "lines": 17,
+      "name": "future_gate_loosened_violation_annotates_generically_without_file",
+      "stmts": 4
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 459,
+      "lines": 17,
+      "name": "git_prefix_for_root",
+      "stmts": 4
     },
     {
       "file": "src/providers/function_size.rs",
-      "line": 122,
+      "line": 133,
       "lines": 17,
       "name": "is_statement",
       "stmts": 0
     },
     {
-      "file": "src/reporter/sarif.rs",
-      "line": 82,
+      "file": "src/reporter/junit.rs",
+      "line": 360,
       "lines": 17,
-      "name": "violation_results",
-      "stmts": 0
+      "name": "junit_all_gates_disabled_or_unconfigured_all_skipped",
+      "stmts": 10
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 539,
+      "lines": 17,
+      "name": "lcov_hits_for_root",
+      "stmts": 11
+    },
+    {
+      "file": "src/model.rs",
+      "line": 112,
+      "lines": 17,
+      "name": "lowest_coverage_files",
+      "stmts": 2
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "line": 458,
+      "lines": 17,
+      "name": "member_field_adds_suffix_only_when_present",
+      "stmts": 7
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 576,
+      "lines": 17,
+      "name": "metadata_metric_exit",
+      "stmts": 2
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 745,
+      "lines": 17,
+      "name": "name_status_z_parser_handles_renames_spaces_and_non_utf8_alignment",
+      "stmts": 11
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 1126,
+      "lines": 17,
+      "name": "non_fail_open_error_only_title_matches_exit_3_and_legacy_exit_1",
+      "stmts": 7
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 629,
+      "lines": 17,
+      "name": "preflight_gate_governance",
+      "stmts": 10
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 125,
+      "lines": 17,
+      "name": "push_extra_args",
+      "stmts": 14
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "line": 15,
+      "lines": 17,
+      "name": "render_with_options",
+      "stmts": 9
+    },
+    {
+      "file": "src/partial.rs",
+      "line": 163,
+      "lines": 17,
+      "name": "resolve_partial_exit_code",
+      "stmts": 4
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 222,
+      "lines": 17,
+      "name": "spawn_with_etxtbsy_retry",
+      "stmts": 9
+    },
+    {
+      "file": "src/config.rs",
+      "line": 922,
+      "lines": 17,
+      "name": "strict_overrides_reject_typos_and_non_tables",
+      "stmts": 6
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 75,
+      "lines": 17,
+      "name": "summary",
+      "stmts": 5
+    },
+    {
+      "file": "src/partial.rs",
+      "line": 127,
+      "lines": 17,
+      "name": "thresholds_value_excluding",
+      "stmts": 5
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 299,
+      "lines": 16,
+      "name": "add_timings",
+      "stmts": 1
+    },
+    {
+      "file": "src/partial.rs",
+      "line": 305,
+      "lines": 16,
+      "name": "affected_thresholds_only_include_configured_gates",
+      "stmts": 8
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 672,
+      "lines": 16,
+      "name": "collect_threshold_violations",
+      "stmts": 6
     },
     {
       "file": "src/providers/function_size.rs",
-      "line": 105,
+      "line": 116,
       "lines": 16,
       "name": "count_statements_in_node",
       "stmts": 12
     },
     {
-      "file": "src/reporter/sarif.rs",
-      "line": 49,
+      "file": "src/providers/exec.rs",
+      "line": 578,
       "lines": 16,
-      "name": "dead_results",
-      "stmts": 0
+      "name": "explicit_env_sanitize_removes_wrapper_vars_in_child",
+      "stmts": 8
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 333,
+      "lines": 16,
+      "name": "key_protected",
+      "stmts": 6
+    },
+    {
+      "file": "src/config/strict.rs",
+      "line": 93,
+      "lines": 16,
+      "name": "keys_for_table",
+      "stmts": 2
     },
     {
       "file": "src/main.rs",
@@ -461,95 +2127,424 @@
       "stmts": 10
     },
     {
-      "file": "src/runner.rs",
-      "line": 149,
+      "file": "src/model.rs",
+      "line": 333,
       "lines": 16,
-      "name": "push_violation",
-      "stmts": 1
-    },
-    {
-      "file": "src/reporter/sarif.rs",
-      "line": 100,
-      "lines": 16,
-      "name": "unused_dep_results",
+      "name": "new",
       "stmts": 0
     },
     {
+      "file": "src/runner.rs",
+      "line": 253,
+      "lines": 16,
+      "name": "record_timing",
+      "stmts": 10
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 448,
+      "lines": 16,
+      "name": "section_insert_offset",
+      "stmts": 13
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 541,
+      "lines": 16,
+      "name": "spawn_retries_transient_executable_file_busy",
+      "stmts": 7
+    },
+    {
       "file": "src/config/strict.rs",
-      "line": 84,
+      "line": 168,
       "lines": 15,
       "name": "check_misplaced_top_level",
       "stmts": 12
     },
     {
-      "file": "src/reporter/sarif.rs",
-      "line": 66,
+      "file": "src/providers/exec.rs",
+      "line": 240,
       "lines": 15,
-      "name": "find_function_location",
+      "name": "configure_process_group",
+      "stmts": 3
+    },
+    {
+      "file": "src/config.rs",
+      "line": 738,
+      "lines": 15,
+      "name": "coverage_per_file_defaults_and_partial_toml",
+      "stmts": 9
+    },
+    {
+      "file": "src/config.rs",
+      "line": 364,
+      "lines": 15,
+      "name": "default",
+      "stmts": 0
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 464,
+      "lines": 15,
+      "name": "err_spawned_lcov",
+      "stmts": 0
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 289,
+      "lines": 15,
+      "name": "fetch_hint_commands",
+      "stmts": 11
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 449,
+      "lines": 15,
+      "name": "first_data",
       "stmts": 1
     },
     {
+      "file": "src/providers/exec.rs",
+      "line": 514,
+      "lines": 15,
+      "name": "flags_and_extra_args_never_follow_double_dash",
+      "stmts": 6
+    },
+    {
+      "file": "src/partial.rs",
+      "line": 77,
+      "lines": 15,
+      "name": "from_metric_error",
+      "stmts": 1
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 153,
+      "lines": 15,
+      "name": "git_show_text",
+      "stmts": 4
+    },
+    {
       "file": "src/providers/dead_code.rs",
-      "line": 112,
+      "line": 202,
       "lines": 15,
       "name": "infer_kind",
       "stmts": 6
     },
     {
       "file": "src/runner.rs",
-      "line": 347,
+      "line": 951,
       "lines": 15,
       "name": "missing_rate_with_configured_min_fails_closed",
       "stmts": 7
     },
     {
-      "file": "src/config.rs",
-      "line": 285,
+      "file": "src/config_lines.rs",
+      "line": 121,
+      "lines": 15,
+      "name": "parse_key_segments",
+      "stmts": 13
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 560,
+      "lines": 15,
+      "name": "pipe_draining_handles_multi_megabyte_stdout_and_stderr",
+      "stmts": 8
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 63,
+      "lines": 15,
+      "name": "repo_root_for",
+      "stmts": 6
+    },
+    {
+      "file": "src/annotate.rs",
+      "line": 123,
+      "lines": 15,
+      "name": "report_annotation_lines",
+      "stmts": 8
+    },
+    {
+      "file": "src/partial.rs",
+      "line": 184,
+      "lines": 15,
+      "name": "report_exit_code",
+      "stmts": 5
+    },
+    {
+      "file": "src/lib.rs",
+      "line": 167,
       "lines": 14,
-      "name": "from_file",
-      "stmts": 3
+      "name": "build_render_context",
+      "stmts": 0
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 768,
+      "lines": 14,
+      "name": "coverage_summary_from_counts",
+      "stmts": 2
+    },
+    {
+      "file": "src/config.rs",
+      "line": 495,
+      "lines": 14,
+      "name": "effective_thresholds_for",
+      "stmts": 2
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "line": 315,
+      "lines": 14,
+      "name": "escape_xml_strips_control_chars_and_escapes_entities",
+      "stmts": 12
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 1110,
+      "lines": 14,
+      "name": "fail_open_exit_zero_title_says_pass_not_fail_or_exit_3",
+      "stmts": 7
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 187,
+      "lines": 14,
+      "name": "find_line_hits",
+      "stmts": 10
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 760,
+      "lines": 14,
+      "name": "format_violation_line",
+      "stmts": 4
     },
     {
       "file": "src/config/strict.rs",
-      "line": 136,
+      "line": 220,
       "lines": 14,
       "name": "levenshtein",
       "stmts": 11
     },
     {
       "file": "src/errors.rs",
-      "line": 119,
+      "line": 130,
       "lines": 14,
       "name": "remediation_for_provider",
       "stmts": 2
     },
     {
       "file": "src/model.rs",
-      "line": 125,
+      "line": 369,
       "lines": 14,
       "name": "severity_deserializes_from_lowercase",
       "stmts": 3
     },
     {
-      "file": "src/config/strict.rs",
-      "line": 40,
+      "file": "src/reporter/junit.rs",
+      "line": 144,
+      "lines": 14,
+      "name": "tag_open_case",
+      "stmts": 7
+    },
+    {
+      "file": "src/config.rs",
+      "line": 960,
+      "lines": 14,
+      "name": "threshold_key_allowlist_matches_thresholds_struct_fields",
+      "stmts": 4
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 628,
       "lines": 13,
-      "name": "keys_for_table",
-      "stmts": 2
+      "name": "collect_with_quiet",
+      "stmts": 1
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 28,
+      "lines": 13,
+      "name": "default",
+      "stmts": 0
+    },
+    {
+      "file": "src/config.rs",
+      "line": 175,
+      "lines": 13,
+      "name": "default_coverage",
+      "stmts": 0
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 753,
+      "lines": 13,
+      "name": "find_key_line_handles_sections_dotted_and_inline_providers",
+      "stmts": 7
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 74,
+      "lines": 13,
+      "name": "has_explicit_jobs",
+      "stmts": 7
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 754,
+      "lines": 13,
+      "name": "hits_totals",
+      "stmts": 10
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 111,
+      "lines": 13,
+      "name": "init_meta",
+      "stmts": 5
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 235,
+      "lines": 13,
+      "name": "is_missing_ref_stderr",
+      "stmts": 1
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 650,
+      "lines": 13,
+      "name": "owner_index",
+      "stmts": 0
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 211,
+      "lines": 13,
+      "name": "read_policy_config_at",
+      "stmts": 6
+    },
+    {
+      "file": "src/reporter/mod.rs",
+      "line": 229,
+      "lines": 13,
+      "name": "relative_posix_uri",
+      "stmts": 7
     },
     {
       "file": "src/errors.rs",
-      "line": 105,
+      "line": 116,
       "lines": 13,
       "name": "resolve_run_exit_code",
       "stmts": 6
     },
     {
+      "file": "src/providers/exec.rs",
+      "line": 472,
+      "lines": 13,
+      "name": "sanitize_with_explicit_env",
+      "stmts": 5
+    },
+    {
+      "file": "src/reporter/mod.rs",
+      "line": 176,
+      "lines": 13,
+      "name": "strip_root_str",
+      "stmts": 5
+    },
+    {
       "file": "src/config.rs",
-      "line": 156,
+      "line": 653,
+      "lines": 13,
+      "name": "validate_command_argv",
+      "stmts": 6
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 658,
+      "lines": 12,
+      "name": "apply_thresholds",
+      "stmts": 3
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 480,
+      "lines": 12,
+      "name": "crate_relative_key",
+      "stmts": 8
+    },
+    {
+      "file": "src/config.rs",
+      "line": 243,
       "lines": 12,
       "name": "default",
       "stmts": 0
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 645,
+      "lines": 12,
+      "name": "default_json_never_requests_summary_only_and_uncovered_implies_per_file",
+      "stmts": 5
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 1096,
+      "lines": 12,
+      "name": "error_report",
+      "stmts": 2
+    },
+    {
+      "file": "src/config.rs",
+      "line": 946,
+      "lines": 12,
+      "name": "every_valid_protected_key_alias_passes_validate",
+      "stmts": 10
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 650,
+      "lines": 12,
+      "name": "exec_helper_session_pipe_holder",
+      "stmts": 7
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "line": 131,
+      "lines": 12,
+      "name": "group_for_threshold",
+      "stmts": 2
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 286,
+      "lines": 12,
+      "name": "init_meta",
+      "stmts": 5
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 130,
+      "lines": 12,
+      "name": "is_truncated",
+      "stmts": 2
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 775,
+      "lines": 12,
+      "name": "location_suffix",
+      "stmts": 5
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 207,
+      "lines": 12,
+      "name": "map_spawn_error",
+      "stmts": 2
     },
     {
       "file": "src/version.rs",
@@ -560,66 +2555,213 @@
     },
     {
       "file": "src/providers/mod.rs",
-      "line": 132,
+      "line": 271,
       "lines": 12,
       "name": "metric_provider_trait_can_be_implemented",
       "stmts": 6
     },
     {
-      "file": "src/model.rs",
-      "line": 93,
+      "file": "src/providers/dead_code.rs",
+      "line": 24,
       "lines": 12,
       "name": "new",
       "stmts": 0
     },
     {
+      "file": "src/providers/unused_deps.rs",
+      "line": 27,
+      "lines": 12,
+      "name": "new",
+      "stmts": 0
+    },
+    {
+      "file": "src/cli.rs",
+      "line": 282,
+      "lines": 12,
+      "name": "print_schema_optional_value_and_conflicts",
+      "stmts": 10
+    },
+    {
+      "file": "src/model.rs",
+      "line": 557,
+      "lines": 12,
+      "name": "relative_posix_path_strips_root_and_normalizes_separators",
+      "stmts": 4
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 315,
+      "lines": 12,
+      "name": "shared_line_hits",
+      "stmts": 6
+    },
+    {
+      "file": "src/lib.rs",
+      "line": 228,
+      "lines": 12,
+      "name": "update_meta_truncation",
+      "stmts": 5
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 664,
+      "lines": 11,
+      "name": "belongs_to_member",
+      "stmts": 5
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 644,
+      "lines": 11,
+      "name": "collect_from_line_hits",
+      "stmts": 3
+    },
+    {
       "file": "src/providers/function_size.rs",
-      "line": 93,
+      "line": 104,
       "lines": 11,
       "name": "count_statements",
       "stmts": 5
     },
     {
+      "file": "src/runner.rs",
+      "line": 581,
+      "lines": 11,
+      "name": "diff_error_exit",
+      "stmts": 2
+    },
+    {
       "file": "src/reporter/sarif.rs",
-      "line": 37,
+      "line": 298,
+      "lines": 11,
+      "name": "error_message",
+      "stmts": 2
+    },
+    {
+      "file": "src/annotate.rs",
+      "line": 153,
+      "lines": 11,
+      "name": "escaping_matches_github_spec_exactly",
+      "stmts": 3
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "line": 176,
       "lines": 11,
       "name": "file_location",
       "stmts": 0
     },
     {
       "file": "src/diff.rs",
-      "line": 78,
+      "line": 306,
       "lines": 11,
-      "name": "find_lcov_lines",
+      "name": "format_git_diff_error",
+      "stmts": 6
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "line": 383,
+      "lines": 11,
+      "name": "gate_loosened_violation",
       "stmts": 0
     },
     {
       "file": "src/runner.rs",
-      "line": 364,
+      "line": 1063,
+      "lines": 11,
+      "name": "glob_match_supports_recursive_and_segment_wildcards",
+      "stmts": 9
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 1128,
+      "lines": 11,
+      "name": "member",
+      "stmts": 1
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 968,
       "lines": 11,
       "name": "missing_rate_without_min_is_ignored",
       "stmts": 3
     },
     {
+      "file": "src/workspace.rs",
+      "line": 74,
+      "lines": 11,
+      "name": "new",
+      "stmts": 0
+    },
+    {
       "file": "src/providers/mod.rs",
-      "line": 48,
+      "line": 187,
       "lines": 11,
       "name": "remove_llvm_cov_env",
       "stmts": 3
     },
     {
-      "file": "src/reporter/sarif.rs",
-      "line": 21,
+      "file": "src/reporter/mod.rs",
+      "line": 164,
       "lines": 11,
-      "name": "rules",
+      "name": "reporter_for",
+      "stmts": 2
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "line": 124,
+      "lines": 11,
+      "name": "rule_json",
       "stmts": 0
     },
     {
+      "file": "src/governance.rs",
+      "line": 30,
+      "lines": 11,
+      "name": "run_git",
+      "stmts": 4
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 559,
+      "lines": 11,
+      "name": "rustflags_weakened",
+      "stmts": 1
+    },
+    {
       "file": "src/model.rs",
-      "line": 112,
+      "line": 356,
       "lines": 11,
       "name": "severity_serializes_to_lowercase",
       "stmts": 3
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 633,
+      "lines": 11,
+      "name": "splice_preserves_comments_crlf_inline_tables_and_indent",
+      "stmts": 8
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 256,
+      "lines": 11,
+      "name": "terminate_child_tree",
+      "stmts": 5
+    },
+    {
+      "file": "src/lib.rs",
+      "line": 155,
+      "lines": 11,
+      "name": "validate_format",
+      "stmts": 4
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "line": 217,
+      "lines": 11,
+      "name": "violation_symbol",
+      "stmts": 7
     },
     {
       "file": "src/version.rs",
@@ -629,262 +2771,801 @@
       "stmts": 0
     },
     {
+      "file": "src/partial.rs",
+      "line": 17,
+      "lines": 10,
+      "name": "canonical_provider_name",
+      "stmts": 2
+    },
+    {
       "file": "src/providers/mod.rs",
-      "line": 158,
+      "line": 297,
       "lines": 10,
       "name": "command_exit_error_formats_correctly",
       "stmts": 4
     },
     {
       "file": "src/providers/mod.rs",
-      "line": 146,
+      "line": 285,
       "lines": 10,
       "name": "command_failed_error_formats_correctly",
       "stmts": 5
     },
     {
-      "file": "src/errors.rs",
-      "line": 87,
+      "file": "src/reporter/sarif.rs",
+      "line": 190,
       "lines": 10,
-      "name": "exit_code_of_error",
+      "name": "config_key_prefix",
+      "stmts": 3
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "line": 58,
+      "lines": 10,
+      "name": "default",
+      "stmts": 1
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 612,
+      "lines": 10,
+      "name": "emit_diff_progress",
+      "stmts": 3
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "line": 45,
+      "lines": 10,
+      "name": "enabled",
+      "stmts": 2
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "line": 206,
+      "lines": 10,
+      "name": "fallback_violation_symbol",
+      "stmts": 9
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 286,
+      "lines": 10,
+      "name": "group_rank",
+      "stmts": 2
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 275,
+      "lines": 10,
+      "name": "group_tag",
+      "stmts": 2
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 378,
+      "lines": 10,
+      "name": "install_command_for",
+      "stmts": 4
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 169,
+      "lines": 10,
+      "name": "looks_like_rustmetrics_config",
       "stmts": 6
     },
     {
+      "file": "src/workspace.rs",
+      "line": 631,
+      "lines": 10,
+      "name": "manifest_dir_rel",
+      "stmts": 5
+    },
+    {
+      "file": "src/config.rs",
+      "line": 881,
+      "lines": 10,
+      "name": "non_empty_overrides_canonical_toml_round_trips",
+      "stmts": 5
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 750,
+      "lines": 10,
+      "name": "read",
+      "stmts": 8
+    },
+    {
       "file": "src/model.rs",
-      "line": 141,
+      "line": 385,
       "lines": 10,
       "name": "report_new_initializes_empty",
       "stmts": 7
     },
     {
+      "file": "src/partial.rs",
+      "line": 258,
+      "lines": 10,
+      "name": "sample_error",
+      "stmts": 0
+    },
+    {
+      "file": "src/lib.rs",
+      "line": 406,
+      "lines": 10,
+      "name": "shell_quote",
+      "stmts": 4
+    },
+    {
       "file": "src/config/strict.rs",
-      "line": 73,
+      "line": 157,
       "lines": 10,
       "name": "table_at_path",
       "stmts": 8
     },
     {
       "file": "src/errors.rs",
-      "line": 27,
+      "line": 28,
       "lines": 9,
       "name": "apply_exit_mode",
       "stmts": 6
     },
     {
+      "file": "src/runner.rs",
+      "line": 280,
+      "lines": 9,
+      "name": "apply_file_filter",
+      "stmts": 4
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 613,
+      "lines": 9,
+      "name": "artifact_io_error",
+      "stmts": 0
+    },
+    {
       "file": "src/config/strict.rs",
-      "line": 126,
+      "line": 210,
       "lines": 9,
       "name": "closest_key",
       "stmts": 1
     },
     {
       "file": "src/providers/mod.rs",
-      "line": 87,
+      "line": 226,
       "lines": 9,
       "name": "collect",
       "stmts": 0
     },
     {
       "file": "src/config.rs",
-      "line": 184,
+      "line": 189,
       "lines": 9,
-      "name": "default",
+      "name": "default_dead_code",
       "stmts": 0
     },
     {
+      "file": "src/config.rs",
+      "line": 203,
+      "lines": 9,
+      "name": "default_unused_deps",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 365,
+      "lines": 9,
+      "name": "drain_pipe",
+      "stmts": 2
+    },
+    {
+      "file": "src/baseline.rs",
+      "line": 166,
+      "lines": 9,
+      "name": "effective_threshold",
+      "stmts": 2
+    },
+    {
+      "file": "src/config.rs",
+      "line": 755,
+      "lines": 9,
+      "name": "effective_toml_round_trips_with_new_coverage_keys",
+      "stmts": 5
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 610,
+      "lines": 9,
+      "name": "fallback_section",
+      "stmts": 3
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 39,
+      "lines": 9,
+      "name": "from_config_and_cli",
+      "stmts": 2
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 90,
+      "lines": 9,
+      "name": "function_violates",
+      "stmts": 2
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 638,
+      "lines": 9,
+      "name": "huge_timeout_u64_max_does_not_overflow_or_panic",
+      "stmts": 6
+    },
+    {
       "file": "src/providers/mod.rs",
-      "line": 99,
+      "line": 238,
       "lines": 9,
       "name": "llvm_cov_sanitize_predicate_detects_nested_wrapper",
       "stmts": 4
     },
     {
+      "file": "src/config.rs",
+      "line": 329,
+      "lines": 9,
+      "name": "matches_member",
+      "stmts": 8
+    },
+    {
+      "file": "src/baseline.rs",
+      "line": 156,
+      "lines": 9,
+      "name": "measured_rate",
+      "stmts": 2
+    },
+    {
       "file": "src/runner.rs",
-      "line": 399,
+      "line": 1003,
       "lines": 9,
       "name": "missing_diff_coverage_with_min_fails_closed",
       "stmts": 7
     },
     {
+      "file": "src/providers/exec.rs",
+      "line": 50,
+      "lines": 9,
+      "name": "network_flags",
+      "stmts": 3
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 143,
+      "lines": 9,
+      "name": "offending_files_cap",
+      "stmts": 2
+    },
+    {
       "file": "src/providers/mod.rs",
-      "line": 170,
+      "line": 309,
       "lines": 9,
       "name": "parse_error_formats_correctly",
       "stmts": 4
     },
     {
-      "file": "src/reporter/markdown.rs",
-      "line": 183,
+      "file": "src/workspace.rs",
+      "line": 404,
       "lines": 9,
-      "name": "render",
+      "name": "preflight_diff",
       "stmts": 6
     },
     {
-      "file": "src/reporter/mod.rs",
-      "line": 20,
+      "file": "src/runner.rs",
+      "line": 305,
       "lines": 9,
-      "name": "reporter_for",
-      "stmts": 2
+      "name": "preflight_diff_base",
+      "stmts": 5
     },
     {
       "file": "src/providers/coverage.rs",
-      "line": 171,
+      "line": 140,
+      "lines": 9,
+      "name": "program_and_prefix",
+      "stmts": 3
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 764,
+      "lines": 9,
+      "name": "ref_validation_blocks_flag_injection_and_whitespace",
+      "stmts": 7
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 175,
+      "lines": 9,
+      "name": "run_summary",
+      "stmts": 2
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 144,
+      "lines": 9,
+      "name": "skip_flag_for_provider",
+      "stmts": 2
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 332,
+      "lines": 9,
+      "name": "sort_functions_by_size",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 634,
       "lines": 9,
       "name": "summary_args_pass_branch_once_when_enabled",
       "stmts": 4
     },
     {
+      "file": "src/governance.rs",
+      "line": 109,
+      "lines": 9,
+      "name": "to_repo_relative",
+      "stmts": 5
+    },
+    {
+      "file": "src/lib.rs",
+      "line": 501,
+      "lines": 8,
+      "name": "auto_rerun_command_default_root_and_explicit_max_findings",
+      "stmts": 6
+    },
+    {
       "file": "src/providers/coverage.rs",
-      "line": 182,
+      "line": 659,
       "lines": 8,
       "name": "branch_nightly_detector_matches_only_branch_gate_errors",
       "stmts": 4
     },
     {
+      "file": "src/model.rs",
+      "line": 68,
+      "lines": 8,
+      "name": "clean_relative_string",
+      "stmts": 1
+    },
+    {
       "file": "src/config.rs",
-      "line": 131,
+      "line": 218,
       "lines": 8,
       "name": "default",
       "stmts": 0
     },
     {
       "file": "src/config.rs",
-      "line": 333,
+      "line": 667,
       "lines": 8,
       "name": "default_config_candidates",
       "stmts": 0
     },
     {
+      "file": "src/providers/exec.rs",
+      "line": 683,
+      "lines": 8,
+      "name": "drop",
+      "stmts": 6
+    },
+    {
       "file": "src/providers/dead_code.rs",
-      "line": 103,
+      "line": 193,
       "lines": 8,
       "name": "extract_name",
       "stmts": 6
     },
     {
+      "file": "src/reporter/sarif.rs",
+      "line": 163,
+      "lines": 8,
+      "name": "fnv1a_64_hex",
+      "stmts": 5
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 572,
+      "lines": 8,
+      "name": "is_timeout_chain",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 671,
+      "lines": 8,
+      "name": "kill_now",
+      "stmts": 4
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 43,
+      "lines": 8,
+      "name": "kind",
+      "stmts": 2
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 646,
+      "lines": 8,
+      "name": "never_rewrites_comments_strings_or_dotted_traps",
+      "stmts": 3
+    },
+    {
       "file": "src/errors.rs",
-      "line": 50,
+      "line": 51,
       "lines": 8,
       "name": "new",
       "stmts": 0
     },
     {
+      "file": "src/config_lines.rs",
+      "line": 743,
+      "lines": 8,
+      "name": "non_numeric_value_refused_and_multiline_strings_skipped",
+      "stmts": 6
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 192,
+      "lines": 8,
+      "name": "parse_full_json",
+      "stmts": 1
+    },
+    {
       "file": "src/diff.rs",
-      "line": 48,
+      "line": 157,
       "lines": 8,
       "name": "parse_hunk_new_start",
       "stmts": 6
     },
     {
+      "file": "src/runner.rs",
+      "line": 270,
+      "lines": 8,
+      "name": "record_diff_timing",
+      "stmts": 7
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 86,
+      "lines": 8,
+      "name": "record_metric_error",
+      "stmts": 6
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 13,
+      "lines": 8,
+      "name": "render_with_options",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "line": 54,
+      "lines": 8,
+      "name": "render_with_options",
+      "stmts": 0
+    },
+    {
       "file": "src/providers/function_size.rs",
-      "line": 180,
+      "line": 195,
       "lines": 8,
       "name": "should_skip_file",
       "stmts": 2
     },
     {
+      "file": "src/reporter/agent.rs",
+      "line": 957,
+      "lines": 8,
+      "name": "snippet_rel_path",
+      "stmts": 6
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "line": 156,
+      "lines": 8,
+      "name": "stderr_tail",
+      "stmts": 5
+    },
+    {
       "file": "src/errors.rs",
-      "line": 162,
+      "line": 173,
       "lines": 8,
       "name": "timeout_variant_maps_to_4_standard_and_1_legacy",
       "stmts": 6
     },
     {
+      "file": "src/governance.rs",
+      "line": 54,
+      "lines": 8,
+      "name": "validate_ref",
+      "stmts": 0
+    },
+    {
       "file": "src/errors.rs",
-      "line": 172,
+      "line": 183,
       "lines": 7,
       "name": "apply_exit_mode_remaps_only_non_zero_in_legacy",
       "stmts": 5
     },
     {
       "file": "src/errors.rs",
-      "line": 16,
+      "line": 17,
       "lines": 7,
       "name": "base_exit_code",
       "stmts": 2
     },
     {
       "file": "src/reporter/html.rs",
-      "line": 14,
+      "line": 84,
       "lines": 7,
       "name": "card",
       "stmts": 0
     },
     {
       "file": "src/config/strict.rs",
-      "line": 163,
+      "line": 247,
       "lines": 7,
       "name": "closest_key_suggests_nearby_keys_only",
       "stmts": 2
     },
     {
-      "file": "src/config.rs",
-      "line": 100,
+      "file": "src/diff.rs",
+      "line": 329,
       "lines": 7,
-      "name": "default_coverage",
+      "name": "compute_from_line_hits",
       "stmts": 0
     },
     {
+      "file": "src/diff.rs",
+      "line": 319,
+      "lines": 7,
+      "name": "compute_from_texts",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 384,
+      "lines": 7,
+      "name": "detach_reader_buf",
+      "stmts": 1
+    },
+    {
+      "file": "src/partial.rs",
+      "line": 69,
+      "lines": 7,
+      "name": "diff_affected_thresholds_for",
+      "stmts": 2
+    },
+    {
       "file": "src/reporter/html.rs",
-      "line": 6,
+      "line": 76,
       "lines": 7,
       "name": "esc",
       "stmts": 0
     },
     {
+      "file": "src/runner.rs",
+      "line": 480,
+      "lines": 7,
+      "name": "extend_unique",
+      "stmts": 5
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 298,
+      "lines": 7,
+      "name": "is_candidate_toml_path",
+      "stmts": 0
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 137,
+      "lines": 7,
+      "name": "join_dotted",
+      "stmts": 2
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 125,
+      "lines": 7,
+      "name": "json_args",
+      "stmts": 4
+    },
+    {
+      "file": "src/config.rs",
+      "line": 396,
+      "lines": 7,
+      "name": "load_for_root_with_strict",
+      "stmts": 0
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 642,
+      "lines": 7,
+      "name": "member_prefix",
+      "stmts": 2
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "line": 97,
+      "lines": 7,
+      "name": "metric_row",
+      "stmts": 2
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "line": 64,
+      "lines": 7,
+      "name": "paint",
+      "stmts": 2
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 705,
+      "lines": 7,
+      "name": "parse_full_json_malformed_inputs_return_err_without_panic",
+      "stmts": 5
+    },
+    {
+      "file": "src/partial.rs",
+      "line": 356,
+      "lines": 7,
+      "name": "partial_exit_error_on_empty_slice_does_not_panic",
+      "stmts": 5
+    },
+    {
       "file": "src/diff.rs",
-      "line": 124,
+      "line": 337,
       "lines": 7,
       "name": "ref_exists",
       "stmts": 0
     },
     {
+      "file": "src/governance.rs",
+      "line": 775,
+      "lines": 7,
+      "name": "rustflags_weakening_detects_allow_and_cap_lints",
+      "stmts": 5
+    },
+    {
       "file": "src/providers/mod.rs",
-      "line": 62,
+      "line": 201,
       "lines": 7,
       "name": "sanitize_nested_coverage_env",
       "stmts": 5
     },
     {
       "file": "src/config/strict.rs",
-      "line": 118,
+      "line": 202,
       "lines": 7,
       "name": "suggestion_suffix",
       "stmts": 2
     },
     {
-      "file": "src/providers/coverage.rs",
-      "line": 21,
+      "file": "src/reporter/agent.rs",
+      "line": 267,
       "lines": 7,
-      "name": "summary_args",
+      "name": "violation_limit",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 605,
+      "lines": 7,
+      "name": "write_artifact",
       "stmts": 4
     },
     {
+      "file": "src/providers/exec.rs",
+      "line": 531,
+      "lines": 7,
+      "name": "write_script",
+      "stmts": 3
+    },
+    {
+      "file": "src/baseline.rs",
+      "line": 221,
+      "lines": 7,
+      "name": "write_tool_error",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/mod.rs",
+      "line": 130,
+      "lines": 6,
+      "name": "cap_notice",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 512,
+      "lines": 6,
+      "name": "collect",
+      "stmts": 4
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 397,
+      "lines": 6,
+      "name": "configured_diff_base",
+      "stmts": 0
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 54,
+      "lines": 6,
+      "name": "count_newlines",
+      "stmts": 0
+    },
+    {
       "file": "src/providers/dead_code.rs",
-      "line": 154,
+      "line": 244,
       "lines": 6,
       "name": "dead_code_target_dir",
       "stmts": 2
     },
     {
-      "file": "src/config.rs",
-      "line": 108,
+      "file": "src/providers/unused_deps.rs",
+      "line": 83,
       "lines": 6,
-      "name": "default_dead_code",
+      "name": "direct_program_and_prefix",
+      "stmts": 2
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 432,
+      "lines": 6,
+      "name": "find_section_line",
       "stmts": 0
     },
     {
-      "file": "src/config.rs",
-      "line": 119,
+      "file": "src/model.rs",
+      "line": 493,
       "lines": 6,
-      "name": "default_unused_deps",
-      "stmts": 0
+      "name": "format_line_ranges_non_contiguous_and_unsorted_duplicates",
+      "stmts": 1
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 396,
+      "lines": 6,
+      "name": "git_command",
+      "stmts": 3
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 133,
+      "lines": 6,
+      "name": "is_cargo_llvm_cov",
+      "stmts": 2
     },
     {
       "file": "src/reporter/mod.rs",
-      "line": 13,
+      "line": 157,
       "lines": 6,
       "name": "is_supported_format",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "line": 91,
+      "lines": 6,
+      "name": "is_valid_xml_char",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 302,
+      "lines": 6,
+      "name": "line_hits_from_report",
       "stmts": 0
     },
     {
@@ -895,115 +3576,626 @@
       "stmts": 4
     },
     {
+      "file": "src/reporter/agent.rs",
+      "line": 66,
+      "lines": 6,
+      "name": "new",
+      "stmts": 0
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 439,
+      "lines": 6,
+      "name": "newline_style",
+      "stmts": 2
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 66,
+      "lines": 6,
+      "name": "next_line_start",
+      "stmts": 0
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 457,
+      "lines": 6,
+      "name": "provider_panicked_error",
+      "stmts": 0
+    },
+    {
+      "file": "src/model.rs",
+      "line": 257,
+      "lines": 6,
+      "name": "serialize_crate_root_dot",
+      "stmts": 0
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 77,
+      "lines": 6,
+      "name": "skip_spaces",
+      "stmts": 3
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 341,
+      "lines": 6,
+      "name": "table_cap_note",
+      "stmts": 2
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 376,
+      "lines": 6,
+      "name": "take_reader_buf",
+      "stmts": 0
+    },
+    {
       "file": "src/providers/mod.rs",
-      "line": 181,
+      "line": 320,
       "lines": 6,
       "name": "tool_not_found_error_formats_correctly",
       "stmts": 2
     },
     {
+      "file": "src/partial.rs",
+      "line": 112,
+      "lines": 6,
+      "name": "unevaluated_set",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 64,
+      "lines": 5,
+      "name": "apply_offline_env",
+      "stmts": 3
+    },
+    {
       "file": "src/providers/coverage.rs",
-      "line": 160,
+      "line": 623,
       "lines": 5,
       "name": "branch_needs_nightly",
       "stmts": 1
     },
     {
+      "file": "src/governance.rs",
+      "line": 42,
+      "lines": 5,
+      "name": "config_exit",
+      "stmts": 0
+    },
+    {
       "file": "src/lib.rs",
-      "line": 29,
+      "line": 57,
       "lines": 5,
       "name": "config_failure",
       "stmts": 0
     },
     {
+      "file": "src/runner.rs",
+      "line": 379,
+      "lines": 5,
+      "name": "configured_diff_base",
+      "stmts": 0
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 620,
+      "lines": 5,
+      "name": "effective_base_ref",
+      "stmts": 0
+    },
+    {
+      "file": "src/annotate.rs",
+      "line": 140,
+      "lines": 5,
+      "name": "emit_report_annotations",
+      "stmts": 3
+    },
+    {
+      "file": "src/annotate.rs",
+      "line": 11,
+      "lines": 5,
+      "name": "escape_data",
+      "stmts": 0
+    },
+    {
+      "file": "src/model.rs",
+      "line": 480,
+      "lines": 5,
+      "name": "format_line_ranges_empty_and_single",
+      "stmts": 3
+    },
+    {
       "file": "src/config/strict.rs",
-      "line": 156,
+      "line": 240,
       "lines": 5,
       "name": "levenshtein_counts_insertions_and_transpositions",
       "stmts": 3
     },
     {
+      "file": "src/reporter/agent.rs",
+      "line": 78,
+      "lines": 5,
+      "name": "line_limit",
+      "stmts": 0
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 258,
+      "lines": 5,
+      "name": "looks_like_tag",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 582,
+      "lines": 5,
+      "name": "push_blank",
+      "stmts": 3
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 111,
+      "lines": 5,
+      "name": "push_unique_flag",
+      "stmts": 3
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 84,
+      "lines": 5,
+      "name": "statement_limit",
+      "stmts": 0
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 48,
+      "lines": 5,
+      "name": "tool_exit",
+      "stmts": 0
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 731,
+      "lines": 5,
+      "name": "unquote_never_panics_on_invalid_utf8_octal_or_trailing_backslash",
+      "stmts": 3
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 294,
+      "lines": 5,
+      "name": "want_diff",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 96,
+      "lines": 5,
+      "name": "with_per_file",
+      "stmts": 2
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 61,
+      "lines": 4,
+      "name": "advance",
+      "stmts": 2
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "line": 78,
+      "lines": 4,
+      "name": "command_for",
+      "stmts": 1
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 557,
+      "lines": 4,
+      "name": "file_line_count",
+      "stmts": 1
+    },
+    {
+      "file": "src/model.rs",
+      "line": 487,
+      "lines": 4,
+      "name": "format_line_ranges_contiguous_runs_and_pairs",
+      "stmts": 2
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 143,
+      "lines": 4,
+      "name": "has_flag_before_separator",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 185,
+      "lines": 4,
+      "name": "parse_json",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 202,
+      "lines": 4,
+      "name": "push_before_separator",
+      "stmts": 2
+    },
+    {
+      "file": "src/governance.rs",
+      "line": 350,
+      "lines": 4,
+      "name": "raw_threshold_present",
+      "stmts": 0
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 253,
+      "lines": 4,
+      "name": "shell_quote",
+      "stmts": 1
+    },
+    {
       "file": "src/config.rs",
-      "line": 280,
+      "line": 573,
       "lines": 4,
       "name": "to_canonical_toml",
       "stmts": 1
     },
     {
+      "file": "src/providers/coverage.rs",
+      "line": 64,
+      "lines": 4,
+      "name": "with_branch_flag",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 84,
+      "lines": 4,
+      "name": "with_cargo_options",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "line": 58,
+      "lines": 4,
+      "name": "with_cargo_options",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "line": 55,
+      "lines": 4,
+      "name": "with_cargo_options",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 69,
+      "lines": 4,
+      "name": "with_command_argv",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "line": 43,
+      "lines": 4,
+      "name": "with_command_argv",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "line": 40,
+      "lines": 4,
+      "name": "with_command_argv",
+      "stmts": 1
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 73,
+      "lines": 4,
+      "name": "with_decided_exit_code",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 74,
+      "lines": 4,
+      "name": "with_extra_args",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "line": 48,
+      "lines": 4,
+      "name": "with_extra_args",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "line": 45,
+      "lines": 4,
+      "name": "with_extra_args",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 112,
+      "lines": 4,
+      "name": "with_invocation_counter",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 118,
+      "lines": 4,
+      "name": "with_jobs",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "line": 69,
+      "lines": 4,
+      "name": "with_jobs",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "line": 72,
+      "lines": 4,
+      "name": "with_jobs",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 107,
+      "lines": 4,
+      "name": "with_keep_artifacts",
+      "stmts": 1
+    },
+    {
       "file": "src/errors.rs",
-      "line": 71,
+      "line": 72,
       "lines": 4,
       "name": "with_mode",
       "stmts": 1
     },
     {
-      "file": "src/errors.rs",
+      "file": "src/providers/unused_deps.rs",
+      "line": 66,
+      "lines": 4,
+      "name": "with_path_env",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 89,
+      "lines": 4,
+      "name": "with_quiet",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "line": 63,
+      "lines": 4,
+      "name": "with_quiet",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/function_size.rs",
+      "line": 21,
+      "lines": 4,
+      "name": "with_quiet",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "line": 60,
+      "lines": 4,
+      "name": "with_quiet",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 102,
+      "lines": 4,
+      "name": "with_report_path",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 79,
+      "lines": 4,
+      "name": "with_timeout_secs",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "line": 53,
+      "lines": 4,
+      "name": "with_timeout_secs",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "line": 50,
+      "lines": 4,
+      "name": "with_timeout_secs",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
       "line": 59,
+      "lines": 4,
+      "name": "with_workspace",
+      "stmts": 1
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "line": 38,
+      "lines": 4,
+      "name": "with_workspace",
+      "stmts": 1
+    },
+    {
+      "file": "src/partial.rs",
+      "line": 30,
+      "lines": 3,
+      "name": "affected_thresholds",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "line": 90,
+      "lines": 3,
+      "name": "can_fallback_to_cargo",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 23,
+      "lines": 3,
+      "name": "cap_note_html",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 1086,
+      "lines": 3,
+      "name": "clean_inline",
+      "stmts": 0
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 623,
+      "lines": 3,
+      "name": "collect",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "line": 205,
+      "lines": 3,
+      "name": "collect",
+      "stmts": 0
+    },
+    {
+      "file": "src/errors.rs",
+      "line": 60,
       "lines": 3,
       "name": "config",
       "stmts": 0
     },
     {
       "file": "src/config.rs",
-      "line": 364,
+      "line": 698,
       "lines": 3,
       "name": "config_schema_json",
       "stmts": 0
     },
     {
       "file": "src/cli.rs",
-      "line": 81,
+      "line": 271,
       "lines": 3,
       "name": "crate_root",
       "stmts": 0
     },
     {
       "file": "src/providers/function_size.rs",
-      "line": 9,
+      "line": 11,
+      "lines": 3,
+      "name": "default",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "line": 75,
       "lines": 3,
       "name": "default",
       "stmts": 0
     },
     {
       "file": "src/config.rs",
-      "line": 88,
+      "line": 159,
       "lines": 3,
       "name": "default_branch",
       "stmts": 0
     },
     {
       "file": "src/config.rs",
-      "line": 84,
+      "line": 151,
       "lines": 3,
       "name": "default_coverage_command",
       "stmts": 0
     },
     {
       "file": "src/config.rs",
-      "line": 96,
+      "line": 167,
       "lines": 3,
       "name": "default_dead_code_rustflags",
       "stmts": 0
     },
     {
       "file": "src/config.rs",
-      "line": 126,
+      "line": 213,
       "lines": 3,
       "name": "default_function_size",
       "stmts": 0
     },
     {
       "file": "src/config.rs",
-      "line": 115,
+      "line": 199,
       "lines": 3,
       "name": "default_machete_command",
       "stmts": 0
     },
     {
       "file": "src/config.rs",
-      "line": 92,
+      "line": 171,
+      "lines": 3,
+      "name": "default_min_lines_for_lowest",
+      "stmts": 0
+    },
+    {
+      "file": "src/model.rs",
+      "line": 251,
+      "lines": 3,
+      "name": "default_report_schema_version",
+      "stmts": 0
+    },
+    {
+      "file": "src/config.rs",
+      "line": 163,
       "lines": 3,
       "name": "default_strict_config",
+      "stmts": 0
+    },
+    {
+      "file": "src/config.rs",
+      "line": 155,
+      "lines": 3,
+      "name": "default_timeout_secs",
+      "stmts": 0
+    },
+    {
+      "file": "src/partial.rs",
+      "line": 64,
+      "lines": 3,
+      "name": "diff_affected_thresholds",
+      "stmts": 0
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 1119,
+      "lines": 3,
+      "name": "elapsed_ms",
       "stmts": 0
     },
     {
@@ -1014,31 +4206,80 @@
       "stmts": 0
     },
     {
+      "file": "src/annotate.rs",
+      "line": 18,
+      "lines": 3,
+      "name": "escape_property",
+      "stmts": 0
+    },
+    {
       "file": "src/errors.rs",
-      "line": 76,
+      "line": 77,
       "lines": 3,
       "name": "exit_code",
       "stmts": 0
     },
     {
+      "file": "src/governance.rs",
+      "line": 358,
+      "lines": 3,
+      "name": "explicit_threshold_removed",
+      "stmts": 0
+    },
+    {
       "file": "src/runner.rs",
-      "line": 59,
+      "line": 290,
+      "lines": 3,
+      "name": "fail_fast_error",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "line": 172,
+      "lines": 3,
+      "name": "fingerprints",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "line": 85,
+      "lines": 3,
+      "name": "for_config",
+      "stmts": 0
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 76,
       "lines": 3,
       "name": "format",
       "stmts": 0
     },
     {
       "file": "src/config.rs",
-      "line": 241,
+      "line": 436,
       "lines": 3,
       "name": "from_toml_str",
       "stmts": 0
     },
     {
       "file": "src/config.rs",
-      "line": 245,
+      "line": 440,
       "lines": 3,
       "name": "from_toml_str_with_strict",
+      "stmts": 0
+    },
+    {
+      "file": "src/partial.rs",
+      "line": 145,
+      "lines": 3,
+      "name": "has_timeout",
+      "stmts": 0
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 73,
+      "lines": 3,
+      "name": "is_bare_char",
       "stmts": 0
     },
     {
@@ -1049,108 +4290,178 @@
       "stmts": 0
     },
     {
+      "file": "src/diff.rs",
+      "line": 249,
+      "lines": 3,
+      "name": "is_hex_sha",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "line": 365,
+      "lines": 3,
+      "name": "is_start_of_region",
+      "stmts": 0
+    },
+    {
+      "file": "src/workspace.rs",
+      "line": 38,
+      "lines": 3,
+      "name": "is_workspace_run",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "line": 374,
+      "lines": 3,
+      "name": "known_rule_ids",
+      "stmts": 0
+    },
+    {
       "file": "src/config.rs",
-      "line": 202,
+      "line": 388,
       "lines": 3,
       "name": "load",
       "stmts": 0
     },
     {
       "file": "src/config.rs",
-      "line": 206,
+      "line": 392,
       "lines": 3,
       "name": "load_for_root",
       "stmts": 0
     },
     {
       "file": "src/reporter/markdown.rs",
-      "line": 6,
+      "line": 89,
       "lines": 3,
       "name": "md_cell",
       "stmts": 0
     },
     {
       "file": "src/providers/coverage.rs",
-      "line": 123,
+      "line": 508,
       "lines": 3,
       "name": "name",
       "stmts": 0
     },
     {
       "file": "src/providers/dead_code.rs",
-      "line": 162,
+      "line": 252,
       "lines": 3,
       "name": "name",
       "stmts": 0
     },
     {
       "file": "src/providers/function_size.rs",
-      "line": 141,
+      "line": 152,
       "lines": 3,
       "name": "name",
       "stmts": 0
     },
     {
       "file": "src/providers/mod.rs",
-      "line": 83,
+      "line": 222,
       "lines": 3,
       "name": "name",
       "stmts": 0
     },
     {
       "file": "src/providers/unused_deps.rs",
-      "line": 56,
+      "line": 201,
       "lines": 3,
       "name": "name",
       "stmts": 0
     },
     {
       "file": "src/providers/mod.rs",
-      "line": 44,
+      "line": 183,
       "lines": 3,
       "name": "needs_llvm_cov_sanitize",
       "stmts": 0
     },
     {
       "file": "src/providers/coverage.rs",
-      "line": 13,
-      "lines": 3,
-      "name": "new",
-      "stmts": 0
-    },
-    {
-      "file": "src/providers/dead_code.rs",
-      "line": 13,
+      "line": 35,
       "lines": 3,
       "name": "new",
       "stmts": 0
     },
     {
       "file": "src/providers/function_size.rs",
-      "line": 15,
+      "line": 17,
       "lines": 3,
       "name": "new",
       "stmts": 0
     },
     {
-      "file": "src/providers/unused_deps.rs",
-      "line": 12,
+      "file": "src/providers/exec.rs",
+      "line": 60,
       "lines": 3,
-      "name": "new",
+      "name": "offline_env_active",
       "stmts": 0
     },
     {
       "file": "src/providers/dead_code.rs",
-      "line": 17,
+      "line": 107,
       "lines": 3,
       "name": "parse_messages",
       "stmts": 0
     },
     {
-      "file": "src/reporter/markdown.rs",
-      "line": 10,
+      "file": "src/reporter/agent.rs",
+      "line": 297,
       "lines": 3,
       "name": "pct",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "line": 93,
+      "lines": 3,
+      "name": "pct",
+      "stmts": 0
+    },
+    {
+      "file": "src/diff.rs",
+      "line": 453,
+      "lines": 3,
+      "name": "preflight_diff_base",
+      "stmts": 0
+    },
+    {
+      "file": "src/partial.rs",
+      "line": 150,
+      "lines": 3,
+      "name": "provider_failed",
+      "stmts": 0
+    },
+    {
+      "file": "src/runner.rs",
+      "line": 593,
+      "lines": 3,
+      "name": "relative_posix_buf",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 262,
+      "lines": 3,
+      "name": "render",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 395,
+      "lines": 3,
+      "name": "render",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "line": 261,
+      "lines": 3,
+      "name": "render",
       "stmts": 0
     },
     {
@@ -1161,24 +4472,115 @@
       "stmts": 0
     },
     {
+      "file": "src/reporter/markdown.rs",
+      "line": 379,
+      "lines": 3,
+      "name": "render",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/json.rs",
+      "line": 13,
+      "lines": 3,
+      "name": "render_compact",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "line": 216,
+      "lines": 3,
+      "name": "render_human",
+      "stmts": 0
+    },
+    {
+      "file": "src/lib.rs",
+      "line": 63,
+      "lines": 3,
+      "name": "render_human_format",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "line": 256,
+      "lines": 3,
+      "name": "render_with_color",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "line": 9,
+      "lines": 3,
+      "name": "render_with_min_lines",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "line": 50,
+      "lines": 3,
+      "name": "render_with_min_lines",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "line": 11,
+      "lines": 3,
+      "name": "render_with_min_lines",
+      "stmts": 0
+    },
+    {
+      "file": "src/model.rs",
+      "line": 328,
+      "lines": 3,
+      "name": "report_schema_json",
+      "stmts": 0
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 346,
+      "lines": 3,
+      "name": "scan_keys",
+      "stmts": 0
+    },
+    {
+      "file": "src/config_lines.rs",
+      "line": 340,
+      "lines": 3,
+      "name": "scan_sections",
+      "stmts": 0
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "line": 152,
+      "lines": 3,
+      "name": "strings",
+      "stmts": 0
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "line": 734,
+      "lines": 3,
+      "name": "tag_name",
+      "stmts": 0
+    },
+    {
+      "file": "src/partial.rs",
+      "line": 122,
+      "lines": 3,
+      "name": "thresholds_excluding",
+      "stmts": 0
+    },
+    {
       "file": "src/errors.rs",
-      "line": 67,
+      "line": 68,
       "lines": 3,
       "name": "timeout",
       "stmts": 0
     },
     {
       "file": "src/errors.rs",
-      "line": 63,
+      "line": 64,
       "lines": 3,
       "name": "tool",
-      "stmts": 0
-    },
-    {
-      "file": "src/reporter/sarif.rs",
-      "line": 33,
-      "lines": 3,
-      "name": "uri",
       "stmts": 0
     },
     {
@@ -1189,17 +4591,17 @@
       "stmts": 0
     },
     {
-      "file": "src/providers/coverage.rs",
-      "line": 17,
+      "file": "src/reporter/junit.rs",
+      "line": 81,
       "lines": 3,
-      "name": "with_branch",
+      "name": "with_gates",
       "stmts": 0
     }
   ],
-  "line_rate": 0.952007,
-  "lines_covered": 2182,
-  "lines_total": 2292,
-  "max_lines": 84,
-  "version": "0.2.1",
+  "line_rate": 0.863223,
+  "lines_covered": 9309,
+  "lines_total": 10784,
+  "max_lines": 78,
+  "version": "0.4.0",
   "violations": []
 }

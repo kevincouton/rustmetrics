@@ -1,11 +1,12 @@
 {
+  "schema_version": 1,
   "crate_root": ".",
   "coverage": {
-    "line_rate": 0.9520069808027923,
+    "line_rate": 0.863223293768546,
     "branch_rate": null,
-    "function_rate": 0.9487179487179486,
-    "lines_covered": 2182,
-    "lines_total": 2292
+    "function_rate": 0.8852621167161225,
+    "lines_covered": 9309,
+    "lines_total": 10784
   },
   "dead_code": [],
   "function_sizes": [
@@ -18,108 +19,332 @@
       "statement_count": 4
     },
     {
-      "file": "src/cli.rs",
-      "name": "crate_root",
-      "line_start": 81,
-      "line_end": 83,
+      "file": "src/annotate.rs",
+      "name": "escape_data",
+      "line_start": 11,
+      "line_end": 15,
+      "line_count": 5,
+      "statement_count": 0
+    },
+    {
+      "file": "src/annotate.rs",
+      "name": "escape_property",
+      "line_start": 18,
+      "line_end": 20,
       "line_count": 3,
       "statement_count": 0
     },
     {
+      "file": "src/annotate.rs",
+      "name": "to_command",
+      "line_start": 32,
+      "line_end": 56,
+      "line_count": 25,
+      "statement_count": 15
+    },
+    {
+      "file": "src/annotate.rs",
+      "name": "collect_annotations",
+      "line_start": 59,
+      "line_end": 119,
+      "line_count": 61,
+      "statement_count": 16
+    },
+    {
+      "file": "src/annotate.rs",
+      "name": "report_annotation_lines",
+      "line_start": 123,
+      "line_end": 137,
+      "line_count": 15,
+      "statement_count": 8
+    },
+    {
+      "file": "src/annotate.rs",
+      "name": "emit_report_annotations",
+      "line_start": 140,
+      "line_end": 144,
+      "line_count": 5,
+      "statement_count": 3
+    },
+    {
+      "file": "src/annotate.rs",
+      "name": "escaping_matches_github_spec_exactly",
+      "line_start": 153,
+      "line_end": 163,
+      "line_count": 11,
+      "statement_count": 3
+    },
+    {
+      "file": "src/annotate.rs",
+      "name": "annotations_escape_properties_cap_at_10_and_emit_notice",
+      "line_start": 166,
+      "line_end": 201,
+      "line_count": 36,
+      "statement_count": 10
+    },
+    {
+      "file": "src/annotate.rs",
+      "name": "aggregate_and_error_and_dead_code_shapes_and_omission",
+      "line_start": 204,
+      "line_end": 234,
+      "line_count": 31,
+      "statement_count": 7
+    },
+    {
+      "file": "src/annotate.rs",
+      "name": "future_gate_loosened_violation_annotates_generically_without_file",
+      "line_start": 237,
+      "line_end": 253,
+      "line_count": 17,
+      "statement_count": 4
+    },
+    {
+      "file": "src/baseline.rs",
+      "name": "from_args",
+      "line_start": 31,
+      "line_end": 92,
+      "line_count": 62,
+      "statement_count": 29
+    },
+    {
+      "file": "src/baseline.rs",
+      "name": "floor_rate",
+      "line_start": 102,
+      "line_end": 121,
+      "line_count": 20,
+      "statement_count": 15
+    },
+    {
+      "file": "src/baseline.rs",
+      "name": "resolve_baseline_target",
+      "line_start": 126,
+      "line_end": 154,
+      "line_count": 29,
+      "statement_count": 15
+    },
+    {
+      "file": "src/baseline.rs",
+      "name": "measured_rate",
+      "line_start": 156,
+      "line_end": 164,
+      "line_count": 9,
+      "statement_count": 2
+    },
+    {
+      "file": "src/baseline.rs",
+      "name": "effective_threshold",
+      "line_start": 166,
+      "line_end": 174,
+      "line_count": 9,
+      "statement_count": 2
+    },
+    {
+      "file": "src/baseline.rs",
+      "name": "write_unique_temp",
+      "line_start": 178,
+      "line_end": 219,
+      "line_count": 42,
+      "statement_count": 16
+    },
+    {
+      "file": "src/baseline.rs",
+      "name": "write_tool_error",
+      "line_start": 221,
+      "line_end": 227,
+      "line_count": 7,
+      "statement_count": 0
+    },
+    {
+      "file": "src/baseline.rs",
+      "name": "atomic_write",
+      "line_start": 229,
+      "line_end": 254,
+      "line_count": 26,
+      "statement_count": 10
+    },
+    {
+      "file": "src/baseline.rs",
+      "name": "verify_spliced_config",
+      "line_start": 259,
+      "line_end": 294,
+      "line_count": 36,
+      "statement_count": 9
+    },
+    {
+      "file": "src/baseline.rs",
+      "name": "run_from_cli",
+      "line_start": 297,
+      "line_end": 314,
+      "line_count": 18,
+      "statement_count": 13
+    },
+    {
+      "file": "src/baseline.rs",
+      "name": "run_update",
+      "line_start": 324,
+      "line_end": 392,
+      "line_count": 69,
+      "statement_count": 20
+    },
+    {
+      "file": "src/baseline.rs",
+      "name": "check_not_lower",
+      "line_start": 394,
+      "line_end": 417,
+      "line_count": 24,
+      "statement_count": 7
+    },
+    {
+      "file": "src/baseline.rs",
+      "name": "floor_rate_exact_decimals_and_tricky_floats",
+      "line_start": 424,
+      "line_end": 440,
+      "line_count": 17,
+      "statement_count": 15
+    },
+    {
+      "file": "src/cli.rs",
+      "name": "crate_root",
+      "line_start": 271,
+      "line_end": 273,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/cli.rs",
+      "name": "print_schema_optional_value_and_conflicts",
+      "line_start": 282,
+      "line_end": 293,
+      "line_count": 12,
+      "statement_count": 10
+    },
+    {
+      "file": "src/cli.rs",
+      "name": "workspace_and_package_selection_flags_parse",
+      "line_start": 296,
+      "line_end": 321,
+      "line_count": 26,
+      "statement_count": 10
+    },
+    {
+      "file": "src/cli.rs",
+      "name": "diff_and_coverage_report_flags_parse_and_conflict",
+      "line_start": 324,
+      "line_end": 353,
+      "line_count": 30,
+      "statement_count": 7
+    },
+    {
+      "file": "src/cli.rs",
+      "name": "bare_rerun_command_does_not_swallow_positional_crate_root",
+      "line_start": 356,
+      "line_end": 379,
+      "line_count": 24,
+      "statement_count": 6
+    },
+    {
       "file": "src/config/strict.rs",
       "name": "keys_for_table",
-      "line_start": 40,
-      "line_end": 52,
-      "line_count": 13,
+      "line_start": 93,
+      "line_end": 108,
+      "line_count": 16,
       "statement_count": 2
     },
     {
       "file": "src/config/strict.rs",
       "name": "check_tables",
-      "line_start": 54,
-      "line_end": 71,
-      "line_count": 18,
-      "statement_count": 15
+      "line_start": 110,
+      "line_end": 128,
+      "line_count": 19,
+      "statement_count": 16
+    },
+    {
+      "file": "src/config/strict.rs",
+      "name": "check_overrides_entries",
+      "line_start": 130,
+      "line_end": 155,
+      "line_count": 26,
+      "statement_count": 13
     },
     {
       "file": "src/config/strict.rs",
       "name": "table_at_path",
-      "line_start": 73,
-      "line_end": 82,
+      "line_start": 157,
+      "line_end": 166,
       "line_count": 10,
       "statement_count": 8
     },
     {
       "file": "src/config/strict.rs",
       "name": "check_misplaced_top_level",
-      "line_start": 84,
-      "line_end": 98,
+      "line_start": 168,
+      "line_end": 182,
       "line_count": 15,
       "statement_count": 12
     },
     {
       "file": "src/config/strict.rs",
       "name": "check_unknown_keys",
-      "line_start": 100,
-      "line_end": 116,
+      "line_start": 184,
+      "line_end": 200,
       "line_count": 17,
       "statement_count": 9
     },
     {
       "file": "src/config/strict.rs",
       "name": "suggestion_suffix",
-      "line_start": 118,
-      "line_end": 124,
+      "line_start": 202,
+      "line_end": 208,
       "line_count": 7,
       "statement_count": 2
     },
     {
       "file": "src/config/strict.rs",
       "name": "closest_key",
-      "line_start": 126,
-      "line_end": 134,
+      "line_start": 210,
+      "line_end": 218,
       "line_count": 9,
       "statement_count": 1
     },
     {
       "file": "src/config/strict.rs",
       "name": "levenshtein",
-      "line_start": 136,
-      "line_end": 149,
+      "line_start": 220,
+      "line_end": 233,
       "line_count": 14,
       "statement_count": 11
     },
     {
       "file": "src/config/strict.rs",
       "name": "levenshtein_counts_insertions_and_transpositions",
-      "line_start": 156,
-      "line_end": 160,
+      "line_start": 240,
+      "line_end": 244,
       "line_count": 5,
       "statement_count": 3
     },
     {
       "file": "src/config/strict.rs",
       "name": "closest_key_suggests_nearby_keys_only",
-      "line_start": 163,
-      "line_end": 169,
+      "line_start": 247,
+      "line_end": 253,
       "line_count": 7,
       "statement_count": 2
     },
     {
       "file": "src/config/strict.rs",
       "name": "schema_property_keys",
-      "line_start": 171,
-      "line_end": 194,
+      "line_start": 255,
+      "line_end": 278,
       "line_count": 24,
       "statement_count": 8
     },
     {
       "file": "src/config/strict.rs",
       "name": "strict_allowlists_exactly_match_schemars_properties",
-      "line_start": 197,
-      "line_end": 237,
-      "line_count": 41,
-      "statement_count": 6
+      "line_start": 281,
+      "line_end": 335,
+      "line_count": 55,
+      "statement_count": 9
     },
     {
       "file": "src/config.rs",
@@ -132,402 +357,1434 @@
     {
       "file": "src/config.rs",
       "name": "default_coverage_command",
-      "line_start": 84,
-      "line_end": 86,
+      "line_start": 151,
+      "line_end": 153,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/config.rs",
+      "name": "default_timeout_secs",
+      "line_start": 155,
+      "line_end": 157,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "default_branch",
-      "line_start": 88,
-      "line_end": 90,
+      "line_start": 159,
+      "line_end": 161,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "default_strict_config",
-      "line_start": 92,
-      "line_end": 94,
+      "line_start": 163,
+      "line_end": 165,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "default_dead_code_rustflags",
-      "line_start": 96,
-      "line_end": 98,
+      "line_start": 167,
+      "line_end": 169,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/config.rs",
+      "name": "default_min_lines_for_lowest",
+      "line_start": 171,
+      "line_end": 173,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "default_coverage",
-      "line_start": 100,
-      "line_end": 106,
-      "line_count": 7,
+      "line_start": 175,
+      "line_end": 187,
+      "line_count": 13,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "default_dead_code",
-      "line_start": 108,
-      "line_end": 113,
-      "line_count": 6,
+      "line_start": 189,
+      "line_end": 197,
+      "line_count": 9,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "default_machete_command",
-      "line_start": 115,
-      "line_end": 117,
+      "line_start": 199,
+      "line_end": 201,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "default_unused_deps",
-      "line_start": 119,
-      "line_end": 124,
-      "line_count": 6,
+      "line_start": 203,
+      "line_end": 211,
+      "line_count": 9,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "default_function_size",
-      "line_start": 126,
-      "line_end": 128,
+      "line_start": 213,
+      "line_end": 215,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "default",
-      "line_start": 131,
-      "line_end": 138,
+      "line_start": 218,
+      "line_end": 225,
       "line_count": 8,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "default",
-      "line_start": 156,
-      "line_end": 167,
+      "line_start": 243,
+      "line_end": 254,
       "line_count": 12,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
-      "name": "default",
-      "line_start": 184,
-      "line_end": 192,
+      "name": "effective_thresholds",
+      "line_start": 307,
+      "line_end": 327,
+      "line_count": 21,
+      "statement_count": 2
+    },
+    {
+      "file": "src/config.rs",
+      "name": "matches_member",
+      "line_start": 329,
+      "line_end": 337,
       "line_count": 9,
+      "statement_count": 8
+    },
+    {
+      "file": "src/config.rs",
+      "name": "default",
+      "line_start": 364,
+      "line_end": 378,
+      "line_count": 15,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "load",
-      "line_start": 202,
-      "line_end": 204,
+      "line_start": 388,
+      "line_end": 390,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "load_for_root",
-      "line_start": 206,
-      "line_end": 208,
+      "line_start": 392,
+      "line_end": 394,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "load_for_root_with_strict",
-      "line_start": 210,
-      "line_end": 239,
-      "line_count": 30,
+      "line_start": 396,
+      "line_end": 402,
+      "line_count": 7,
+      "statement_count": 0
+    },
+    {
+      "file": "src/config.rs",
+      "name": "load_for_root_with_strict_quiet",
+      "line_start": 404,
+      "line_end": 434,
+      "line_count": 31,
       "statement_count": 10
     },
     {
       "file": "src/config.rs",
       "name": "from_toml_str",
-      "line_start": 241,
-      "line_end": 243,
+      "line_start": 436,
+      "line_end": 438,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "from_toml_str_with_strict",
-      "line_start": 245,
-      "line_end": 247,
+      "line_start": 440,
+      "line_end": 442,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "validate",
-      "line_start": 249,
-      "line_end": 278,
-      "line_count": 30,
-      "statement_count": 16
+      "line_start": 444,
+      "line_end": 491,
+      "line_count": 48,
+      "statement_count": 21
+    },
+    {
+      "file": "src/config.rs",
+      "name": "effective_thresholds_for",
+      "line_start": 495,
+      "line_end": 508,
+      "line_count": 14,
+      "statement_count": 2
+    },
+    {
+      "file": "src/config.rs",
+      "name": "validate_overrides",
+      "line_start": 510,
+      "line_end": 549,
+      "line_count": 40,
+      "statement_count": 22
+    },
+    {
+      "file": "src/config.rs",
+      "name": "validate_protected_keys",
+      "line_start": 551,
+      "line_end": 571,
+      "line_count": 21,
+      "statement_count": 11
     },
     {
       "file": "src/config.rs",
       "name": "to_canonical_toml",
-      "line_start": 280,
-      "line_end": 283,
+      "line_start": 573,
+      "line_end": 576,
       "line_count": 4,
       "statement_count": 1
     },
     {
       "file": "src/config.rs",
       "name": "from_file",
-      "line_start": 285,
-      "line_end": 298,
-      "line_count": 14,
+      "line_start": 578,
+      "line_end": 597,
+      "line_count": 20,
       "statement_count": 3
     },
     {
       "file": "src/config.rs",
       "name": "parse_str",
-      "line_start": 301,
-      "line_end": 331,
-      "line_count": 31,
+      "line_start": 600,
+      "line_end": 631,
+      "line_count": 32,
       "statement_count": 12
     },
     {
       "file": "src/config.rs",
+      "name": "validate_exec_spec",
+      "line_start": 633,
+      "line_end": 651,
+      "line_count": 19,
+      "statement_count": 9
+    },
+    {
+      "file": "src/config.rs",
+      "name": "validate_command_argv",
+      "line_start": 653,
+      "line_end": 665,
+      "line_count": 13,
+      "statement_count": 6
+    },
+    {
+      "file": "src/config.rs",
       "name": "default_config_candidates",
-      "line_start": 333,
-      "line_end": 340,
+      "line_start": 667,
+      "line_end": 674,
       "line_count": 8,
       "statement_count": 0
     },
     {
       "file": "src/config.rs",
       "name": "preparse_exit_code_mode",
-      "line_start": 345,
-      "line_end": 362,
+      "line_start": 679,
+      "line_end": 696,
       "line_count": 18,
       "statement_count": 6
     },
     {
       "file": "src/config.rs",
       "name": "config_schema_json",
-      "line_start": 364,
-      "line_end": 366,
+      "line_start": 698,
+      "line_end": 700,
       "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/config.rs",
+      "name": "valid_protected_key_names",
+      "line_start": 705,
+      "line_end": 731,
+      "line_count": 27,
+      "statement_count": 14
+    },
+    {
+      "file": "src/config.rs",
+      "name": "coverage_per_file_defaults_and_partial_toml",
+      "line_start": 738,
+      "line_end": 752,
+      "line_count": 15,
+      "statement_count": 9
+    },
+    {
+      "file": "src/config.rs",
+      "name": "effective_toml_round_trips_with_new_coverage_keys",
+      "line_start": 755,
+      "line_end": 763,
+      "line_count": 9,
+      "statement_count": 5
+    },
+    {
+      "file": "src/config.rs",
+      "name": "diff_mode_and_include_untracked_defaults_toml_schema_and_round_trip",
+      "line_start": 766,
+      "line_end": 801,
+      "line_count": 36,
+      "statement_count": 16
+    },
+    {
+      "file": "src/config.rs",
+      "name": "partial_override_inheritance_and_first_match_wins",
+      "line_start": 809,
+      "line_end": 855,
+      "line_count": 47,
+      "statement_count": 17
+    },
+    {
+      "file": "src/config.rs",
+      "name": "root_package_dot_glob_and_package_name_matcher",
+      "line_start": 858,
+      "line_end": 878,
+      "line_count": 21,
+      "statement_count": 4
+    },
+    {
+      "file": "src/config.rs",
+      "name": "non_empty_overrides_canonical_toml_round_trips",
+      "line_start": 881,
+      "line_end": 890,
+      "line_count": 10,
+      "statement_count": 5
+    },
+    {
+      "file": "src/config.rs",
+      "name": "invalid_override_rules_fail_validation_and_schema_is_optional",
+      "line_start": 893,
+      "line_end": 919,
+      "line_count": 27,
+      "statement_count": 12
+    },
+    {
+      "file": "src/config.rs",
+      "name": "strict_overrides_reject_typos_and_non_tables",
+      "line_start": 922,
+      "line_end": 938,
+      "line_count": 17,
+      "statement_count": 6
+    },
+    {
+      "file": "src/config.rs",
+      "name": "every_valid_protected_key_alias_passes_validate",
+      "line_start": 946,
+      "line_end": 957,
+      "line_count": 12,
+      "statement_count": 10
+    },
+    {
+      "file": "src/config.rs",
+      "name": "threshold_key_allowlist_matches_thresholds_struct_fields",
+      "line_start": 960,
+      "line_end": 973,
+      "line_count": 14,
+      "statement_count": 4
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "count_newlines",
+      "line_start": 54,
+      "line_end": 59,
+      "line_count": 6,
+      "statement_count": 0
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "advance",
+      "line_start": 61,
+      "line_end": 64,
+      "line_count": 4,
+      "statement_count": 2
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "next_line_start",
+      "line_start": 66,
+      "line_end": 71,
+      "line_count": 6,
+      "statement_count": 0
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "is_bare_char",
+      "line_start": 73,
+      "line_end": 75,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "skip_spaces",
+      "line_start": 77,
+      "line_end": 82,
+      "line_count": 6,
+      "statement_count": 3
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "parse_key_segment",
+      "line_start": 85,
+      "line_end": 118,
+      "line_count": 34,
+      "statement_count": 24
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "parse_key_segments",
+      "line_start": 121,
+      "line_end": 135,
+      "line_count": 15,
+      "statement_count": 13
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "join_dotted",
+      "line_start": 137,
+      "line_end": 143,
+      "line_count": 7,
+      "statement_count": 2
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "scan_string",
+      "line_start": 146,
+      "line_end": 176,
+      "line_count": 31,
+      "statement_count": 22
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "scan_value",
+      "line_start": 179,
+      "line_end": 245,
+      "line_count": 67,
+      "statement_count": 43
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "try_parse_header",
+      "line_start": 247,
+      "line_end": 275,
+      "line_count": 29,
+      "statement_count": 18
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "scan",
+      "line_start": 277,
+      "line_end": 337,
+      "line_count": 61,
+      "statement_count": 50
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "scan_sections",
+      "line_start": 340,
+      "line_end": 342,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "scan_keys",
+      "line_start": 346,
+      "line_end": 348,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "find_entry_in_inline_table",
+      "line_start": 352,
+      "line_end": 399,
+      "line_count": 48,
+      "statement_count": 41
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "find_key_line",
+      "line_start": 404,
+      "line_end": 429,
+      "line_count": 26,
+      "statement_count": 19
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "find_section_line",
+      "line_start": 432,
+      "line_end": 437,
+      "line_count": 6,
+      "statement_count": 0
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "newline_style",
+      "line_start": 439,
+      "line_end": 444,
+      "line_count": 6,
+      "statement_count": 2
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "section_insert_offset",
+      "line_start": 448,
+      "line_end": 463,
+      "line_count": 16,
+      "statement_count": 13
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "replace_numeric_span",
+      "line_start": 465,
+      "line_end": 483,
+      "line_count": 19,
+      "statement_count": 9
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "insert_into_inline_table",
+      "line_start": 488,
+      "line_end": 521,
+      "line_count": 34,
+      "statement_count": 25
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "insert_after_root_dotted",
+      "line_start": 525,
+      "line_end": 549,
+      "line_count": 25,
+      "statement_count": 14
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "set_threshold_number",
+      "line_start": 558,
+      "line_end": 626,
+      "line_count": 69,
+      "statement_count": 44
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "splice_preserves_comments_crlf_inline_tables_and_indent",
+      "line_start": 633,
+      "line_end": 643,
+      "line_count": 11,
+      "statement_count": 8
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "never_rewrites_comments_strings_or_dotted_traps",
+      "line_start": 646,
+      "line_end": 653,
+      "line_count": 8,
+      "statement_count": 3
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "handles_dotted_threshold_key_at_root_and_quoted_keys",
+      "line_start": 656,
+      "line_end": 684,
+      "line_count": 29,
+      "statement_count": 12
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "inline_thresholds_table_update_and_insert_stay_valid_toml",
+      "line_start": 687,
+      "line_end": 719,
+      "line_count": 33,
+      "statement_count": 13
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "missing_key_appends_into_existing_or_new_section",
+      "line_start": 722,
+      "line_end": 740,
+      "line_count": 19,
+      "statement_count": 10
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "non_numeric_value_refused_and_multiline_strings_skipped",
+      "line_start": 743,
+      "line_end": 750,
+      "line_count": 8,
+      "statement_count": 6
+    },
+    {
+      "file": "src/config_lines.rs",
+      "name": "find_key_line_handles_sections_dotted_and_inline_providers",
+      "line_start": 753,
+      "line_end": 765,
+      "line_count": 13,
+      "statement_count": 7
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "default",
+      "line_start": 28,
+      "line_end": 40,
+      "line_count": 13,
       "statement_count": 0
     },
     {
       "file": "src/diff.rs",
       "name": "parse_added_lines",
-      "line_start": 8,
-      "line_end": 46,
-      "line_count": 39,
-      "statement_count": 39
+      "line_start": 46,
+      "line_end": 79,
+      "line_count": 34,
+      "statement_count": 33
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "diff_new_path",
+      "line_start": 81,
+      "line_end": 100,
+      "line_count": 20,
+      "statement_count": 14
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "unquote_git_quoted_body",
+      "line_start": 106,
+      "line_end": 155,
+      "line_count": 50,
+      "statement_count": 36
     },
     {
       "file": "src/diff.rs",
       "name": "parse_hunk_new_start",
-      "line_start": 48,
-      "line_end": 55,
+      "line_start": 157,
+      "line_end": 164,
       "line_count": 8,
       "statement_count": 6
     },
     {
       "file": "src/diff.rs",
       "name": "parse_lcov",
-      "line_start": 58,
-      "line_end": 76,
+      "line_start": 167,
+      "line_end": 185,
       "line_count": 19,
       "statement_count": 16
     },
     {
       "file": "src/diff.rs",
-      "name": "find_lcov_lines",
-      "line_start": 78,
-      "line_end": 88,
-      "line_count": 11,
+      "name": "find_line_hits",
+      "line_start": 187,
+      "line_end": 200,
+      "line_count": 14,
+      "statement_count": 10
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "compute_from_added",
+      "line_start": 202,
+      "line_end": 233,
+      "line_count": 32,
+      "statement_count": 17
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "is_missing_ref_stderr",
+      "line_start": 235,
+      "line_end": 247,
+      "line_count": 13,
+      "statement_count": 1
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "is_hex_sha",
+      "line_start": 249,
+      "line_end": 251,
+      "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/diff.rs",
+      "name": "shell_quote",
+      "line_start": 253,
+      "line_end": 256,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "looks_like_tag",
+      "line_start": 258,
+      "line_end": 262,
+      "line_count": 5,
+      "statement_count": 0
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "branch_target",
+      "line_start": 267,
+      "line_end": 287,
+      "line_count": 21,
+      "statement_count": 10
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "fetch_hint_commands",
+      "line_start": 289,
+      "line_end": 303,
+      "line_count": 15,
+      "statement_count": 11
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "format_git_diff_error",
+      "line_start": 306,
+      "line_end": 316,
+      "line_count": 11,
+      "statement_count": 6
+    },
+    {
+      "file": "src/diff.rs",
       "name": "compute_from_texts",
-      "line_start": 91,
-      "line_end": 122,
-      "line_count": 32,
-      "statement_count": 19
+      "line_start": 319,
+      "line_end": 325,
+      "line_count": 7,
+      "statement_count": 0
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "compute_from_line_hits",
+      "line_start": 329,
+      "line_end": 335,
+      "line_count": 7,
+      "statement_count": 0
     },
     {
       "file": "src/diff.rs",
       "name": "ref_exists",
-      "line_start": 124,
-      "line_end": 130,
+      "line_start": 337,
+      "line_end": 343,
       "line_count": 7,
       "statement_count": 0
     },
     {
       "file": "src/diff.rs",
       "name": "resolve_base_ref",
-      "line_start": 133,
-      "line_end": 153,
+      "line_start": 346,
+      "line_end": 366,
       "line_count": 21,
       "statement_count": 19
     },
     {
       "file": "src/diff.rs",
+      "name": "diff_coverage_command",
+      "line_start": 369,
+      "line_end": 394,
+      "line_count": 26,
+      "statement_count": 16
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "git_command",
+      "line_start": 396,
+      "line_end": 401,
+      "line_count": 6,
+      "statement_count": 3
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "base_commit_sha",
+      "line_start": 403,
+      "line_end": 428,
+      "line_count": 26,
+      "statement_count": 13
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "diff_target_commit",
+      "line_start": 430,
+      "line_end": 449,
+      "line_count": 20,
+      "statement_count": 13
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "preflight_diff_base",
+      "line_start": 453,
+      "line_end": 455,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "git_prefix_for_root",
+      "line_start": 459,
+      "line_end": 475,
+      "line_count": 17,
+      "statement_count": 4
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "crate_relative_key",
+      "line_start": 480,
+      "line_end": 491,
+      "line_count": 12,
+      "statement_count": 8
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "untracked_added_lines",
+      "line_start": 493,
+      "line_end": 534,
+      "line_count": 42,
+      "statement_count": 17
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "lcov_hits_for_root",
+      "line_start": 539,
+      "line_end": 555,
+      "line_count": 17,
+      "statement_count": 11
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "file_line_count",
+      "line_start": 557,
+      "line_end": 560,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "collect_added_lines",
+      "line_start": 571,
+      "line_end": 610,
+      "line_count": 40,
+      "statement_count": 19
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "emit_diff_progress",
+      "line_start": 612,
+      "line_end": 621,
+      "line_count": 10,
+      "statement_count": 3
+    },
+    {
+      "file": "src/diff.rs",
       "name": "collect",
-      "line_start": 155,
-      "line_end": 211,
-      "line_count": 57,
-      "statement_count": 21
+      "line_start": 623,
+      "line_end": 625,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "collect_with_quiet",
+      "line_start": 628,
+      "line_end": 640,
+      "line_count": 13,
+      "statement_count": 1
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "collect_from_line_hits",
+      "line_start": 644,
+      "line_end": 654,
+      "line_count": 11,
+      "statement_count": 3
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "collect_with_options",
+      "line_start": 659,
+      "line_end": 690,
+      "line_count": 32,
+      "statement_count": 10
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "unquotes_git_c_style_paths_with_spaces_quotes_octals_and_escapes",
+      "line_start": 697,
+      "line_end": 728,
+      "line_count": 32,
+      "statement_count": 10
+    },
+    {
+      "file": "src/diff.rs",
+      "name": "unquote_never_panics_on_invalid_utf8_octal_or_trailing_backslash",
+      "line_start": 731,
+      "line_end": 735,
+      "line_count": 5,
+      "statement_count": 3
     },
     {
       "file": "src/errors.rs",
       "name": "base_exit_code",
-      "line_start": 16,
-      "line_end": 22,
+      "line_start": 17,
+      "line_end": 23,
       "line_count": 7,
       "statement_count": 2
     },
     {
       "file": "src/errors.rs",
       "name": "apply_exit_mode",
-      "line_start": 27,
-      "line_end": 35,
+      "line_start": 28,
+      "line_end": 36,
       "line_count": 9,
       "statement_count": 6
     },
     {
       "file": "src/errors.rs",
       "name": "new",
-      "line_start": 50,
-      "line_end": 57,
+      "line_start": 51,
+      "line_end": 58,
       "line_count": 8,
       "statement_count": 0
     },
     {
       "file": "src/errors.rs",
       "name": "config",
-      "line_start": 59,
-      "line_end": 61,
+      "line_start": 60,
+      "line_end": 62,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/errors.rs",
       "name": "tool",
-      "line_start": 63,
-      "line_end": 65,
+      "line_start": 64,
+      "line_end": 66,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/errors.rs",
       "name": "timeout",
-      "line_start": 67,
-      "line_end": 69,
+      "line_start": 68,
+      "line_end": 70,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/errors.rs",
       "name": "with_mode",
-      "line_start": 71,
-      "line_end": 74,
+      "line_start": 72,
+      "line_end": 75,
       "line_count": 4,
       "statement_count": 1
     },
     {
       "file": "src/errors.rs",
       "name": "exit_code",
-      "line_start": 76,
-      "line_end": 78,
+      "line_start": 77,
+      "line_end": 79,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/errors.rs",
       "name": "exit_code_of_error",
-      "line_start": 87,
-      "line_end": 96,
-      "line_count": 10,
-      "statement_count": 6
+      "line_start": 90,
+      "line_end": 106,
+      "line_count": 17,
+      "statement_count": 12
     },
     {
       "file": "src/errors.rs",
       "name": "resolve_run_exit_code",
-      "line_start": 105,
-      "line_end": 117,
+      "line_start": 116,
+      "line_end": 128,
       "line_count": 13,
       "statement_count": 6
     },
     {
       "file": "src/errors.rs",
       "name": "remediation_for_provider",
-      "line_start": 119,
-      "line_end": 132,
+      "line_start": 130,
+      "line_end": 143,
       "line_count": 14,
       "statement_count": 2
     },
     {
       "file": "src/errors.rs",
       "name": "exit_code_and_resolve_run_exit_code_never_disagree",
-      "line_start": 141,
-      "line_end": 159,
+      "line_start": 152,
+      "line_end": 170,
       "line_count": 19,
       "statement_count": 7
     },
     {
       "file": "src/errors.rs",
       "name": "timeout_variant_maps_to_4_standard_and_1_legacy",
-      "line_start": 162,
-      "line_end": 169,
+      "line_start": 173,
+      "line_end": 180,
       "line_count": 8,
       "statement_count": 6
     },
     {
       "file": "src/errors.rs",
       "name": "apply_exit_mode_remaps_only_non_zero_in_legacy",
-      "line_start": 172,
-      "line_end": 178,
+      "line_start": 183,
+      "line_end": 189,
       "line_count": 7,
       "statement_count": 5
     },
     {
       "file": "src/errors.rs",
       "name": "precedence_threshold_violations_beat_provider_errors_and_legacy_maps_all",
-      "line_start": 181,
-      "line_end": 206,
+      "line_start": 192,
+      "line_end": 217,
       "line_count": 26,
       "statement_count": 9
     },
     {
       "file": "src/errors.rs",
       "name": "fallback_classification_distinguishes_config_tool_and_unknown",
-      "line_start": 209,
-      "line_end": 226,
-      "line_count": 18,
+      "line_start": 220,
+      "line_end": 244,
+      "line_count": 25,
+      "statement_count": 9
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "run_git",
+      "line_start": 30,
+      "line_end": 40,
+      "line_count": 11,
+      "statement_count": 4
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "config_exit",
+      "line_start": 42,
+      "line_end": 46,
+      "line_count": 5,
+      "statement_count": 0
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "tool_exit",
+      "line_start": 48,
+      "line_end": 52,
+      "line_count": 5,
+      "statement_count": 0
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "validate_ref",
+      "line_start": 54,
+      "line_end": 61,
+      "line_count": 8,
+      "statement_count": 0
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "repo_root_for",
+      "line_start": 63,
+      "line_end": 77,
+      "line_count": 15,
+      "statement_count": 6
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "verify_ref_commit",
+      "line_start": 79,
+      "line_end": 107,
+      "line_count": 29,
+      "statement_count": 4
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "to_repo_relative",
+      "line_start": 109,
+      "line_end": 117,
+      "line_count": 9,
+      "statement_count": 5
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "candidate_rel_paths",
+      "line_start": 119,
+      "line_end": 150,
+      "line_count": 32,
+      "statement_count": 24
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "git_show_text",
+      "line_start": 153,
+      "line_end": 167,
+      "line_count": 15,
+      "statement_count": 4
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "looks_like_rustmetrics_config",
+      "line_start": 169,
+      "line_end": 178,
+      "line_count": 10,
+      "statement_count": 6
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "parse_name_status_z",
+      "line_start": 184,
+      "line_end": 209,
+      "line_count": 26,
+      "statement_count": 18
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "read_policy_config_at",
+      "line_start": 211,
+      "line_end": 223,
+      "line_count": 13,
+      "statement_count": 6
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "find_tracked_base_config",
+      "line_start": 237,
+      "line_end": 296,
+      "line_count": 60,
+      "statement_count": 42
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "is_candidate_toml_path",
+      "line_start": 298,
+      "line_end": 304,
+      "line_count": 7,
+      "statement_count": 0
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "read_base_config",
+      "line_start": 306,
+      "line_end": 331,
+      "line_count": 26,
+      "statement_count": 12
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "key_protected",
+      "line_start": 333,
+      "line_end": 348,
+      "line_count": 16,
+      "statement_count": 6
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "raw_threshold_present",
+      "line_start": 350,
+      "line_end": 353,
+      "line_count": 4,
+      "statement_count": 0
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "explicit_threshold_removed",
+      "line_start": 358,
+      "line_end": 360,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "collect_min_thresholds",
+      "line_start": 362,
+      "line_end": 416,
+      "line_count": 55,
+      "statement_count": 13
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "collect_max_thresholds",
+      "line_start": 418,
+      "line_end": 468,
+      "line_count": 51,
+      "statement_count": 13
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "collect_provider_rules",
+      "line_start": 470,
+      "line_end": 517,
+      "line_count": 48,
+      "statement_count": 9
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "collect_command_and_rustflags_rules",
+      "line_start": 519,
+      "line_end": 557,
+      "line_count": 39,
+      "statement_count": 13
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "rustflags_weakened",
+      "line_start": 559,
+      "line_end": 569,
+      "line_count": 11,
+      "statement_count": 1
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "evaluate_loosenings",
+      "line_start": 574,
+      "line_end": 608,
+      "line_count": 35,
+      "statement_count": 5
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "fallback_section",
+      "line_start": 610,
+      "line_end": 618,
+      "line_count": 9,
+      "statement_count": 3
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "effective_base_ref",
+      "line_start": 620,
+      "line_end": 624,
+      "line_count": 5,
+      "statement_count": 0
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "preflight_gate_governance",
+      "line_start": 629,
+      "line_end": 645,
+      "line_count": 17,
+      "statement_count": 10
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "apply_gate_governance",
+      "line_start": 648,
+      "line_end": 703,
+      "line_count": 56,
+      "statement_count": 26
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "push_loosening_violations",
+      "line_start": 705,
+      "line_end": 738,
+      "line_count": 34,
       "statement_count": 7
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "name_status_z_parser_handles_renames_spaces_and_non_utf8_alignment",
+      "line_start": 745,
+      "line_end": 761,
+      "line_count": 17,
+      "statement_count": 11
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "ref_validation_blocks_flag_injection_and_whitespace",
+      "line_start": 764,
+      "line_end": 772,
+      "line_count": 9,
+      "statement_count": 7
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "rustflags_weakening_detects_allow_and_cap_lints",
+      "line_start": 775,
+      "line_end": 781,
+      "line_count": 7,
+      "statement_count": 5
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "protected_keys_filter_and_allow_relax_semantics",
+      "line_start": 784,
+      "line_end": 803,
+      "line_count": 20,
+      "statement_count": 11
+    },
+    {
+      "file": "src/governance.rs",
+      "name": "every_accepted_protected_key_alias_protects_at_least_one_key",
+      "line_start": 806,
+      "line_end": 851,
+      "line_count": 46,
+      "statement_count": 34
     },
     {
       "file": "src/lib.rs",
       "name": "config_failure",
-      "line_start": 29,
-      "line_end": 33,
+      "line_start": 57,
+      "line_end": 61,
       "line_count": 5,
       "statement_count": 0
     },
     {
       "file": "src/lib.rs",
+      "name": "render_human_format",
+      "line_start": 63,
+      "line_end": 65,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/lib.rs",
+      "name": "render_report",
+      "line_start": 68,
+      "line_end": 90,
+      "line_count": 23,
+      "statement_count": 4
+    },
+    {
+      "file": "src/lib.rs",
+      "name": "load_config_for_run",
+      "line_start": 92,
+      "line_end": 153,
+      "line_count": 62,
+      "statement_count": 36
+    },
+    {
+      "file": "src/lib.rs",
+      "name": "validate_format",
+      "line_start": 155,
+      "line_end": 165,
+      "line_count": 11,
+      "statement_count": 4
+    },
+    {
+      "file": "src/lib.rs",
+      "name": "build_render_context",
+      "line_start": 167,
+      "line_end": 180,
+      "line_count": 14,
+      "statement_count": 0
+    },
+    {
+      "file": "src/lib.rs",
+      "name": "emit_payload",
+      "line_start": 182,
+      "line_end": 205,
+      "line_count": 24,
+      "statement_count": 8
+    },
+    {
+      "file": "src/lib.rs",
+      "name": "run_early_exit",
+      "line_start": 207,
+      "line_end": 226,
+      "line_count": 20,
+      "statement_count": 17
+    },
+    {
+      "file": "src/lib.rs",
+      "name": "update_meta_truncation",
+      "line_start": 228,
+      "line_end": 239,
+      "line_count": 12,
+      "statement_count": 5
+    },
+    {
+      "file": "src/lib.rs",
       "name": "run",
-      "line_start": 35,
-      "line_end": 111,
-      "line_count": 77,
-      "statement_count": 42
+      "line_start": 241,
+      "line_end": 274,
+      "line_count": 34,
+      "statement_count": 30
+    },
+    {
+      "file": "src/lib.rs",
+      "name": "human_color_enabled",
+      "line_start": 279,
+      "line_end": 297,
+      "line_count": 19,
+      "statement_count": 7
+    },
+    {
+      "file": "src/lib.rs",
+      "name": "finish_run",
+      "line_start": 300,
+      "line_end": 327,
+      "line_count": 28,
+      "statement_count": 19
+    },
+    {
+      "file": "src/lib.rs",
+      "name": "color_precedence_and_machine_format_safety",
+      "line_start": 334,
+      "line_end": 402,
+      "line_count": 69,
+      "statement_count": 11
+    },
+    {
+      "file": "src/lib.rs",
+      "name": "shell_quote",
+      "line_start": 406,
+      "line_end": 415,
+      "line_count": 10,
+      "statement_count": 4
+    },
+    {
+      "file": "src/lib.rs",
+      "name": "build_agent_options",
+      "line_start": 417,
+      "line_end": 471,
+      "line_count": 55,
+      "statement_count": 27
+    },
+    {
+      "file": "src/lib.rs",
+      "name": "auto_rerun_command_uses_crate_root_and_cli_diff_base_precedence",
+      "line_start": 479,
+      "line_end": 498,
+      "line_count": 20,
+      "statement_count": 6
+    },
+    {
+      "file": "src/lib.rs",
+      "name": "auto_rerun_command_default_root_and_explicit_max_findings",
+      "line_start": 501,
+      "line_end": 508,
+      "line_count": 8,
+      "statement_count": 6
     },
     {
       "file": "src/main.rs",
@@ -539,515 +1796,2203 @@
     },
     {
       "file": "src/model.rs",
+      "name": "format_line_ranges",
+      "line_start": 10,
+      "line_end": 33,
+      "line_count": 24,
+      "statement_count": 21
+    },
+    {
+      "file": "src/model.rs",
+      "name": "relative_posix_path",
+      "line_start": 38,
+      "line_end": 66,
+      "line_count": 29,
+      "statement_count": 21
+    },
+    {
+      "file": "src/model.rs",
+      "name": "clean_relative_string",
+      "line_start": 68,
+      "line_end": 75,
+      "line_count": 8,
+      "statement_count": 1
+    },
+    {
+      "file": "src/model.rs",
+      "name": "display_path",
+      "line_start": 79,
+      "line_end": 95,
+      "line_count": 17,
+      "statement_count": 13
+    },
+    {
+      "file": "src/model.rs",
+      "name": "lowest_coverage_files",
+      "line_start": 112,
+      "line_end": 128,
+      "line_count": 17,
+      "statement_count": 2
+    },
+    {
+      "file": "src/model.rs",
+      "name": "default_report_schema_version",
+      "line_start": 251,
+      "line_end": 253,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/model.rs",
+      "name": "serialize_crate_root_dot",
+      "line_start": 257,
+      "line_end": 262,
+      "line_count": 6,
+      "statement_count": 0
+    },
+    {
+      "file": "src/model.rs",
+      "name": "report_schema_json",
+      "line_start": 328,
+      "line_end": 330,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/model.rs",
       "name": "new",
-      "line_start": 93,
-      "line_end": 104,
-      "line_count": 12,
+      "line_start": 333,
+      "line_end": 348,
+      "line_count": 16,
       "statement_count": 0
     },
     {
       "file": "src/model.rs",
       "name": "severity_serializes_to_lowercase",
-      "line_start": 112,
-      "line_end": 122,
+      "line_start": 356,
+      "line_end": 366,
       "line_count": 11,
       "statement_count": 3
     },
     {
       "file": "src/model.rs",
       "name": "severity_deserializes_from_lowercase",
-      "line_start": 125,
-      "line_end": 138,
+      "line_start": 369,
+      "line_end": 382,
       "line_count": 14,
       "statement_count": 3
     },
     {
       "file": "src/model.rs",
       "name": "report_new_initializes_empty",
-      "line_start": 141,
-      "line_end": 150,
+      "line_start": 385,
+      "line_end": 394,
       "line_count": 10,
       "statement_count": 7
     },
     {
       "file": "src/model.rs",
       "name": "coverage_summary_round_trips_json",
-      "line_start": 153,
-      "line_end": 170,
+      "line_start": 397,
+      "line_end": 414,
       "line_count": 18,
       "statement_count": 8
     },
     {
       "file": "src/model.rs",
       "name": "function_metric_round_trips_json",
-      "line_start": 173,
-      "line_end": 192,
+      "line_start": 417,
+      "line_end": 436,
       "line_count": 20,
       "statement_count": 9
     },
     {
       "file": "src/model.rs",
       "name": "dead_code_item_round_trips_json",
-      "line_start": 195,
-      "line_end": 212,
+      "line_start": 439,
+      "line_end": 456,
       "line_count": 18,
       "statement_count": 8
     },
     {
       "file": "src/model.rs",
       "name": "threshold_violation_round_trips_json",
-      "line_start": 215,
-      "line_end": 232,
+      "line_start": 459,
+      "line_end": 477,
+      "line_count": 19,
+      "statement_count": 7
+    },
+    {
+      "file": "src/model.rs",
+      "name": "format_line_ranges_empty_and_single",
+      "line_start": 480,
+      "line_end": 484,
+      "line_count": 5,
+      "statement_count": 3
+    },
+    {
+      "file": "src/model.rs",
+      "name": "format_line_ranges_contiguous_runs_and_pairs",
+      "line_start": 487,
+      "line_end": 490,
+      "line_count": 4,
+      "statement_count": 2
+    },
+    {
+      "file": "src/model.rs",
+      "name": "format_line_ranges_non_contiguous_and_unsorted_duplicates",
+      "line_start": 493,
+      "line_end": 498,
+      "line_count": 6,
+      "statement_count": 1
+    },
+    {
+      "file": "src/model.rs",
+      "name": "file_coverage_and_report_backward_compatible_json",
+      "line_start": 501,
+      "line_end": 522,
+      "line_count": 22,
+      "statement_count": 13
+    },
+    {
+      "file": "src/model.rs",
+      "name": "lowest_coverage_files_filters_min_lines_and_ties",
+      "line_start": 525,
+      "line_end": 554,
+      "line_count": 30,
+      "statement_count": 6
+    },
+    {
+      "file": "src/model.rs",
+      "name": "relative_posix_path_strips_root_and_normalizes_separators",
+      "line_start": 557,
+      "line_end": 568,
+      "line_count": 12,
+      "statement_count": 4
+    },
+    {
+      "file": "src/partial.rs",
+      "name": "canonical_provider_name",
+      "line_start": 17,
+      "line_end": 26,
+      "line_count": 10,
+      "statement_count": 2
+    },
+    {
+      "file": "src/partial.rs",
+      "name": "affected_thresholds",
+      "line_start": 30,
+      "line_end": 32,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/partial.rs",
+      "name": "affected_thresholds_for",
+      "line_start": 36,
+      "line_end": 61,
+      "line_count": 26,
+      "statement_count": 9
+    },
+    {
+      "file": "src/partial.rs",
+      "name": "diff_affected_thresholds",
+      "line_start": 64,
+      "line_end": 66,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/partial.rs",
+      "name": "diff_affected_thresholds_for",
+      "line_start": 69,
+      "line_end": 75,
+      "line_count": 7,
+      "statement_count": 2
+    },
+    {
+      "file": "src/partial.rs",
+      "name": "from_metric_error",
+      "line_start": 77,
+      "line_end": 91,
+      "line_count": 15,
+      "statement_count": 1
+    },
+    {
+      "file": "src/partial.rs",
+      "name": "from_diff_error",
+      "line_start": 93,
+      "line_end": 110,
+      "line_count": 18,
+      "statement_count": 4
+    },
+    {
+      "file": "src/partial.rs",
+      "name": "unevaluated_set",
+      "line_start": 112,
+      "line_end": 117,
+      "line_count": 6,
+      "statement_count": 0
+    },
+    {
+      "file": "src/partial.rs",
+      "name": "thresholds_excluding",
+      "line_start": 122,
+      "line_end": 124,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/partial.rs",
+      "name": "thresholds_value_excluding",
+      "line_start": 127,
+      "line_end": 143,
+      "line_count": 17,
+      "statement_count": 5
+    },
+    {
+      "file": "src/partial.rs",
+      "name": "has_timeout",
+      "line_start": 145,
+      "line_end": 147,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/partial.rs",
+      "name": "provider_failed",
+      "line_start": 150,
+      "line_end": 152,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/partial.rs",
+      "name": "resolve_partial_exit_code",
+      "line_start": 163,
+      "line_end": 179,
+      "line_count": 17,
+      "statement_count": 4
+    },
+    {
+      "file": "src/partial.rs",
+      "name": "report_exit_code",
+      "line_start": 184,
+      "line_end": 198,
+      "line_count": 15,
+      "statement_count": 5
+    },
+    {
+      "file": "src/partial.rs",
+      "name": "partial_exit_error",
+      "line_start": 203,
+      "line_end": 230,
+      "line_count": 28,
+      "statement_count": 5
+    },
+    {
+      "file": "src/partial.rs",
+      "name": "emit_stderr_summary",
+      "line_start": 234,
+      "line_end": 251,
       "line_count": 18,
       "statement_count": 7
     },
     {
+      "file": "src/partial.rs",
+      "name": "sample_error",
+      "line_start": 258,
+      "line_end": 267,
+      "line_count": 10,
+      "statement_count": 0
+    },
+    {
+      "file": "src/partial.rs",
+      "name": "partial_exit_precedence_and_fail_open_and_legacy",
+      "line_start": 270,
+      "line_end": 302,
+      "line_count": 33,
+      "statement_count": 13
+    },
+    {
+      "file": "src/partial.rs",
+      "name": "affected_thresholds_only_include_configured_gates",
+      "line_start": 305,
+      "line_end": 320,
+      "line_count": 16,
+      "statement_count": 8
+    },
+    {
+      "file": "src/partial.rs",
+      "name": "unevaluated_thresholds_are_not_evaluated_from_empty_data",
+      "line_start": 323,
+      "line_end": 353,
+      "line_count": 31,
+      "statement_count": 19
+    },
+    {
+      "file": "src/partial.rs",
+      "name": "partial_exit_error_on_empty_slice_does_not_panic",
+      "line_start": 356,
+      "line_end": 362,
+      "line_count": 7,
+      "statement_count": 5
+    },
+    {
       "file": "src/providers/coverage.rs",
       "name": "new",
-      "line_start": 13,
-      "line_end": 15,
+      "line_start": 35,
+      "line_end": 37,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/providers/coverage.rs",
       "name": "with_branch",
-      "line_start": 17,
-      "line_end": 19,
-      "line_count": 3,
+      "line_start": 39,
+      "line_end": 56,
+      "line_count": 18,
       "statement_count": 0
     },
     {
       "file": "src/providers/coverage.rs",
-      "name": "summary_args",
-      "line_start": 21,
-      "line_end": 27,
+      "name": "with_workspace",
+      "line_start": 59,
+      "line_end": 62,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "with_branch_flag",
+      "line_start": 64,
+      "line_end": 67,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "with_command_argv",
+      "line_start": 69,
+      "line_end": 72,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "with_extra_args",
+      "line_start": 74,
+      "line_end": 77,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "with_timeout_secs",
+      "line_start": 79,
+      "line_end": 82,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "with_cargo_options",
+      "line_start": 84,
+      "line_end": 87,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "with_quiet",
+      "line_start": 89,
+      "line_end": 92,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "with_per_file",
+      "line_start": 96,
+      "line_end": 100,
+      "line_count": 5,
+      "statement_count": 2
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "with_report_path",
+      "line_start": 102,
+      "line_end": 105,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "with_keep_artifacts",
+      "line_start": 107,
+      "line_end": 110,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "with_invocation_counter",
+      "line_start": 112,
+      "line_end": 115,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "with_jobs",
+      "line_start": 118,
+      "line_end": 121,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "json_args",
+      "line_start": 125,
+      "line_end": 131,
       "line_count": 7,
       "statement_count": 4
     },
     {
       "file": "src/providers/coverage.rs",
+      "name": "is_cargo_llvm_cov",
+      "line_start": 133,
+      "line_end": 138,
+      "line_count": 6,
+      "statement_count": 2
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "program_and_prefix",
+      "line_start": 140,
+      "line_end": 148,
+      "line_count": 9,
+      "statement_count": 3
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "command_for",
+      "line_start": 151,
+      "line_end": 173,
+      "line_count": 23,
+      "statement_count": 20
+    },
+    {
+      "file": "src/providers/coverage.rs",
       "name": "run_summary",
-      "line_start": 29,
-      "line_end": 55,
-      "line_count": 27,
-      "statement_count": 6
+      "line_start": 175,
+      "line_end": 183,
+      "line_count": 9,
+      "statement_count": 2
     },
     {
       "file": "src/providers/coverage.rs",
       "name": "parse_json",
-      "line_start": 57,
-      "line_end": 93,
-      "line_count": 37,
-      "statement_count": 5
+      "line_start": 185,
+      "line_end": 188,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "parse_full_json",
+      "line_start": 192,
+      "line_end": 199,
+      "line_count": 8,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "parse_full_parts",
+      "line_start": 210,
+      "line_end": 273,
+      "line_count": 64,
+      "statement_count": 30
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "load_report_file",
+      "line_start": 278,
+      "line_end": 299,
+      "line_count": 22,
+      "statement_count": 2
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "line_hits_from_report",
+      "line_start": 302,
+      "line_end": 307,
+      "line_count": 6,
+      "statement_count": 0
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "summary_from_totals",
+      "line_start": 309,
+      "line_end": 328,
+      "line_count": 20,
+      "statement_count": 2
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "from_value",
+      "line_start": 342,
+      "line_end": 363,
+      "line_count": 22,
+      "statement_count": 0
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "is_start_of_region",
+      "line_start": 365,
+      "line_end": 367,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "line_counts_from_segments",
+      "line_start": 387,
+      "line_end": 422,
+      "line_count": 36,
+      "statement_count": 25
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "line_execution_count",
+      "line_start": 425,
+      "line_end": 447,
+      "line_count": 23,
+      "statement_count": 14
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "first_data",
+      "line_start": 449,
+      "line_end": 463,
+      "line_count": 15,
+      "statement_count": 1
     },
     {
       "file": "src/providers/coverage.rs",
       "name": "name",
-      "line_start": 123,
-      "line_end": 125,
+      "line_start": 508,
+      "line_end": 510,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/providers/coverage.rs",
       "name": "collect",
-      "line_start": 127,
-      "line_end": 157,
-      "line_count": 31,
-      "statement_count": 12
+      "line_start": 512,
+      "line_end": 517,
+      "line_count": 6,
+      "statement_count": 4
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "collect_from_report",
+      "line_start": 521,
+      "line_end": 538,
+      "line_count": 18,
+      "statement_count": 7
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "collect_live",
+      "line_start": 540,
+      "line_end": 580,
+      "line_count": 41,
+      "statement_count": 23
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "emit_progress",
+      "line_start": 582,
+      "line_end": 602,
+      "line_count": 21,
+      "statement_count": 8
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "write_artifact",
+      "line_start": 605,
+      "line_end": 611,
+      "line_count": 7,
+      "statement_count": 4
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "artifact_io_error",
+      "line_start": 613,
+      "line_end": 621,
+      "line_count": 9,
+      "statement_count": 0
     },
     {
       "file": "src/providers/coverage.rs",
       "name": "branch_needs_nightly",
-      "line_start": 160,
-      "line_end": 164,
+      "line_start": 623,
+      "line_end": 627,
       "line_count": 5,
       "statement_count": 1
     },
     {
       "file": "src/providers/coverage.rs",
       "name": "summary_args_pass_branch_once_when_enabled",
-      "line_start": 171,
-      "line_end": 179,
+      "line_start": 634,
+      "line_end": 642,
       "line_count": 9,
       "statement_count": 4
     },
     {
       "file": "src/providers/coverage.rs",
+      "name": "default_json_never_requests_summary_only_and_uncovered_implies_per_file",
+      "line_start": 645,
+      "line_end": 656,
+      "line_count": 12,
+      "statement_count": 5
+    },
+    {
+      "file": "src/providers/coverage.rs",
       "name": "branch_nightly_detector_matches_only_branch_gate_errors",
-      "line_start": 182,
-      "line_end": 189,
+      "line_start": 659,
+      "line_end": 666,
       "line_count": 8,
       "statement_count": 4
     },
     {
+      "file": "src/providers/coverage.rs",
+      "name": "parse_full_json_relative_paths_sorts_and_uncovered_ranges",
+      "line_start": 669,
+      "line_end": 702,
+      "line_count": 34,
+      "statement_count": 12
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "parse_full_json_malformed_inputs_return_err_without_panic",
+      "line_start": 705,
+      "line_end": 711,
+      "line_count": 7,
+      "statement_count": 5
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "segment_line_table_expands_multiline_regions_and_wraps_counts",
+      "line_start": 714,
+      "line_end": 746,
+      "line_count": 33,
+      "statement_count": 6
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "segment_line_table_skipped_and_non_count_segments_not_falsely_uncovered",
+      "line_start": 749,
+      "line_end": 780,
+      "line_count": 32,
+      "statement_count": 3
+    },
+    {
+      "file": "src/providers/coverage.rs",
+      "name": "segment_line_table_llvm_max_of_wrapped_and_region_entry_counts",
+      "line_start": 783,
+      "line_end": 806,
+      "line_count": 24,
+      "statement_count": 2
+    },
+    {
       "file": "src/providers/dead_code.rs",
       "name": "new",
-      "line_start": 13,
-      "line_end": 15,
-      "line_count": 3,
+      "line_start": 24,
+      "line_end": 35,
+      "line_count": 12,
       "statement_count": 0
     },
     {
       "file": "src/providers/dead_code.rs",
+      "name": "with_workspace",
+      "line_start": 38,
+      "line_end": 41,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "name": "with_command_argv",
+      "line_start": 43,
+      "line_end": 46,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "name": "with_extra_args",
+      "line_start": 48,
+      "line_end": 51,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "name": "with_timeout_secs",
+      "line_start": 53,
+      "line_end": 56,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "name": "with_cargo_options",
+      "line_start": 58,
+      "line_end": 61,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "name": "with_quiet",
+      "line_start": 63,
+      "line_end": 66,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "name": "with_jobs",
+      "line_start": 69,
+      "line_end": 72,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/dead_code.rs",
+      "name": "command_for",
+      "line_start": 75,
+      "line_end": 105,
+      "line_count": 31,
+      "statement_count": 22
+    },
+    {
+      "file": "src/providers/dead_code.rs",
       "name": "parse_messages",
-      "line_start": 17,
-      "line_end": 19,
+      "line_start": 107,
+      "line_end": 109,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/providers/dead_code.rs",
       "name": "parse_output",
-      "line_start": 21,
-      "line_end": 79,
+      "line_start": 111,
+      "line_end": 169,
       "line_count": 59,
       "statement_count": 40
     },
     {
       "file": "src/providers/dead_code.rs",
       "name": "rustflags_env",
-      "line_start": 81,
-      "line_end": 100,
+      "line_start": 171,
+      "line_end": 190,
       "line_count": 20,
       "statement_count": 7
     },
     {
       "file": "src/providers/dead_code.rs",
       "name": "extract_name",
-      "line_start": 103,
-      "line_end": 110,
+      "line_start": 193,
+      "line_end": 200,
       "line_count": 8,
       "statement_count": 6
     },
     {
       "file": "src/providers/dead_code.rs",
       "name": "infer_kind",
-      "line_start": 112,
-      "line_end": 126,
+      "line_start": 202,
+      "line_end": 216,
       "line_count": 15,
       "statement_count": 6
     },
     {
       "file": "src/providers/dead_code.rs",
       "name": "dead_code_target_dir",
-      "line_start": 154,
-      "line_end": 159,
+      "line_start": 244,
+      "line_end": 249,
       "line_count": 6,
       "statement_count": 2
     },
     {
       "file": "src/providers/dead_code.rs",
       "name": "name",
-      "line_start": 162,
-      "line_end": 164,
+      "line_start": 252,
+      "line_end": 254,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/providers/dead_code.rs",
       "name": "collect",
-      "line_start": 166,
-      "line_end": 197,
-      "line_count": 32,
+      "line_start": 256,
+      "line_end": 277,
+      "line_count": 22,
       "statement_count": 12
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "from_config_and_cli",
+      "line_start": 39,
+      "line_end": 47,
+      "line_count": 9,
+      "statement_count": 2
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "network_flags",
+      "line_start": 50,
+      "line_end": 58,
+      "line_count": 9,
+      "statement_count": 3
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "offline_env_active",
+      "line_start": 60,
+      "line_end": 62,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "apply_offline_env",
+      "line_start": 64,
+      "line_end": 68,
+      "line_count": 5,
+      "statement_count": 3
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "has_explicit_jobs",
+      "line_start": 74,
+      "line_end": 86,
+      "line_count": 13,
+      "statement_count": 7
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "apply_jobs_env",
+      "line_start": 91,
+      "line_end": 108,
+      "line_count": 18,
+      "statement_count": 12
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "push_unique_flag",
+      "line_start": 111,
+      "line_end": 115,
+      "line_count": 5,
+      "statement_count": 3
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "push_extra_args",
+      "line_start": 125,
+      "line_end": 141,
+      "line_count": 17,
+      "statement_count": 14
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "has_flag_before_separator",
+      "line_start": 143,
+      "line_end": 146,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "strings",
+      "line_start": 152,
+      "line_end": 154,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "extra_args_literal_double_dash_appends_runner_args_verbatim",
+      "line_start": 157,
+      "line_end": 175,
+      "line_count": 19,
+      "statement_count": 3
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "extra_args_after_double_dash_bypass_singleton_dedup_and_preserve_existing_dd",
+      "line_start": 178,
+      "line_end": 199,
+      "line_count": 22,
+      "statement_count": 6
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "push_before_separator",
+      "line_start": 202,
+      "line_end": 205,
+      "line_count": 4,
+      "statement_count": 2
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "map_spawn_error",
+      "line_start": 207,
+      "line_end": 218,
+      "line_count": 12,
+      "statement_count": 2
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "spawn_with_etxtbsy_retry",
+      "line_start": 222,
+      "line_end": 238,
+      "line_count": 17,
+      "statement_count": 9
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "configure_process_group",
+      "line_start": 240,
+      "line_end": 254,
+      "line_count": 15,
+      "statement_count": 3
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "terminate_child_tree",
+      "line_start": 256,
+      "line_end": 266,
+      "line_count": 11,
+      "statement_count": 5
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "spawn_reader",
+      "line_start": 274,
+      "line_end": 319,
+      "line_count": 46,
+      "statement_count": 6
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "wait_for_status",
+      "line_start": 321,
+      "line_end": 358,
+      "line_count": 38,
+      "statement_count": 18
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "drain_pipe",
+      "line_start": 365,
+      "line_end": 373,
+      "line_count": 9,
+      "statement_count": 2
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "take_reader_buf",
+      "line_start": 376,
+      "line_end": 381,
+      "line_count": 6,
+      "statement_count": 0
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "detach_reader_buf",
+      "line_start": 384,
+      "line_end": 390,
+      "line_count": 7,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "collect_one_reader",
+      "line_start": 392,
+      "line_end": 412,
+      "line_count": 21,
+      "statement_count": 3
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "collect_readers",
+      "line_start": 414,
+      "line_end": 430,
+      "line_count": 17,
+      "statement_count": 5
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "run_command_with_timeout",
+      "line_start": 437,
+      "line_end": 469,
+      "line_count": 33,
+      "statement_count": 11
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "sanitize_with_explicit_env",
+      "line_start": 472,
+      "line_end": 484,
+      "line_count": 13,
+      "statement_count": 5
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "cargo_options_resolution_and_flags",
+      "line_start": 491,
+      "line_end": 511,
+      "line_count": 21,
+      "statement_count": 11
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "flags_and_extra_args_never_follow_double_dash",
+      "line_start": 514,
+      "line_end": 528,
+      "line_count": 15,
+      "statement_count": 6
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "write_script",
+      "line_start": 531,
+      "line_end": 537,
+      "line_count": 7,
+      "statement_count": 3
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "spawn_retries_transient_executable_file_busy",
+      "line_start": 541,
+      "line_end": 556,
+      "line_count": 16,
+      "statement_count": 7
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "pipe_draining_handles_multi_megabyte_stdout_and_stderr",
+      "line_start": 560,
+      "line_end": 574,
+      "line_count": 15,
+      "statement_count": 8
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "explicit_env_sanitize_removes_wrapper_vars_in_child",
+      "line_start": 578,
+      "line_end": 593,
+      "line_count": 16,
+      "statement_count": 8
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "extra_args_skip_duplicate_singletons_without_touching_repeatable_or_post_dd",
+      "line_start": 596,
+      "line_end": 634,
+      "line_count": 39,
+      "statement_count": 9
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "huge_timeout_u64_max_does_not_overflow_or_panic",
+      "line_start": 638,
+      "line_end": 646,
+      "line_count": 9,
+      "statement_count": 6
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "exec_helper_session_pipe_holder",
+      "line_start": 650,
+      "line_end": 661,
+      "line_count": 12,
+      "statement_count": 7
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "kill_now",
+      "line_start": 671,
+      "line_end": 678,
+      "line_count": 8,
+      "statement_count": 4
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "drop",
+      "line_start": 683,
+      "line_end": 690,
+      "line_count": 8,
+      "statement_count": 6
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "escaped_grandchild_pipe_holder_cannot_defeat_timeout",
+      "line_start": 695,
+      "line_end": 740,
+      "line_count": 46,
+      "statement_count": 16
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "detached_reader_stops_appending_after_grace_timeout",
+      "line_start": 743,
+      "line_end": 797,
+      "line_count": 55,
+      "statement_count": 20
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "read",
+      "line_start": 750,
+      "line_end": 759,
+      "line_count": 10,
+      "statement_count": 8
+    },
+    {
+      "file": "src/providers/exec.rs",
+      "name": "normal_child_exit_with_lingering_pipe_holder_returns_promptly",
+      "line_start": 801,
+      "line_end": 833,
+      "line_count": 33,
+      "statement_count": 14
     },
     {
       "file": "src/providers/function_size.rs",
       "name": "default",
-      "line_start": 9,
-      "line_end": 11,
+      "line_start": 11,
+      "line_end": 13,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/providers/function_size.rs",
       "name": "new",
-      "line_start": 15,
-      "line_end": 17,
+      "line_start": 17,
+      "line_end": 19,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/providers/function_size.rs",
+      "name": "with_quiet",
+      "line_start": 21,
+      "line_end": 24,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/function_size.rs",
       "name": "analyze_source",
-      "line_start": 19,
-      "line_end": 90,
-      "line_count": 72,
-      "statement_count": 39
+      "line_start": 26,
+      "line_end": 101,
+      "line_count": 76,
+      "statement_count": 43
     },
     {
       "file": "src/providers/function_size.rs",
       "name": "count_statements",
-      "line_start": 93,
-      "line_end": 103,
+      "line_start": 104,
+      "line_end": 114,
       "line_count": 11,
       "statement_count": 5
     },
     {
       "file": "src/providers/function_size.rs",
       "name": "count_statements_in_node",
-      "line_start": 105,
-      "line_end": 120,
+      "line_start": 116,
+      "line_end": 131,
       "line_count": 16,
       "statement_count": 12
     },
     {
       "file": "src/providers/function_size.rs",
       "name": "is_statement",
-      "line_start": 122,
-      "line_end": 138,
+      "line_start": 133,
+      "line_end": 149,
       "line_count": 17,
       "statement_count": 0
     },
     {
       "file": "src/providers/function_size.rs",
       "name": "name",
-      "line_start": 141,
-      "line_end": 143,
+      "line_start": 152,
+      "line_end": 154,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/providers/function_size.rs",
       "name": "collect",
-      "line_start": 145,
-      "line_end": 176,
-      "line_count": 32,
-      "statement_count": 22
+      "line_start": 156,
+      "line_end": 191,
+      "line_count": 36,
+      "statement_count": 26
     },
     {
       "file": "src/providers/function_size.rs",
       "name": "should_skip_file",
-      "line_start": 180,
-      "line_end": 187,
+      "line_start": 195,
+      "line_end": 202,
       "line_count": 8,
       "statement_count": 2
     },
     {
       "file": "src/providers/mod.rs",
+      "name": "kind",
+      "line_start": 43,
+      "line_end": 50,
+      "line_count": 8,
+      "statement_count": 2
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "name": "tool_label",
+      "line_start": 53,
+      "line_end": 71,
+      "line_count": 19,
+      "statement_count": 4
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "name": "summary",
+      "line_start": 75,
+      "line_end": 91,
+      "line_count": 17,
+      "statement_count": 5
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "name": "remediation",
+      "line_start": 94,
+      "line_end": 141,
+      "line_count": 48,
+      "statement_count": 4
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "name": "skip_flag_for_provider",
+      "line_start": 144,
+      "line_end": 152,
+      "line_count": 9,
+      "statement_count": 2
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "name": "stderr_tail",
+      "line_start": 156,
+      "line_end": 163,
+      "line_count": 8,
+      "statement_count": 5
+    },
+    {
+      "file": "src/providers/mod.rs",
       "name": "needs_llvm_cov_sanitize",
-      "line_start": 44,
-      "line_end": 46,
+      "line_start": 183,
+      "line_end": 185,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/providers/mod.rs",
       "name": "remove_llvm_cov_env",
-      "line_start": 48,
-      "line_end": 58,
+      "line_start": 187,
+      "line_end": 197,
       "line_count": 11,
       "statement_count": 3
     },
     {
       "file": "src/providers/mod.rs",
       "name": "sanitize_nested_coverage_env",
-      "line_start": 62,
-      "line_end": 68,
+      "line_start": 201,
+      "line_end": 207,
       "line_count": 7,
       "statement_count": 5
     },
     {
       "file": "src/providers/mod.rs",
       "name": "name",
-      "line_start": 83,
-      "line_end": 85,
+      "line_start": 222,
+      "line_end": 224,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/providers/mod.rs",
       "name": "collect",
-      "line_start": 87,
-      "line_end": 95,
+      "line_start": 226,
+      "line_end": 234,
       "line_count": 9,
       "statement_count": 0
     },
     {
       "file": "src/providers/mod.rs",
       "name": "llvm_cov_sanitize_predicate_detects_nested_wrapper",
-      "line_start": 99,
-      "line_end": 107,
+      "line_start": 238,
+      "line_end": 246,
       "line_count": 9,
       "statement_count": 4
     },
     {
       "file": "src/providers/mod.rs",
       "name": "remove_llvm_cov_env_clears_wrapper_keys_on_command",
-      "line_start": 110,
-      "line_end": 129,
+      "line_start": 249,
+      "line_end": 268,
       "line_count": 20,
       "statement_count": 9
     },
     {
       "file": "src/providers/mod.rs",
       "name": "metric_provider_trait_can_be_implemented",
-      "line_start": 132,
-      "line_end": 143,
+      "line_start": 271,
+      "line_end": 282,
       "line_count": 12,
       "statement_count": 6
     },
     {
       "file": "src/providers/mod.rs",
       "name": "command_failed_error_formats_correctly",
-      "line_start": 146,
-      "line_end": 155,
+      "line_start": 285,
+      "line_end": 294,
       "line_count": 10,
       "statement_count": 5
     },
     {
       "file": "src/providers/mod.rs",
       "name": "command_exit_error_formats_correctly",
-      "line_start": 158,
-      "line_end": 167,
+      "line_start": 297,
+      "line_end": 306,
       "line_count": 10,
       "statement_count": 4
     },
     {
       "file": "src/providers/mod.rs",
       "name": "parse_error_formats_correctly",
-      "line_start": 170,
-      "line_end": 178,
+      "line_start": 309,
+      "line_end": 317,
       "line_count": 9,
       "statement_count": 4
     },
     {
       "file": "src/providers/mod.rs",
       "name": "tool_not_found_error_formats_correctly",
-      "line_start": 181,
-      "line_end": 186,
+      "line_start": 320,
+      "line_end": 325,
       "line_count": 6,
       "statement_count": 2
     },
     {
       "file": "src/providers/mod.rs",
+      "name": "remediation_differs_for_missing_binary_exit_and_parse",
+      "line_start": 328,
+      "line_end": 355,
+      "line_count": 28,
+      "statement_count": 17
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "name": "parse_error_tool_label_prefers_tool_command_name",
+      "line_start": 358,
+      "line_end": 375,
+      "line_count": 18,
+      "statement_count": 6
+    },
+    {
+      "file": "src/providers/mod.rs",
+      "name": "command_exit_summary_keeps_only_last_20_lines_bounded",
+      "line_start": 378,
+      "line_end": 398,
+      "line_count": 21,
+      "statement_count": 9
+    },
+    {
+      "file": "src/providers/mod.rs",
       "name": "provider_output_coverage_round_trips_via_model",
-      "line_start": 189,
-      "line_end": 206,
+      "line_start": 401,
+      "line_end": 418,
       "line_count": 18,
       "statement_count": 6
     },
     {
       "file": "src/providers/mod.rs",
       "name": "provider_output_dead_code_round_trips_via_model",
-      "line_start": 209,
-      "line_end": 226,
+      "line_start": 421,
+      "line_end": 438,
       "line_count": 18,
       "statement_count": 6
     },
     {
       "file": "src/providers/mod.rs",
       "name": "provider_output_function_sizes_round_trips_via_model",
-      "line_start": 229,
-      "line_end": 247,
+      "line_start": 441,
+      "line_end": 459,
       "line_count": 19,
       "statement_count": 6
     },
     {
       "file": "src/providers/unused_deps.rs",
       "name": "new",
-      "line_start": 12,
-      "line_end": 14,
+      "line_start": 27,
+      "line_end": 38,
+      "line_count": 12,
+      "statement_count": 0
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "name": "with_command_argv",
+      "line_start": 40,
+      "line_end": 43,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "name": "with_extra_args",
+      "line_start": 45,
+      "line_end": 48,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "name": "with_timeout_secs",
+      "line_start": 50,
+      "line_end": 53,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "name": "with_cargo_options",
+      "line_start": 55,
+      "line_end": 58,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "name": "with_quiet",
+      "line_start": 60,
+      "line_end": 63,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "name": "with_path_env",
+      "line_start": 66,
+      "line_end": 69,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "name": "with_jobs",
+      "line_start": 72,
+      "line_end": 75,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "name": "command_for",
+      "line_start": 78,
+      "line_end": 81,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "name": "direct_program_and_prefix",
+      "line_start": 83,
+      "line_end": 88,
+      "line_count": 6,
+      "statement_count": 2
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "name": "can_fallback_to_cargo",
+      "line_start": 90,
+      "line_end": 92,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/providers/unused_deps.rs",
+      "name": "machete_command",
+      "line_start": 94,
+      "line_end": 115,
+      "line_count": 22,
+      "statement_count": 13
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "name": "run_machete",
+      "line_start": 117,
+      "line_end": 135,
+      "line_count": 19,
+      "statement_count": 7
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
+      "name": "collect_with_fallback",
+      "line_start": 137,
+      "line_end": 159,
+      "line_count": 23,
+      "statement_count": 9
+    },
+    {
+      "file": "src/providers/unused_deps.rs",
       "name": "parse_json",
-      "line_start": 16,
-      "line_end": 37,
+      "line_start": 161,
+      "line_end": 182,
       "line_count": 22,
       "statement_count": 8
     },
     {
       "file": "src/providers/unused_deps.rs",
       "name": "name",
-      "line_start": 56,
-      "line_end": 58,
+      "line_start": 201,
+      "line_end": 203,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/providers/unused_deps.rs",
       "name": "collect",
-      "line_start": 60,
-      "line_end": 89,
+      "line_start": 205,
+      "line_end": 207,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "default",
+      "line_start": 35,
+      "line_end": 54,
+      "line_count": 20,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "new",
+      "line_start": 66,
+      "line_end": 71,
+      "line_count": 6,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "with_decided_exit_code",
+      "line_start": 73,
+      "line_end": 76,
+      "line_count": 4,
+      "statement_count": 1
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "line_limit",
+      "line_start": 78,
+      "line_end": 82,
+      "line_count": 5,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "statement_limit",
+      "line_start": 84,
+      "line_end": 88,
+      "line_count": 5,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "function_violates",
+      "line_start": 90,
+      "line_end": 98,
+      "line_count": 9,
+      "statement_count": 2
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "selected_functions",
+      "line_start": 102,
+      "line_end": 127,
+      "line_count": 26,
+      "statement_count": 11
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "is_truncated",
+      "line_start": 130,
+      "line_end": 141,
+      "line_count": 12,
+      "statement_count": 2
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "offending_files_cap",
+      "line_start": 143,
+      "line_end": 151,
+      "line_count": 9,
+      "statement_count": 2
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "render_report",
+      "line_start": 153,
+      "line_end": 217,
+      "line_count": 65,
+      "statement_count": 40
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "build_groups",
+      "line_start": 219,
+      "line_end": 258,
+      "line_count": 40,
+      "statement_count": 20
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "render",
+      "line_start": 262,
+      "line_end": 264,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "violation_limit",
+      "line_start": 267,
+      "line_end": 273,
+      "line_count": 7,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "group_tag",
+      "line_start": 275,
+      "line_end": 284,
+      "line_count": 10,
+      "statement_count": 2
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "group_rank",
+      "line_start": 286,
+      "line_end": 295,
+      "line_count": 10,
+      "statement_count": 2
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "pct",
+      "line_start": 297,
+      "line_end": 299,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "result_title",
+      "line_start": 301,
+      "line_end": 330,
       "line_count": 30,
-      "statement_count": 10
+      "statement_count": 7
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "sort_functions_by_size",
+      "line_start": 332,
+      "line_end": 340,
+      "line_count": 9,
+      "statement_count": 1
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "error_section",
+      "line_start": 342,
+      "line_end": 376,
+      "line_count": 35,
+      "statement_count": 15
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "install_command_for",
+      "line_start": 378,
+      "line_end": 387,
+      "line_count": 10,
+      "statement_count": 4
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "workspace_summary_section",
+      "line_start": 389,
+      "line_end": 413,
+      "line_count": 25,
+      "statement_count": 9
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "summary_section",
+      "line_start": 415,
+      "line_end": 469,
+      "line_count": 55,
+      "statement_count": 20
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "coverage_lines",
+      "line_start": 471,
+      "line_end": 543,
+      "line_count": 73,
+      "statement_count": 23
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "count_gate_line",
+      "line_start": 545,
+      "line_end": 580,
+      "line_count": 36,
+      "statement_count": 11
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "push_blank",
+      "line_start": 582,
+      "line_end": 586,
+      "line_count": 5,
+      "statement_count": 3
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "render_group",
+      "line_start": 588,
+      "line_end": 626,
+      "line_count": 39,
+      "statement_count": 17
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "group_summary",
+      "line_start": 628,
+      "line_end": 671,
+      "line_count": 44,
+      "statement_count": 11
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "generic_group_bullets",
+      "line_start": 673,
+      "line_end": 700,
+      "line_count": 28,
+      "statement_count": 9
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "workspace_violation_bullets",
+      "line_start": 702,
+      "line_end": 732,
+      "line_count": 31,
+      "statement_count": 5
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "tag_name",
+      "line_start": 734,
+      "line_end": 736,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "group_fix_line",
+      "line_start": 738,
+      "line_end": 758,
+      "line_count": 21,
+      "statement_count": 2
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "format_violation_line",
+      "line_start": 760,
+      "line_end": 773,
+      "line_count": 14,
+      "statement_count": 4
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "location_suffix",
+      "line_start": 775,
+      "line_end": 786,
+      "line_count": 12,
+      "statement_count": 5
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "sorted_offending_files",
+      "line_start": 788,
+      "line_end": 807,
+      "line_count": 20,
+      "statement_count": 2
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "offending_files_block",
+      "line_start": 809,
+      "line_end": 857,
+      "line_count": 49,
+      "statement_count": 24
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "dead_code_block",
+      "line_start": 859,
+      "line_end": 884,
+      "line_count": 26,
+      "statement_count": 15
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "function_size_block",
+      "line_start": 886,
+      "line_end": 926,
+      "line_count": 41,
+      "statement_count": 25
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "unused_deps_block",
+      "line_start": 928,
+      "line_end": 952,
+      "line_count": 25,
+      "statement_count": 15
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "snippet_rel_path",
+      "line_start": 957,
+      "line_end": 964,
+      "line_count": 8,
+      "statement_count": 6
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "snippets_section",
+      "line_start": 966,
+      "line_end": 1011,
+      "line_count": 46,
+      "statement_count": 41
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "safe_snippet_lines",
+      "line_start": 1013,
+      "line_end": 1058,
+      "line_count": 46,
+      "statement_count": 27
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "reverify_section",
+      "line_start": 1060,
+      "line_end": 1084,
+      "line_count": 25,
+      "statement_count": 5
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "clean_inline",
+      "line_start": 1086,
+      "line_end": 1088,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "error_report",
+      "line_start": 1096,
+      "line_end": 1107,
+      "line_count": 12,
+      "statement_count": 2
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "fail_open_exit_zero_title_says_pass_not_fail_or_exit_3",
+      "line_start": 1110,
+      "line_end": 1123,
+      "line_count": 14,
+      "statement_count": 7
+    },
+    {
+      "file": "src/reporter/agent.rs",
+      "name": "non_fail_open_error_only_title_matches_exit_3_and_legacy_exit_1",
+      "line_start": 1126,
+      "line_end": 1142,
+      "line_count": 17,
+      "statement_count": 7
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "name": "render_with_min_lines",
+      "line_start": 9,
+      "line_end": 11,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "name": "render_with_options",
+      "line_start": 13,
+      "line_end": 20,
+      "line_count": 8,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "name": "cap_note_html",
+      "line_start": 23,
+      "line_end": 25,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "name": "lowest_files_html",
+      "line_start": 27,
+      "line_end": 74,
+      "line_count": 48,
+      "statement_count": 15
     },
     {
       "file": "src/reporter/html.rs",
       "name": "esc",
-      "line_start": 6,
-      "line_end": 12,
+      "line_start": 76,
+      "line_end": 82,
       "line_count": 7,
       "statement_count": 0
     },
     {
       "file": "src/reporter/html.rs",
       "name": "card",
-      "line_start": 14,
-      "line_end": 20,
+      "line_start": 84,
+      "line_end": 90,
       "line_count": 7,
       "statement_count": 0
     },
     {
       "file": "src/reporter/html.rs",
       "name": "coverage_cards",
-      "line_start": 22,
-      "line_end": 62,
-      "line_count": 41,
-      "statement_count": 16
+      "line_start": 92,
+      "line_end": 147,
+      "line_count": 56,
+      "statement_count": 23
     },
     {
       "file": "src/reporter/html.rs",
-      "name": "violations_block",
-      "line_start": 64,
-      "line_end": 85,
+      "name": "members_section_html",
+      "line_start": 149,
+      "line_end": 170,
       "line_count": 22,
       "statement_count": 5
     },
     {
       "file": "src/reporter/html.rs",
+      "name": "violations_block",
+      "line_start": 172,
+      "line_end": 197,
+      "line_count": 26,
+      "statement_count": 9
+    },
+    {
+      "file": "src/reporter/html.rs",
       "name": "dead_rows",
-      "line_start": 87,
-      "line_end": 105,
-      "line_count": 19,
-      "statement_count": 4
+      "line_start": 199,
+      "line_end": 222,
+      "line_count": 24,
+      "statement_count": 9
     },
     {
       "file": "src/reporter/html.rs",
       "name": "unused_deps_section",
-      "line_start": 107,
-      "line_end": 127,
-      "line_count": 21,
-      "statement_count": 5
+      "line_start": 224,
+      "line_end": 252,
+      "line_count": 29,
+      "statement_count": 10
     },
     {
       "file": "src/reporter/html.rs",
       "name": "function_rows",
-      "line_start": 129,
-      "line_end": 149,
-      "line_count": 21,
+      "line_start": 254,
+      "line_end": 279,
+      "line_count": 26,
+      "statement_count": 11
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "name": "errors_section",
+      "line_start": 281,
+      "line_end": 309,
+      "line_count": 29,
+      "statement_count": 5
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "name": "status_banner",
+      "line_start": 311,
+      "line_end": 339,
+      "line_count": 29,
+      "statement_count": 12
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "name": "table_cap_note",
+      "line_start": 341,
+      "line_end": 346,
+      "line_count": 6,
+      "statement_count": 2
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "name": "render_html",
+      "line_start": 348,
+      "line_end": 392,
+      "line_count": 45,
       "statement_count": 6
     },
     {
       "file": "src/reporter/html.rs",
       "name": "render",
-      "line_start": 152,
-      "line_end": 182,
-      "line_count": 31,
-      "statement_count": 3
+      "line_start": 395,
+      "line_end": 397,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/html.rs",
+      "name": "members_section_escapes_and_single_crate_has_no_placeholder_or_table",
+      "line_start": 408,
+      "line_end": 433,
+      "line_count": 26,
+      "statement_count": 12
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "name": "file_coverage_lines",
+      "line_start": 6,
+      "line_end": 45,
+      "line_count": 40,
+      "statement_count": 19
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "name": "render_with_min_lines",
+      "line_start": 50,
+      "line_end": 52,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "name": "render_with_options",
+      "line_start": 54,
+      "line_end": 61,
+      "line_count": 8,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "name": "paint",
+      "line_start": 64,
+      "line_end": 70,
+      "line_count": 7,
+      "statement_count": 2
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "name": "errors_block",
+      "line_start": 72,
+      "line_end": 98,
+      "line_count": 27,
+      "statement_count": 12
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "name": "coverage_lines",
+      "line_start": 100,
+      "line_end": 132,
+      "line_count": 33,
+      "statement_count": 12
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "name": "dead_lines",
+      "line_start": 134,
+      "line_end": 161,
+      "line_count": 28,
+      "statement_count": 16
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "name": "function_size_lines",
+      "line_start": 163,
+      "line_end": 189,
+      "line_count": 27,
+      "statement_count": 15
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "name": "unused_dep_lines",
+      "line_start": 191,
+      "line_end": 214,
+      "line_count": 24,
+      "statement_count": 16
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "name": "render_human",
+      "line_start": 216,
+      "line_end": 218,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "name": "render_human_rows",
+      "line_start": 220,
+      "line_end": 254,
+      "line_count": 35,
+      "statement_count": 18
+    },
+    {
+      "file": "src/reporter/human.rs",
+      "name": "render_with_color",
+      "line_start": 256,
+      "line_end": 258,
+      "line_count": 3,
+      "statement_count": 0
     },
     {
       "file": "src/reporter/human.rs",
       "name": "render",
-      "line_start": 7,
-      "line_end": 90,
-      "line_count": 84,
-      "statement_count": 40
+      "line_start": 261,
+      "line_end": 263,
+      "line_count": 3,
+      "statement_count": 0
     },
     {
       "file": "src/reporter/json.rs",
@@ -1058,284 +4003,900 @@
       "statement_count": 0
     },
     {
+      "file": "src/reporter/json.rs",
+      "name": "render_compact",
+      "line_start": 13,
+      "line_end": 15,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "name": "from_config_args",
+      "line_start": 23,
+      "line_end": 43,
+      "line_count": 21,
+      "statement_count": 3
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "name": "enabled",
+      "line_start": 45,
+      "line_end": 54,
+      "line_count": 10,
+      "statement_count": 2
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "name": "default",
+      "line_start": 58,
+      "line_end": 67,
+      "line_count": 10,
+      "statement_count": 1
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "name": "default",
+      "line_start": 75,
+      "line_end": 77,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "name": "with_gates",
+      "line_start": 81,
+      "line_end": 83,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "name": "for_config",
+      "line_start": 85,
+      "line_end": 87,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "name": "is_valid_xml_char",
+      "line_start": 91,
+      "line_end": 96,
+      "line_count": 6,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "name": "escape_xml",
+      "line_start": 101,
+      "line_end": 121,
+      "line_count": 21,
+      "statement_count": 10
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "name": "group_for_threshold",
+      "line_start": 131,
+      "line_end": 142,
+      "line_count": 12,
+      "statement_count": 2
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "name": "tag_open_case",
+      "line_start": 144,
+      "line_end": 157,
+      "line_count": 14,
+      "statement_count": 7
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "name": "failure_case",
+      "line_start": 159,
+      "line_end": 182,
+      "line_count": 24,
+      "statement_count": 7
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "name": "error_case",
+      "line_start": 184,
+      "line_end": 206,
+      "line_count": 23,
+      "statement_count": 3
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "name": "render",
+      "line_start": 216,
+      "line_end": 284,
+      "line_count": 69,
+      "statement_count": 34
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "name": "flags_with",
+      "line_start": 293,
+      "line_end": 312,
+      "line_count": 20,
+      "statement_count": 5
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "name": "escape_xml_strips_control_chars_and_escapes_entities",
+      "line_start": 315,
+      "line_end": 328,
+      "line_count": 14,
+      "statement_count": 12
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "name": "junit_only_function_size_enabled_skips_other_four_gates",
+      "line_start": 331,
+      "line_end": 357,
+      "line_count": 27,
+      "statement_count": 12
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "name": "junit_all_gates_disabled_or_unconfigured_all_skipped",
+      "line_start": 360,
+      "line_end": 376,
+      "line_count": 17,
+      "statement_count": 10
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "name": "junit_partial_failed_coverage_never_fakes_pass",
+      "line_start": 379,
+      "line_end": 412,
+      "line_count": 34,
+      "statement_count": 8
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "name": "junit_configured_coverage_pass_and_failed_overlap",
+      "line_start": 415,
+      "line_end": 450,
+      "line_count": 36,
+      "statement_count": 10
+    },
+    {
+      "file": "src/reporter/junit.rs",
+      "name": "member_field_adds_suffix_only_when_present",
+      "line_start": 458,
+      "line_end": 474,
+      "line_count": 17,
+      "statement_count": 7
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "name": "render_with_min_lines",
+      "line_start": 11,
+      "line_end": 13,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "name": "render_with_options",
+      "line_start": 15,
+      "line_end": 31,
+      "line_count": 17,
+      "statement_count": 9
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "name": "lowest_files_section",
+      "line_start": 34,
+      "line_end": 87,
+      "line_count": 54,
+      "statement_count": 26
+    },
+    {
       "file": "src/reporter/markdown.rs",
       "name": "md_cell",
-      "line_start": 6,
-      "line_end": 8,
+      "line_start": 89,
+      "line_end": 91,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/reporter/markdown.rs",
       "name": "pct",
-      "line_start": 10,
-      "line_end": 12,
+      "line_start": 93,
+      "line_end": 95,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/reporter/markdown.rs",
+      "name": "metric_row",
+      "line_start": 97,
+      "line_end": 103,
+      "line_count": 7,
+      "statement_count": 2
+    },
+    {
+      "file": "src/reporter/markdown.rs",
       "name": "summary_section",
-      "line_start": 14,
-      "line_end": 74,
-      "line_count": 61,
-      "statement_count": 19
+      "line_start": 105,
+      "line_end": 182,
+      "line_count": 78,
+      "statement_count": 24
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "name": "errors_section",
+      "line_start": 184,
+      "line_end": 214,
+      "line_count": 31,
+      "statement_count": 10
     },
     {
       "file": "src/reporter/markdown.rs",
       "name": "unused_deps_section",
-      "line_start": 76,
-      "line_end": 96,
-      "line_count": 21,
+      "line_start": 216,
+      "line_end": 242,
+      "line_count": 27,
+      "statement_count": 14
+    },
+    {
+      "file": "src/reporter/markdown.rs",
+      "name": "members_section",
+      "line_start": 244,
+      "line_end": 267,
+      "line_count": 24,
       "statement_count": 8
     },
     {
       "file": "src/reporter/markdown.rs",
       "name": "violations_section",
-      "line_start": 98,
-      "line_end": 122,
-      "line_count": 25,
-      "statement_count": 10
+      "line_start": 269,
+      "line_end": 310,
+      "line_count": 42,
+      "statement_count": 16
     },
     {
       "file": "src/reporter/markdown.rs",
       "name": "dead_code_section",
-      "line_start": 124,
-      "line_end": 150,
-      "line_count": 27,
-      "statement_count": 13
+      "line_start": 312,
+      "line_end": 340,
+      "line_count": 29,
+      "statement_count": 18
     },
     {
       "file": "src/reporter/markdown.rs",
       "name": "functions_section",
-      "line_start": 152,
-      "line_end": 180,
-      "line_count": 29,
-      "statement_count": 12
+      "line_start": 342,
+      "line_end": 376,
+      "line_count": 35,
+      "statement_count": 18
     },
     {
       "file": "src/reporter/markdown.rs",
       "name": "render",
-      "line_start": 183,
-      "line_end": 191,
-      "line_count": 9,
-      "statement_count": 6
+      "line_start": 379,
+      "line_end": 381,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/mod.rs",
+      "name": "member_summary_rows",
+      "line_start": 27,
+      "line_end": 64,
+      "line_count": 38,
+      "statement_count": 2
+    },
+    {
+      "file": "src/reporter/mod.rs",
+      "name": "rows_sorted_failing_first_and_render_metrics",
+      "line_start": 73,
+      "line_end": 126,
+      "line_count": 54,
+      "statement_count": 17
+    },
+    {
+      "file": "src/reporter/mod.rs",
+      "name": "cap_notice",
+      "line_start": 130,
+      "line_end": 135,
+      "line_count": 6,
+      "statement_count": 1
+    },
+    {
+      "file": "src/reporter/mod.rs",
+      "name": "max_rows_truncated",
+      "line_start": 138,
+      "line_end": 155,
+      "line_count": 18,
+      "statement_count": 4
     },
     {
       "file": "src/reporter/mod.rs",
       "name": "is_supported_format",
-      "line_start": 13,
-      "line_end": 18,
+      "line_start": 157,
+      "line_end": 162,
       "line_count": 6,
       "statement_count": 0
     },
     {
       "file": "src/reporter/mod.rs",
       "name": "reporter_for",
-      "line_start": 20,
-      "line_end": 28,
-      "line_count": 9,
+      "line_start": 164,
+      "line_end": 174,
+      "line_count": 11,
       "statement_count": 2
     },
     {
+      "file": "src/reporter/mod.rs",
+      "name": "strip_root_str",
+      "line_start": 176,
+      "line_end": 188,
+      "line_count": 13,
+      "statement_count": 5
+    },
+    {
+      "file": "src/reporter/mod.rs",
+      "name": "relative_posix_artifact",
+      "line_start": 194,
+      "line_end": 225,
+      "line_count": 32,
+      "statement_count": 23
+    },
+    {
+      "file": "src/reporter/mod.rs",
+      "name": "relative_posix_uri",
+      "line_start": 229,
+      "line_end": 241,
+      "line_count": 13,
+      "statement_count": 7
+    },
+    {
+      "file": "src/reporter/mod.rs",
+      "name": "relative_posix_path_strips_root_and_backslashes",
+      "line_start": 249,
+      "line_end": 276,
+      "line_count": 28,
+      "statement_count": 8
+    },
+    {
       "file": "src/reporter/sarif.rs",
-      "name": "rules",
-      "line_start": 21,
-      "line_end": 31,
+      "name": "rule_json",
+      "line_start": 124,
+      "line_end": 134,
       "line_count": 11,
       "statement_count": 0
     },
     {
       "file": "src/reporter/sarif.rs",
-      "name": "uri",
-      "line_start": 33,
-      "line_end": 35,
+      "name": "build_rules",
+      "line_start": 136,
+      "line_end": 160,
+      "line_count": 25,
+      "statement_count": 6
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "name": "fnv1a_64_hex",
+      "line_start": 163,
+      "line_end": 170,
+      "line_count": 8,
+      "statement_count": 5
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "name": "fingerprints",
+      "line_start": 172,
+      "line_end": 174,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/reporter/sarif.rs",
       "name": "file_location",
-      "line_start": 37,
-      "line_end": 47,
+      "line_start": 176,
+      "line_end": 186,
       "line_count": 11,
       "statement_count": 0
     },
     {
       "file": "src/reporter/sarif.rs",
+      "name": "config_key_prefix",
+      "line_start": 190,
+      "line_end": 199,
+      "line_count": 10,
+      "statement_count": 3
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "name": "fallback_violation_symbol",
+      "line_start": 206,
+      "line_end": 215,
+      "line_count": 10,
+      "statement_count": 9
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "name": "violation_symbol",
+      "line_start": 217,
+      "line_end": 227,
+      "line_count": 11,
+      "statement_count": 7
+    },
+    {
+      "file": "src/reporter/sarif.rs",
       "name": "dead_results",
-      "line_start": 49,
-      "line_end": 64,
-      "line_count": 16,
-      "statement_count": 0
-    },
-    {
-      "file": "src/reporter/sarif.rs",
-      "name": "find_function_location",
-      "line_start": 66,
-      "line_end": 80,
-      "line_count": 15,
-      "statement_count": 1
-    },
-    {
-      "file": "src/reporter/sarif.rs",
-      "name": "violation_results",
-      "line_start": 82,
-      "line_end": 98,
-      "line_count": 17,
+      "line_start": 229,
+      "line_end": 247,
+      "line_count": 19,
       "statement_count": 0
     },
     {
       "file": "src/reporter/sarif.rs",
       "name": "unused_dep_results",
-      "line_start": 100,
-      "line_end": 115,
-      "line_count": 16,
+      "line_start": 249,
+      "line_end": 267,
+      "line_count": 19,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "name": "violation_results",
+      "line_start": 269,
+      "line_end": 296,
+      "line_count": 28,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "name": "error_message",
+      "line_start": 298,
+      "line_end": 308,
+      "line_count": 11,
+      "statement_count": 2
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "name": "render_error_results",
+      "line_start": 310,
+      "line_end": 331,
+      "line_count": 22,
       "statement_count": 0
     },
     {
       "file": "src/reporter/sarif.rs",
       "name": "render",
-      "line_start": 118,
-      "line_end": 139,
-      "line_count": 22,
-      "statement_count": 4
+      "line_start": 334,
+      "line_end": 370,
+      "line_count": 37,
+      "statement_count": 14
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "name": "known_rule_ids",
+      "line_start": 374,
+      "line_end": 376,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "name": "gate_loosened_violation",
+      "line_start": 383,
+      "line_end": 393,
+      "line_count": 11,
+      "statement_count": 0
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "name": "gate_loosened_fingerprints_distinct_per_key_and_line_shift_stable",
+      "line_start": 396,
+      "line_end": 426,
+      "line_count": 31,
+      "statement_count": 13
+    },
+    {
+      "file": "src/reporter/sarif.rs",
+      "name": "non_key_fallback_uses_line_or_detail_hash_without_collisions",
+      "line_start": 429,
+      "line_end": 457,
+      "line_count": 29,
+      "statement_count": 11
     },
     {
       "file": "src/runner.rs",
       "name": "new",
-      "line_start": 22,
-      "line_end": 57,
-      "line_count": 36,
-      "statement_count": 14
+      "line_start": 45,
+      "line_end": 74,
+      "line_count": 30,
+      "statement_count": 13
     },
     {
       "file": "src/runner.rs",
       "name": "format",
-      "line_start": 59,
-      "line_end": 61,
+      "line_start": 76,
+      "line_end": 78,
       "line_count": 3,
       "statement_count": 0
     },
     {
       "file": "src/runner.rs",
       "name": "run",
-      "line_start": 63,
-      "line_end": 100,
-      "line_count": 38,
+      "line_start": 80,
+      "line_end": 109,
+      "line_count": 30,
+      "statement_count": 21
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "init_meta",
+      "line_start": 111,
+      "line_end": 123,
+      "line_count": 13,
+      "statement_count": 5
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "collect_providers",
+      "line_start": 125,
+      "line_end": 155,
+      "line_count": 31,
+      "statement_count": 15
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "collect_providers_parallel",
+      "line_start": 157,
+      "line_end": 190,
+      "line_count": 34,
+      "statement_count": 0
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "apply_provider_result",
+      "line_start": 192,
+      "line_end": 221,
+      "line_count": 30,
       "statement_count": 13
     },
     {
       "file": "src/runner.rs",
-      "name": "attach_diff_coverage",
-      "line_start": 102,
-      "line_end": 120,
-      "line_count": 19,
+      "name": "emit_timing_summary",
+      "line_start": 223,
+      "line_end": 251,
+      "line_count": 29,
+      "statement_count": 15
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "record_timing",
+      "line_start": 253,
+      "line_end": 268,
+      "line_count": 16,
+      "statement_count": 10
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "record_diff_timing",
+      "line_start": 270,
+      "line_end": 277,
+      "line_count": 8,
       "statement_count": 7
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "apply_file_filter",
+      "line_start": 280,
+      "line_end": 288,
+      "line_count": 9,
+      "statement_count": 4
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "fail_fast_error",
+      "line_start": 290,
+      "line_end": 292,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "want_diff",
+      "line_start": 294,
+      "line_end": 298,
+      "line_count": 5,
+      "statement_count": 0
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "preflight_diff_base",
+      "line_start": 305,
+      "line_end": 313,
+      "line_count": 9,
+      "statement_count": 5
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "shared_line_hits",
+      "line_start": 315,
+      "line_end": 326,
+      "line_count": 12,
+      "statement_count": 6
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "attach_diff_coverage",
+      "line_start": 329,
+      "line_end": 377,
+      "line_count": 49,
+      "statement_count": 26
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "configured_diff_base",
+      "line_start": 379,
+      "line_end": 383,
+      "line_count": 5,
+      "statement_count": 0
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "summary_only_diff_error",
+      "line_start": 385,
+      "line_end": 403,
+      "line_count": 19,
+      "statement_count": 9
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "handle_diff_outcome",
+      "line_start": 405,
+      "line_end": 431,
+      "line_count": 27,
+      "statement_count": 10
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "provider_fail_fast_exit",
+      "line_start": 434,
+      "line_end": 453,
+      "line_count": 20,
+      "statement_count": 3
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "provider_panicked_error",
+      "line_start": 457,
+      "line_end": 462,
+      "line_count": 6,
+      "statement_count": 0
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "err_spawned_lcov",
+      "line_start": 464,
+      "line_end": 478,
+      "line_count": 15,
+      "statement_count": 0
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "extend_unique",
+      "line_start": 480,
+      "line_end": 486,
+      "line_count": 7,
+      "statement_count": 5
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "build_providers",
+      "line_start": 488,
+      "line_end": 551,
+      "line_count": 64,
+      "statement_count": 21
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "diff_options_for",
+      "line_start": 553,
+      "line_end": 570,
+      "line_count": 18,
+      "statement_count": 2
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "is_timeout_chain",
+      "line_start": 572,
+      "line_end": 579,
+      "line_count": 8,
+      "statement_count": 0
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "diff_error_exit",
+      "line_start": 581,
+      "line_end": 591,
+      "line_count": 11,
+      "statement_count": 2
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "relative_posix_buf",
+      "line_start": 593,
+      "line_end": 595,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "normalize_report_paths",
+      "line_start": 599,
+      "line_end": 632,
+      "line_count": 34,
+      "statement_count": 21
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "absorb_output",
+      "line_start": 634,
+      "line_end": 656,
+      "line_count": 23,
+      "statement_count": 9
     },
     {
       "file": "src/runner.rs",
       "name": "apply_thresholds",
-      "line_start": 123,
-      "line_end": 147,
-      "line_count": 25,
-      "statement_count": 7
+      "line_start": 658,
+      "line_end": 669,
+      "line_count": 12,
+      "statement_count": 3
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "collect_threshold_violations",
+      "line_start": 672,
+      "line_end": 687,
+      "line_count": 16,
+      "statement_count": 6
     },
     {
       "file": "src/runner.rs",
       "name": "push_violation",
-      "line_start": 149,
-      "line_end": 164,
-      "line_count": 16,
-      "statement_count": 1
+      "line_start": 689,
+      "line_end": 710,
+      "line_count": 22,
+      "statement_count": 3
     },
     {
       "file": "src/runner.rs",
       "name": "collect_min_rate",
-      "line_start": 166,
-      "line_end": 200,
-      "line_count": 35,
+      "line_start": 712,
+      "line_end": 748,
+      "line_count": 37,
       "statement_count": 7
     },
     {
       "file": "src/runner.rs",
       "name": "collect_coverage_violations",
-      "line_start": 202,
-      "line_end": 231,
+      "line_start": 750,
+      "line_end": 779,
       "line_count": 30,
       "statement_count": 6
     },
     {
       "file": "src/runner.rs",
       "name": "collect_function_violations",
-      "line_start": 233,
-      "line_end": 264,
-      "line_count": 32,
+      "line_start": 781,
+      "line_end": 815,
+      "line_count": 35,
+      "statement_count": 15
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "glob_match",
+      "line_start": 818,
+      "line_end": 837,
+      "line_count": 20,
       "statement_count": 14
     },
     {
       "file": "src/runner.rs",
+      "name": "segment_glob_match",
+      "line_start": 839,
+      "line_end": 864,
+      "line_count": 26,
+      "statement_count": 23
+    },
+    {
+      "file": "src/runner.rs",
       "name": "collect_dead_code_violation",
-      "line_start": 266,
-      "line_end": 282,
-      "line_count": 17,
+      "line_start": 866,
+      "line_end": 883,
+      "line_count": 18,
       "statement_count": 5
     },
     {
       "file": "src/runner.rs",
       "name": "collect_diff_violation",
-      "line_start": 284,
-      "line_end": 322,
-      "line_count": 39,
+      "line_start": 885,
+      "line_end": 925,
+      "line_count": 41,
       "statement_count": 7
     },
     {
       "file": "src/runner.rs",
       "name": "collect_unused_deps_violation",
-      "line_start": 324,
-      "line_end": 340,
-      "line_count": 17,
+      "line_start": 927,
+      "line_end": 944,
+      "line_count": 18,
       "statement_count": 5
     },
     {
       "file": "src/runner.rs",
       "name": "missing_rate_with_configured_min_fails_closed",
-      "line_start": 347,
-      "line_end": 361,
+      "line_start": 951,
+      "line_end": 965,
       "line_count": 15,
       "statement_count": 7
     },
     {
       "file": "src/runner.rs",
       "name": "missing_rate_without_min_is_ignored",
-      "line_start": 364,
-      "line_end": 374,
+      "line_start": 968,
+      "line_end": 978,
       "line_count": 11,
       "statement_count": 3
     },
     {
       "file": "src/runner.rs",
       "name": "measured_rate_above_and_below_min_behave",
-      "line_start": 377,
-      "line_end": 396,
+      "line_start": 981,
+      "line_end": 1000,
       "line_count": 20,
       "statement_count": 6
     },
     {
       "file": "src/runner.rs",
       "name": "missing_diff_coverage_with_min_fails_closed",
-      "line_start": 399,
-      "line_end": 407,
+      "line_start": 1003,
+      "line_end": 1011,
       "line_count": 9,
       "statement_count": 7
     },
     {
       "file": "src/runner.rs",
+      "name": "function_violations_carry_structured_file_and_line",
+      "line_start": 1014,
+      "line_end": 1040,
+      "line_count": 27,
+      "statement_count": 9
+    },
+    {
+      "file": "src/runner.rs",
       "name": "measured_diff_coverage_branches",
-      "line_start": 410,
-      "line_end": 427,
+      "line_start": 1043,
+      "line_end": 1060,
       "line_count": 18,
       "statement_count": 7
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "glob_match_supports_recursive_and_segment_wildcards",
+      "line_start": 1063,
+      "line_end": 1073,
+      "line_count": 11,
+      "statement_count": 9
+    },
+    {
+      "file": "src/runner.rs",
+      "name": "file_filter_never_changes_aggregate_coverage_or_gate",
+      "line_start": 1076,
+      "line_end": 1117,
+      "line_count": 42,
+      "statement_count": 14
     },
     {
       "file": "src/version.rs",
@@ -1368,6 +4929,334 @@
       "line_end": 57,
       "line_count": 12,
       "statement_count": 10
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "is_workspace_run",
+      "line_start": 38,
+      "line_end": 40,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "new",
+      "line_start": 74,
+      "line_end": 84,
+      "line_count": 11,
+      "statement_count": 0
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "record_metric_error",
+      "line_start": 86,
+      "line_end": 93,
+      "line_count": 8,
+      "statement_count": 6
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "record_diff_error",
+      "line_start": 95,
+      "line_end": 115,
+      "line_count": 21,
+      "statement_count": 12
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "run_workspace",
+      "line_start": 161,
+      "line_end": 234,
+      "line_count": 74,
+      "statement_count": 27
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "finalize_report",
+      "line_start": 236,
+      "line_end": 284,
+      "line_count": 49,
+      "statement_count": 13
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "init_meta",
+      "line_start": 286,
+      "line_end": 297,
+      "line_count": 12,
+      "statement_count": 5
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "add_timings",
+      "line_start": 299,
+      "line_end": 314,
+      "line_count": 16,
+      "statement_count": 1
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "aggregate_diff",
+      "line_start": 316,
+      "line_end": 342,
+      "line_count": 27,
+      "statement_count": 17
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "enumerate_workspace",
+      "line_start": 344,
+      "line_end": 394,
+      "line_count": 51,
+      "statement_count": 17
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "configured_diff_base",
+      "line_start": 397,
+      "line_end": 402,
+      "line_count": 6,
+      "statement_count": 0
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "preflight_diff",
+      "line_start": 404,
+      "line_end": 412,
+      "line_count": 9,
+      "statement_count": 6
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "select",
+      "line_start": 414,
+      "line_end": 454,
+      "line_count": 41,
+      "statement_count": 16
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "collect_coverage",
+      "line_start": 456,
+      "line_end": 485,
+      "line_count": 30,
+      "statement_count": 12
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "coverage_provider",
+      "line_start": 487,
+      "line_end": 505,
+      "line_count": 19,
+      "statement_count": 0
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "coverage_outcome",
+      "line_start": 507,
+      "line_end": 573,
+      "line_count": 67,
+      "statement_count": 18
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "metadata_metric_exit",
+      "line_start": 576,
+      "line_end": 592,
+      "line_count": 17,
+      "statement_count": 2
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "build_inventory",
+      "line_start": 594,
+      "line_end": 629,
+      "line_count": 36,
+      "statement_count": 19
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "manifest_dir_rel",
+      "line_start": 631,
+      "line_end": 640,
+      "line_count": 10,
+      "statement_count": 5
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "member_prefix",
+      "line_start": 642,
+      "line_end": 648,
+      "line_count": 7,
+      "statement_count": 2
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "owner_index",
+      "line_start": 650,
+      "line_end": 662,
+      "line_count": 13,
+      "statement_count": 0
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "belongs_to_member",
+      "line_start": 664,
+      "line_end": 674,
+      "line_count": 11,
+      "statement_count": 5
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "lexical_normalize",
+      "line_start": 679,
+      "line_end": 701,
+      "line_count": 23,
+      "statement_count": 14
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "attribute_line_hits",
+      "line_start": 703,
+      "line_end": 728,
+      "line_count": 26,
+      "statement_count": 13
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "group_files_by_owner",
+      "line_start": 730,
+      "line_end": 752,
+      "line_count": 23,
+      "statement_count": 12
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "hits_totals",
+      "line_start": 754,
+      "line_end": 766,
+      "line_count": 13,
+      "statement_count": 10
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "coverage_summary_from_counts",
+      "line_start": 768,
+      "line_end": 781,
+      "line_count": 14,
+      "statement_count": 2
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "member_summary",
+      "line_start": 783,
+      "line_end": 801,
+      "line_count": 19,
+      "statement_count": 12
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "member_file_to_ws",
+      "line_start": 803,
+      "line_end": 831,
+      "line_count": 29,
+      "statement_count": 26
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "run_member",
+      "line_start": 834,
+      "line_end": 902,
+      "line_count": 69,
+      "statement_count": 26
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "collect_dead_code",
+      "line_start": 904,
+      "line_end": 946,
+      "line_count": 43,
+      "statement_count": 18
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "collect_function_sizes",
+      "line_start": 948,
+      "line_end": 983,
+      "line_count": 36,
+      "statement_count": 17
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "collect_unused_deps",
+      "line_start": 985,
+      "line_end": 1032,
+      "line_count": 48,
+      "statement_count": 24
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "collect_member_diff",
+      "line_start": 1034,
+      "line_end": 1083,
+      "line_count": 50,
+      "statement_count": 23
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "finish_diff",
+      "line_start": 1085,
+      "line_end": 1116,
+      "line_count": 32,
+      "statement_count": 4
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "elapsed_ms",
+      "line_start": 1119,
+      "line_end": 1121,
+      "line_count": 3,
+      "statement_count": 0
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "member",
+      "line_start": 1128,
+      "line_end": 1138,
+      "line_count": 11,
+      "statement_count": 1
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "owner_index_longest_prefix_and_attribute_hits",
+      "line_start": 1141,
+      "line_end": 1214,
+      "line_count": 74,
+      "statement_count": 33
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "manifest_dir_and_member_file_to_ws_normalization",
+      "line_start": 1217,
+      "line_end": 1248,
+      "line_count": 32,
+      "statement_count": 17
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "aggregate_diff_sums_and_rates",
+      "line_start": 1251,
+      "line_end": 1290,
+      "line_count": 40,
+      "statement_count": 11
+    },
+    {
+      "file": "src/workspace.rs",
+      "name": "member_file_to_ws_collapses_dotdot_before_ownership",
+      "line_start": 1293,
+      "line_end": 1359,
+      "line_count": 67,
+      "statement_count": 39
     }
   ],
   "threshold_violations": []
