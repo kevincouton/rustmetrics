@@ -15,9 +15,9 @@ inputs:
     required: false
     default: ""
   version:
-    description: "Release tag to download (e.g. v0.3.0), or 'source' to build from github.action_path (useful for testing local action changes)."
+    description: "Release tag to download (e.g. v0.4.0), or 'source' to build from github.action_path (useful for testing local action changes)."
     required: false
-    default: "v0.3.0"
+    default: "v0.4.0"
   require-checksum:
     description: "Fail installation when the release .sha256 asset is missing or mismatched. Set 'false' only for custom forks that publish no checksums."
     required: false
