@@ -1,7 +1,7 @@
 # rustmetrics
 
 [![rustmetrics self-check](https://img.shields.io/endpoint?url=https://kevincouton.github.io/rustmetrics/badge.json)](https://kevincouton.github.io/rustmetrics/report.html)
-[![Release](https://img.shields.io/badge/release-v0.2.1-f4662b)](https://github.com/kevincouton/rustmetrics/releases/tag/v0.2.1)
+[![Release](https://img.shields.io/badge/release-v0.3.0-f4662b)](https://github.com/kevincouton/rustmetrics/releases/tag/v0.3.0)
 [![CI](https://github.com/kevincouton/rustmetrics/actions/workflows/rustmetrics.yml/badge.svg)](https://github.com/kevincouton/rustmetrics/actions/workflows/rustmetrics.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](https://github.com/kevincouton/rustmetrics)
 
@@ -19,26 +19,26 @@ Self-check on `main` currently measures **93.5% line coverage** and **0 dead-cod
 
 | Platform | Target triple | Archive |
 | --- | --- | --- |
-| Linux x86_64 (glibc or musl, static musl binary) | `x86_64-unknown-linux-musl` | `rustmetrics-0.2.1-x86_64-unknown-linux-musl.tar.gz` |
-| Linux arm64 (static musl binary) | `aarch64-unknown-linux-musl` | `rustmetrics-0.2.1-aarch64-unknown-linux-musl.tar.gz` |
-| macOS Intel | `x86_64-apple-darwin` | `rustmetrics-0.2.1-x86_64-apple-darwin.tar.gz` |
-| macOS Apple Silicon | `aarch64-apple-darwin` | `rustmetrics-0.2.1-aarch64-apple-darwin.tar.gz` |
+| Linux x86_64 (glibc or musl, static musl binary) | `x86_64-unknown-linux-musl` | `rustmetrics-0.3.0-x86_64-unknown-linux-musl.tar.gz` |
+| Linux arm64 (static musl binary) | `aarch64-unknown-linux-musl` | `rustmetrics-0.3.0-aarch64-unknown-linux-musl.tar.gz` |
+| macOS Intel | `x86_64-apple-darwin` | `rustmetrics-0.3.0-x86_64-apple-darwin.tar.gz` |
+| macOS Apple Silicon | `aarch64-apple-darwin` | `rustmetrics-0.3.0-aarch64-apple-darwin.tar.gz` |
 
 Example on Linux x86_64:
 
 ```bash
 TARGET=x86_64-unknown-linux-musl
-curl -fsSLO https://github.com/kevincouton/rustmetrics/releases/download/v0.2.1/rustmetrics-0.2.1-${TARGET}.tar.gz
-curl -fsSLO https://github.com/kevincouton/rustmetrics/releases/download/v0.2.1/rustmetrics-0.2.1-${TARGET}.tar.gz.sha256
-sha256sum -c rustmetrics-0.2.1-${TARGET}.tar.gz.sha256   # macOS: shasum -a 256 -c ...
-tar -xzf rustmetrics-0.2.1-${TARGET}.tar.gz rustmetrics
+curl -fsSLO https://github.com/kevincouton/rustmetrics/releases/download/v0.3.0/rustmetrics-0.3.0-${TARGET}.tar.gz
+curl -fsSLO https://github.com/kevincouton/rustmetrics/releases/download/v0.3.0/rustmetrics-0.3.0-${TARGET}.tar.gz.sha256
+sha256sum -c rustmetrics-0.3.0-${TARGET}.tar.gz.sha256   # macOS: shasum -a 256 -c ...
+tar -xzf rustmetrics-0.3.0-${TARGET}.tar.gz rustmetrics
 ./rustmetrics --help
 ```
 
 **From source (any platform with a Rust toolchain, Linux or macOS):**
 
 ```bash
-cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag v0.2.1
+cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag v0.3.0
 ```
 
 > **crates.io status:** publication is planned for a later step and is not live yet, so `cargo install rustmetrics` from crates.io will not resolve until the crate page is published.
@@ -572,7 +572,7 @@ After `--update-baseline` succeeds (exit `0`), re-running `rustmetrics` normally
 | --- | --- | --- |
 | `crate-root` | `.` | Path to the Rust crate or workspace root to analyze. |
 | `config` | `""` | Optional path to a rustmetrics TOML config file (`--config`). |
-| `version` | `v0.2.1` | Release tag to download, or `source` to `cargo build --release --locked` from `github.action_path`. |
+| `version` | `v0.3.0` | Release tag to download, or `source` to `cargo build --release --locked` from `github.action_path`. |
 | `require-checksum` | `"true"` | Fail installation if the release `.sha256` asset is missing/unreachable or checksum verification fails. `"false"` explicitly installs unverified with a `::warning::` (only for custom forks without checksums). |
 | `commit-sha` | `""` | Optional full 40-hex commit SHA used as `--rev <sha>` (instead of mutable `--tag <version>`) when the `cargo install` git fallback runs. Validated before any network call; ignored for `version: source`. |
 | `install-llvm-cov` | `"true"` | Install sha256-verified `cargo-llvm-cov` and `llvm-tools-preview` on Linux and macOS (x86_64/aarch64). |
@@ -592,8 +592,6 @@ The action always exposes the normalized exit code in the `exit-code` output fro
 
 `permissions:` and fork-safe SARIF behavior: uploading SARIF to Code Scanning requires `security-events: write` on the calling workflow/job. When `upload-sarif: "true"` on a fork `pull_request`, `Generate SARIF` still produces the SARIF file (and `upload-report-artifact: "true"` can archive it), while the `Upload SARIF to Code Scanning` step is skipped via its `if:` condition and `Notice fork SARIF upload skipped` emits `::notice::Skipping SARIF upload to Code Scanning on fork PR due to token permissions`. If SARIF generation produces no non-empty file, upload is skipped with a `::notice::` notice rather than a `test -s` failure.
 
-> **Action tag note:** the snippet below demonstrates new action inputs/flags landing in `v0.3.0`. Use `@v0.3.0` (or the matching release tag / `@main` containing these changes) once published rather than the already-published `@v0.2.1` tag, whose `action.yml` predates these new inputs.
-
 ```yaml
 permissions:
   contents: read
@@ -604,7 +602,7 @@ steps:
     with:
       fetch-depth: 0
       persist-credentials: false
-  - uses: kevincouton/rustmetrics@v0.2.1
+  - uses: kevincouton/rustmetrics@v0.3.0
     with:
       diff-base: origin/main
       install-machete: "true"
@@ -623,7 +621,7 @@ Copy-paste recipes with valid YAML, shallow-clone fetch fixes, merge-queue suppo
 - [Jenkins (`docs/ci/jenkins.md`)](docs/ci/jenkins.md) — JUnit / `xunit` post-build publishing and credentials-free binary install.
 - [Local git hook tiers (`docs/ci/local-hooks.md`)](docs/ci/local-hooks.md) — manual `.git/hooks`, Lefthook, pre-commit framework, and why server-side branch rules are the real enforcement boundary.
 
-JUnit/XML publishing recipes use `--format junit`, which is merged on `main` (use `version: source` or a source build on `main` until `v0.3.0` is tagged; the published `v0.2.1` tag predates `--format junit`, so on that tag use `--format html --output report.html` and exit-code gating as noted in each guide). Runnable scenario crates and an end-to-end runner live in [`examples/README.md`](examples/README.md) (`bash examples/run-all.sh`).
+JUnit/XML publishing recipes use `--format junit`, which is available in `v0.3.0` and later releases (and on `main` via `version: source`); on the older `v0.2.1` tag use `--format html --output report.html` and exit-code gating as noted in each guide. Runnable scenario crates and an end-to-end runner live in [`examples/README.md`](examples/README.md) (`bash examples/run-all.sh`).
 
 ### Minimum Supported Rust Version (MSRV) policy
 
@@ -656,14 +654,12 @@ See [GitHub Pages `#agents`](https://kevincouton.github.io/rustmetrics/#agents) 
 **Version vs. commit provenance:**
 
 - `version: source` builds the local checkout at `github.action_path` (`cargo build --release --locked`), so provenance is the caller's checkout commit (`actions/checkout` SHA/ref).
-- A release tag such as `version: v0.2.1` downloads `rustmetrics-<version>-<triple>.tar.gz` and verifies it against `<asset>.sha256` before extracting when `require-checksum: "true"`.
+- A release tag such as `version: v0.3.0` downloads `rustmetrics-<version>-<triple>.tar.gz` and verifies it against `<asset>.sha256` before extracting when `require-checksum: "true"`.
 - When no prebuilt asset is available (download fails or target has no triple) and `version` is not `source`, the action runs `cargo install --locked --git https://github.com/kevincouton/rustmetrics` with `--tag <version>` by default. Because git tags can be re-pushed, supply `commit-sha` (a full 40-character hex SHA) to pin the fallback build to an immutable commit via `--rev <commit-sha>`. `commit-sha` applies to the git fallback only — `version: source` always builds the checkout itself.
 
 **Gate-loosening checks (`--verify-gates-against`) in CI:**
 
 Pass the flag via `extra-args` (or set `governance.verify_against` in `rustmetrics.toml`), and check out full history with `fetch-depth: 0` (shallow clones omit `origin/<base>` and fail closed with exit `3`):
-
-> **Action tag note:** the snippet below demonstrates new action inputs/flags landing in `v0.3.0`. Use `@v0.3.0` (or the matching release tag / `@main` containing these changes) once published rather than the already-published `@v0.2.1` tag, whose `action.yml` predates these new inputs.
 
 ```yaml
 steps:
@@ -671,7 +667,7 @@ steps:
     with:
       fetch-depth: 0
       persist-credentials: false
-  - uses: kevincouton/rustmetrics@v0.2.1
+  - uses: kevincouton/rustmetrics@v0.3.0
     with:
       install-llvm-cov: "true"
       extra-args: --verify-gates-against origin/${{ github.base_ref }}
@@ -836,7 +832,7 @@ Use a ratchet threshold in `rustmetrics.toml`: set `min_line_coverage` to the co
 cargo llvm-cov measures coverage, but does not enforce a combined policy across line/diff coverage, dead code, function size, and unused dependencies or emit GitHub Job Summaries, self-contained HTML, and SARIF out of the box. rustmetrics orchestrates those tools behind one threshold set and one pass/fail exit code.
 
 **How do I add rustmetrics to GitHub Actions CI?**
-Use `uses: kevincouton/rustmetrics@v0.2.1` (see above) or run the CLI and append `--format markdown` output to `$GITHUB_STEP_SUMMARY`. Uploading SARIF via Code Scanning requires `security-events: write`. For changed-line PR gates, pass `diff-base` or set `min_diff_coverage` in `rustmetrics.toml`.
+Use `uses: kevincouton/rustmetrics@v0.3.0` (see above) or run the CLI and append `--format markdown` output to `$GITHUB_STEP_SUMMARY`. Uploading SARIF via Code Scanning requires `security-events: write`. For changed-line PR gates, pass `diff-base` or set `min_diff_coverage` in `rustmetrics.toml`.
 
 **Does rustmetrics find unused Cargo dependencies or unused public functions?**
 Unused Cargo dependencies are supported via the optional cargo-machete provider: pass `--unused-deps` or set `providers.unused_deps.enabled = true` and `max_unused_deps = 0` (requires the cargo-machete binary on PATH). Unused public functions in library crates are still not flagged, because rustc's `dead_code` lint treats reachable `pub` API items as used; rustmetrics reliably catches private items unused even across test targets.
@@ -845,7 +841,7 @@ Unused Cargo dependencies are supported via the optional cargo-machete provider:
 Yes — download the static binary and run it in any CI, pre-push hook, or local shell. `scripts/ci/self-report.sh --publish` publishes reports, refreshes Pages, and posts commit statuses without Actions. This repo runs both GitHub-hosted Actions and a nightly systemd timer on the maintainer's server.
 
 **Is rustmetrics on crates.io, and which platforms are supported?**
-crates.io publication is planned but not live yet, so do not rely on `cargo install rustmetrics` until the crate page resolves. Today install a prebuilt binary from GitHub Releases (static musl on Linux x86_64/aarch64, native on macOS Intel/Apple Silicon) or build from source with `cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag v0.2.1` (Linux and macOS). Coverage additionally requires cargo-llvm-cov, and unused-dependency checks require cargo-machete.
+crates.io publication is planned but not live yet, so do not rely on `cargo install rustmetrics` until the crate page resolves. Today install a prebuilt binary from GitHub Releases (static musl on Linux x86_64/aarch64, native on macOS Intel/Apple Silicon) or build from source with `cargo install --locked --git https://github.com/kevincouton/rustmetrics --tag v0.3.0` (Linux and macOS). Coverage additionally requires cargo-llvm-cov, and unused-dependency checks require cargo-machete.
 
 ## Development
 

@@ -2,7 +2,7 @@
 
 This file is a short, curated overview of where `rustmetrics` is heading. **GitHub milestones and the master tracking epic are the live source of truth** — check them for current issue status, owners, and scope changes.
 
-- **Current release:** [`v0.2.1`](https://github.com/kevincouton/rustmetrics/releases/tag/v0.2.1) — one CI quality gate for Rust combining `cargo-llvm-cov` line/diff coverage, `rustc` dead-code checks, tree-sitter function-size metrics, and optional `cargo-machete` unused-dependency checks, with human, JSON, Markdown, HTML, and SARIF 2.1.0 reports, prebuilt Linux (musl x86_64/aarch64) and macOS (Intel/Apple Silicon) binaries with `.sha256` checksums, and a composite GitHub Action. `crates.io` publication is **not yet live**.
+- **Current release:** [`v0.3.0`](https://github.com/kevincouton/rustmetrics/releases/tag/v0.3.0) — one CI quality gate for Rust combining `cargo-llvm-cov` line/diff coverage, `rustc` dead-code checks, tree-sitter function-size metrics, and optional `cargo-machete` unused-dependency checks, with human, JSON, Markdown, HTML, and SARIF 2.1.0 reports, prebuilt Linux (musl x86_64/aarch64) and macOS (Intel/Apple Silicon) binaries with `.sha256` checksums, and a composite GitHub Action. `crates.io` publication is **not yet live**.
 
 ## Planned milestones
 
